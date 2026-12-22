@@ -1,0 +1,41 @@
+{
+  "main_rewards": [],
+  "quests": [
+    {
+      "quest_id": 11010015,
+      "category": "hub",
+      "star": 3,
+      "prowler": false,
+      "group": [0, 0, 0],
+      "unlock": {"kind": "mirror", "quest_id": 10334},
+      "required_species": 114,
+      "required_map": 71,
+      "player_start_area": 0,
+      "icons": [10167]
+    },
+    {
+      "quest_id": 11010016,
+      "category": "hub",
+      "star": 7,
+      "prowler": false,
+      "group": [0, 0, 0],
+      "unlock": {"kind": "mirror", "quest_id": 10701},
+      "required_species": 114,
+      "required_map": 71,
+      "player_start_area": 0,
+      "icons": [10167]
+    },
+    {
+      "quest_id": 11010017,
+      "category": "hub",
+      "star": 14,
+      "prowler": false,
+      "group": [0, 0, 1],
+      "unlock": {"kind": "mirror", "quest_id": 11408},
+      "required_species": 114,
+      "required_map": 71,
+      "player_start_area": 0,
+      "icons": [10167]
+    }
+  ]
+}

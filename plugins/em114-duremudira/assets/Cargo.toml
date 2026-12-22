@@ -1,0 +1,14 @@
+[package]
+name = "duremudira-assets"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+glam = "0.33"
+png = "0.17"
+tempfile = "3"
+mhgu-resource = { path = "../../../crates/mhgu-resource" }
+mhfz-resource = { path = "../../../tools/mhfz-resource" }
+mhfz-monster-port = { path = "../../../tools/mhfz-monster-port" }

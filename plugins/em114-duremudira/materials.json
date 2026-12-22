@@ -1,0 +1,25 @@
+{
+  "items": [
+    {
+      "id": 30674,
+      "rarity": 1,
+      "max_carry": 6,
+      "icon_type": 22,
+      "icon_color": 3,
+      "show_window": true,
+      "supply": true,
+      "name": {
+        "jpn": "特効薬",
+        "eng": "Tower Antitoxin",
+        "chT": "特效藥",
+        "chS": "特效药"
+      },
+      "description": {
+        "jpn": "天廊専用。壊毒を取り除く。",
+        "eng": "Neutralizes corrosive poison.\nFor use in the tower only.",
+        "chT": "解除壞毒。天廊專用。",
+        "chS": "解除坏毒。天廊专用。"
+      }
+    }
+  ]
+}

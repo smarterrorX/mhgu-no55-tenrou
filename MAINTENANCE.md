@@ -1,0 +1,53 @@
+# 开发、升级与 PR 预演
+
+## 还原当前版本
+
+维护库是独立 Git 历史。要向剑王提交改动，在基于剑王历史的另一份干净工作树内操作。已存在的未提交内容可继续保留在原目录。
+
+准备包含 `scope.json` 指定提交的本地剑王仓库。以下是 PowerShell 示例，路径按实际目录调整。输出目录须为新目录。命令执行失败时停在出错处，尤其不要在应用补丁失败后继续提交。
+
+```powershell
+$upstream = "../mhgu-mods"
+$base = (Get-Content -Raw -LiteralPath scope.json | ConvertFrom-Json).base
+py -3.12 -B maintenance/source.py $upstream --export ../no55-export
+git -C $upstream worktree add -b monster-port/no55-review ../no55-review $base
+git -C ../no55-review apply --index --check --whitespace=error ../no55-export/No55.patch
+git -C ../no55-review apply --index --whitespace=error ../no55-export/No55.patch
+git -C ../no55-review diff --cached --check
+git -C ../no55-review diff --cached --stat
+git -C ../no55-review write-tree
+```
+
+最后一条命令应与 `release.json` 的 `tree` 一致。脚本校验的是提交内容，未读取上游工作区的游戏文件。可在另一目录重复运行，输出的补丁应有相同 SHA-256。若为浅克隆且没有基准对象，需先在剑王仓库补齐对应提交。
+
+## 在本地重建原表
+
+纯源码验证和审查补丁无需游戏数据。实际构建前在同一终端按首页说明选择 `--emd`，并将 `NO55_SELECTOR_RS` 设为生成文件的绝对路径。它仅传给本地编译器和验收脚本。命令行指定的 `--emd` 是已经解包的 `mhfemd`，不能用未展开的压缩包代替。向上游准备 PR 时，必须同步提供本地生成方法并与维护者确定生成入口，避免提交原始表或私人数据。其余地图、怪物模型、纹理、音频、动作、命中和派生绑定由原有工具按插件 README 从本地游戏输入生成。
+
+## 逐层验收
+
+1. 阅读重放目录的 `AGENTS.md`、`docs/development.md`、`docs/content-ids.md`、`docs/build.md` 和对应插件说明。先对照本次触及的 SDK 公共接口，确认无注册、注册启用和清理路径。
+2. 在重放目录按 `plugins/em114-duremudira/README.md` 的单独分发流程，配置本地输入后构建怪物与地图。先测离线脚本和单元测试，再在隔离的 Recomp 副本内验证模式、联机、结算和重复回城。记录版本、延迟、队伍构成和真实观察范围。
+3. 单独任务索引只有在导出的 `quest-index/` 中才含完整 Forge 模板。在该目录按照其 README 构建与测试。该模块未写入 `No55.patch`，有需要时另行审查。
+4. 检查安装包相对路径。禁止把游戏数据、个人日志、测试角色和本地兼容层带进源码增量。游戏运行时使用的共享组件版本须由全队再确认。
+
+## 日常维护
+
+推荐在完整剑王工作树开发。保留 `HEAD` 为上游固定提交，把目标改动放在该目录的工作区。待本轮验收完成后，返回本仓库，用 `--refresh` 收录源码。脚本读取完整工作区中白名单路径，验证正常后更新本地维护库，保留手动提交步骤。
+
+```powershell
+py -3.12 -B maintenance/source.py ../no55-review --refresh 11.1.4
+py -3.12 -B maintenance/source.py ../mhgu-mods
+git status --short
+git diff --stat
+git diff --check
+```
+
+请把示例版本替换成实际版本。维护库的新增源码、`release.json` 与 `shared.patch` 在刷新前须保持干净。若手工编辑了独立索引或范围清单，先自行复核其内容。变更包含新路径时，在 `scope.json` 按上游是否已有对应文件，分别登记 `modified` 或 `added`。撤销旧路径时也要移除不再使用的本地源码。若上游已合入某段功能，先逐项核对冲突，避免重放时重新覆盖。不要把生成物加入清单。
+
+## 跟进剑王
+
+- 在剑王历史所在仓库确认上游远端和分支，再执行 `git fetch upstream main`。远端名以本地配置为准。
+- 把原有雷番改动作为独立提交保留下来，从新的上游提交创建另一份工作树，将雷番提交逐个用 `git cherry-pick --no-commit` 移植。解决冲突并复查新 SDK、内容编号、来源和资源生命周期。不要直接把两个无共同祖先的仓库合并。
+- 完成回归后，用 `py -3.12 -B maintenance/source.py ../no55-next --refresh 11.1.4 --base <完整上游提交号>` 更新本地源仓库。基准必须等于指定工作树的 HEAD。再次导出，在另一份干净上游工作树应用，比较完整树和检查结果。
+- PR 预演在剑王历史的工作树内进行，运行 `git diff --cached` 查看全部改动。把公共接口、转换工具和怪物内容分开说明。整理测试证据时去掉设备名、角色名、绝对路径和存档。未决定提交前，停在本地审查步骤，无需点击网页上的创建请求按钮。

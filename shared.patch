@@ -1,0 +1,3437 @@
+diff --git a/crates/mhgu-resource/src/lib.rs b/crates/mhgu-resource/src/lib.rs
+index 8064f36b279db93122356cc0656e82fe3f1544da..ea6698c83d293312d05de04bc9ac9da6ea1bc1d8 100644
+--- a/crates/mhgu-resource/src/lib.rs
++++ b/crates/mhgu-resource/src/lib.rs
+@@ -6,6 +6,7 @@ pub mod hts;
+ pub mod lmt;
+ pub mod model;
+ pub mod mrl;
++pub mod opus;
+ pub mod quest;
+ pub mod sbc;
+ pub mod sdl;
+diff --git a/crates/mhgu-resource/src/lmt.rs b/crates/mhgu-resource/src/lmt.rs
+index c991e1161c06694d137ba9b2db2f3d0a3a845f15..3dc85cfa816be705994c99652420b7ec15d37db5 100644
+--- a/crates/mhgu-resource/src/lmt.rs
++++ b/crates/mhgu-resource/src/lmt.rs
+@@ -51,6 +51,12 @@ impl Writer {
+         ensure!(slot < usize::from(self.slots), "missing LMT slot {slot}");
+         self.clip_with_loop(slot, frames, tracks, None)
+     }
++
++    /// Type 6 uses signed 14-bit components. Limit opt-in to one clip.
++    pub fn clip_signed(&mut self, slot: usize, frames: u32, tracks: &[Track]) -> Result<()> {
++        ensure!(slot < usize::from(self.slots), "missing LMT slot {slot}");
++        put_clip(&mut self.bytes, slot, frames, tracks, None, true)
++    }
+     pub fn clip_with_loop(
+         &mut self,
+         slot: usize,
+@@ -63,7 +69,7 @@ impl Writer {
+             loop_frame.is_none_or(|n| n < frames),
+             "loop point outside motion"
+         );
+-        put_clip(&mut self.bytes, slot, frames, tracks, loop_frame)
++        put_clip(&mut self.bytes, slot, frames, tracks, loop_frame, false)
+     }
+     pub fn finish(mut self) -> Vec<u8> {
+         self.bytes.align(16);
+@@ -127,15 +133,18 @@ impl Writer {
+     }
+ }
+ 
+-fn pack_rotation(q: Vec4, delta: u8) -> u64 {
++fn pack_rotation(q: Vec4, delta: u8, signed: bool) -> u64 {
+     let bits = |c: f32| {
++        if signed {
++            return (c * 4096.).round() as i32 as u64 & 0x3fff;
++        }
+         let n = (c.abs() * 4095.75).round() as u64;
+         if c < 0. { 0x3fff - n } else { n }
+     };
+     (u64::from(delta) << 56) | (bits(q.x) << 42) | (bits(q.y) << 28) | (bits(q.z) << 14) | bits(q.w)
+ }
+ 
+-fn put_track(out: &mut Vec<u8>, t: usize, track: &Track) -> Result<()> {
++fn put_track(out: &mut Vec<u8>, t: usize, track: &Track, signed: bool) -> Result<()> {
+     let points = &track.samples;
+     ensure!(!points.is_empty(), "LMT track has no reference sample");
+     let rot = track.usage == Usage::Rotation;
+@@ -170,7 +179,7 @@ fn put_track(out: &mut Vec<u8>, t: usize, track: &Track) -> Result<()> {
+     for (i, &p) in points.iter().enumerate() {
+         let delta = u8::from(i + 1 < points.len());
+         if rot {
+-            out.extend(pack_rotation(p, delta).to_le_bytes());
++            out.extend(pack_rotation(p, delta, signed).to_le_bytes());
+         } else {
+             for k in 0..3 {
+                 let d = high[k] - low[k];
+@@ -192,6 +201,7 @@ fn put_clip(
+     frames: u32,
+     tracks: &[Track],
+     loop_frame: Option<u32>,
++    signed: bool,
+ ) -> Result<()> {
+     out.align(16);
+     let a = out.len();
+@@ -215,7 +225,7 @@ fn put_clip(
+     out.patch(a + 48, 0x00800000);
+     out.resize(tab + 36 * tracks.len(), 0);
+     for (i, tr) in tracks.iter().enumerate() {
+-        put_track(out, tab + 36 * i, tr)?;
++        put_track(out, tab + 36 * i, tr, signed)?;
+     }
+     // Same four event groups as a native no-event animation: zero event bits for its whole duration.
+     out.align(4);
+diff --git a/crates/mhgu-resource/src/model.rs b/crates/mhgu-resource/src/model.rs
+index 4463d4ea7df0e8243117a08ac9ceb92ddb9a99a7..2ed2e6f0449460b93edc6b8e71d7415014d84f9f 100644
+--- a/crates/mhgu-resource/src/model.rs
++++ b/crates/mhgu-resource/src/model.rs
+@@ -81,15 +81,19 @@ fn row(v: &Vertex, b: Bounds, side: f32, out: &mut Vec<u8>) {
+ }
+ 
+ fn packed_tangent(v: &Vertex) -> [u8; 4] {
+-    let mut t = (v.tangent - v.normal * v.normal.dot(v.tangent)).normalize_or_zero();
++    pack_basis(v.normal, v.tangent, v.bitangent)
++}
++
++fn pack_basis(normal: Vec3, tangent: Vec3, bitangent: Vec3) -> [u8; 4] {
++    let mut t = (tangent - normal * normal.dot(tangent)).normalize_or_zero();
+     if t == Vec3::ZERO {
+-        t = if v.normal == Vec3::ZERO {
++        t = if normal == Vec3::ZERO {
+             Vec3::X
+         } else {
+-            v.normal.any_orthonormal_vector()
++            normal.any_orthonormal_vector()
+         };
+     }
+-    let sign = if v.normal.cross(t).dot(v.bitangent) < 0. {
++    let sign = if normal.cross(t).dot(bitangent) < 0. {
+         -1.
+     } else {
+         1.
+@@ -781,6 +785,62 @@ fn encode_static_stage_grouped(
+     objects: &[(u16, &StageMeshGroup)],
+     names: &[String],
+     normals: &BTreeMap<u32, usize>,
++) -> Result<Vec<u8>> {
++    encode_stage_streams(objects, names, normals, false)
++}
++
++/// Derive signed tangent frames for mapped terrain from indexed UV0 strips.
++/// Keep the source seams, vertex colors, winding and primitive restarts.
++pub fn static_stage_with_tangents(
++    objects: &[StageMeshGroup],
++    names: &[String],
++    normals: &BTreeMap<u32, usize>,
++) -> Result<Vec<u8>> {
++    let grouped: Vec<_> = objects.iter().map(|o| (0u16, o)).collect();
++    encode_stage_streams(&grouped, names, normals, true)
++}
++
++fn terrain_basis(mesh: &StageMeshGroup) -> Result<Vec<[u8; 4]>> {
++    // Accumulate the two UV orientations separately so mirrored islands
++    // cannot cancel the tangent at a shared vertex. Prefer the larger area.
++    let mut sums = vec![[(Vec3::ZERO, Vec3::ZERO, 0.0f32); 2]; mesh.vertices.len()];
++    for strip in mesh.strips.values().flat_map(|s| s.split(|&i| i == u16::MAX)) {
++        for face in strip.windows(3) {
++            let idx = [face[0], face[1], face[2]].map(usize::from);
++            ensure!(
++                idx.iter().all(|&i| i < sums.len()),
++                "stage index out of bounds"
++            );
++            let [a, b, c] = idx.map(|i| mesh.vertices[i]);
++            let (p, q) = (b.position - a.position, c.position - a.position);
++            let (u, v) = (b.uv - a.uv, c.uv - a.uv);
++            let det = u.perp_dot(v);
++            let area = p.cross(q).length();
++            if det.abs() <= 1e-10 || area <= 1e-8 {
++                continue;
++            }
++            let tangent = ((p * v.y - q * u.y) / det).normalize_or_zero();
++            let bitangent = ((q * u.x - p * v.x) / det).normalize_or_zero();
++            for i in idx {
++                let mirrored = mesh.vertices[i].normal.cross(tangent).dot(bitangent) < 0.;
++                let (t, b, w) = &mut sums[i][usize::from(mirrored)];
++                *t += tangent * area;
++                *b += bitangent * area;
++                *w += area;
++            }
++        }
++    }
++    Ok(mesh.vertices.iter().zip(sums).map(|(v, [a, b])| {
++        let (t, bit, _) = if a.2 >= b.2 { a } else { b };
++        pack_basis(v.normal, t, bit)
++    }).collect())
++}
++
++fn encode_stage_streams(
++    objects: &[(u16, &StageMeshGroup)],
++    names: &[String],
++    normals: &BTreeMap<u32, usize>,
++    derive_basis: bool,
+ ) -> Result<Vec<u8>> {
+     ensure!(
+         !objects.is_empty(),
+@@ -815,17 +875,18 @@ fn encode_static_stage_grouped(
+         );
+         let stream = u32::try_from(vb.len())?;
+         let gb = group_bounds.entry(group_id).or_default();
+-        for v in &o.vertices {
++        let basis = (mapped && derive_basis).then(|| terrain_basis(o)).transpose()?;
++        for (vertex_index, v) in o.vertices.iter().enumerate() {
+             b.add(v.position);
+             gb.add(v.position);
+             vb.floats(v.position.to_array());
+             let uv = [f16::from_f32(v.uv.x).to_bits(), f16::from_f32(v.uv.y).to_bits()];
+             if mapped {
+-                // m16a00d-rock01: signed normal, fixed terrain tangent,
++                // m16a00d-rock01: signed normal, tangent with handedness,
+                 // matching UV0/UV1, then vertex color at +28.
+                 vb.extend(v.normal.to_array().map(|n| (n.clamp(-1., 1.) * 127.).round() as i8 as u8));
+                 vb.push(0xff);
+-                vb.extend([0x49, 0x49, 0x49, 0x7f]);
++                vb.extend(basis.as_ref().map_or([0x49, 0x49, 0x49, 0x7f], |v| v[vertex_index]));
+                 vb.u16(uv[0]);
+                 vb.u16(uv[1]);
+             } else {
+@@ -1143,6 +1204,19 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn stage_tangent_handles_reflection_degenerates_and_restart() {
++        let mut mesh = tri(0.);
++        mesh.strips.insert(0, vec![0, 0, 1, 2, u16::MAX, 2, 1, 0]);
++        assert_eq!(terrain_basis(&mesh).unwrap(), vec![[127, 0, 0, 129]; 3]);
++        mesh.vertices[1].uv.x = -1.;
++        assert_eq!(terrain_basis(&mesh).unwrap(), vec![[129, 0, 0, 127]; 3]);
++        mesh.vertices[1].uv.x = 0.;
++        assert!(terrain_basis(&mesh).unwrap().iter().all(|t| t[1] == 0));
++        mesh.strips.insert(0, vec![0, 1, 3]);
++        assert!(terrain_basis(&mesh).is_err());
++    }
++
+     #[test]
+     fn transparent_stage_normals_keep_their_vertex_layout_and_sort_order() {
+         let names = vec!["mapped".into(), "plain".into()];
+diff --git a/crates/mhgu-resource/src/tex.rs b/crates/mhgu-resource/src/tex.rs
+index c356c49e748847c57b66925d77fc7c0c12a73c2f..a6cc4f0db02f8aa33157b78ce7dda482e8980ce2 100644
+--- a/crates/mhgu-resource/src/tex.rs
++++ b/crates/mhgu-resource/src/tex.rs
+@@ -58,15 +58,41 @@ pub fn rgba8_unmipped(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>> {
+ }
+ 
+ pub fn rgba8_mip_limit(width: u32, height: u32, rgba: &[u8], levels: u32) -> Result<Vec<u8>> {
+-    encode(width, height, rgba, levels, false)
++    encode(width, height, rgba, levels, Filter::Color)
+ }
+ 
+ /// Filter RGB independently when the fourth channel is a material mask.
+ pub fn rgba8_with_mask(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>> {
+-    encode(width, height, rgba, u32::MAX, true)
++    encode(width, height, rgba, u32::MAX, Filter::Mask)
+ }
+ 
+-fn encode(width: u32, height: u32, rgba: &[u8], levels: u32, mask: bool) -> Result<Vec<u8>> {
++/// Signed tangent-space RGB with independent alpha. Reproject the averaged
++/// direction at every level, including the input, before block-linear tiling.
++pub fn rgba8_normals(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>> {
++    encode(width, height, rgba, u32::MAX, Filter::Normal)
++}
++
++#[derive(Clone, Copy, PartialEq)]
++enum Filter {
++    Color,
++    Mask,
++    Normal,
++}
++
++fn normalize_normals(pixels: &mut [u8]) {
++    for pixel in pixels.as_chunks_mut::<4>().0 {
++        let n = [pixel[0], pixel[1], pixel[2]].map(|c| f32::from(c) - 127.5);
++        let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
++        let encoded = if len < 1. {
++            [128, 128, 255]
++        } else {
++            n.map(|v| (v / len * 127.5 + 127.5).round() as u8)
++        };
++        pixel[..3].copy_from_slice(&encoded);
++    }
++}
++
++fn encode(width: u32, height: u32, rgba: &[u8], levels: u32, filter: Filter) -> Result<Vec<u8>> {
+     ensure!(
+         (1..=8191).contains(&width) && (1..=8191).contains(&height),
+         "dimensions do not fit a 2D TEX"
+@@ -78,12 +104,15 @@ fn encode(width: u32, height: u32, rgba: &[u8], levels: u32, mask: bool) -> Resu
+     let mut offsets = vec![];
+     let mut data = vec![];
+     loop {
++        if filter == Filter::Normal {
++            normalize_normals(pixels.to_mut());
++        }
+         offsets.push(u32::try_from(data.len())?);
+         data.extend(surface(w, h, &pixels));
+         if offsets.len() as u32 == levels || (w, h) == (1, 1) {
+             break;
+         }
+-        pixels = downsample(&pixels, w, h, mask).into();
++        pixels = downsample(&pixels, w, h, filter != Filter::Color).into();
+         w = (w / 2).max(1);
+         h = (h / 2).max(1);
+     }
+@@ -103,6 +132,22 @@ fn encode(width: u32, height: u32, rgba: &[u8], levels: u32, mask: bool) -> Resu
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn normal_mips_keep_unit_directions_and_independent_alpha() {
++        let tex = rgba8_normals(2, 1, &[230, 128, 230, 0, 25, 128, 230, 255]).unwrap();
++        for px in [&tex[28..32], &tex[32..36], &tex[540..544]] {
++            let n: i32 = px[..3]
++                .iter()
++                .map(|&v| (2 * i32::from(v) - 255).pow(2))
++                .sum();
++            assert!((253 * 253..=257 * 257).contains(&n));
++        }
++        assert_eq!((tex[31], tex[35], tex[543]), (0, 255, 128));
++        assert_eq!((tex[540], tex[542]), (128, 255));
++        let flat = rgba8_normals(2, 1, &[255, 128, 128, 32, 0, 127, 127, 16]).unwrap();
++        assert_eq!(&flat[540..544], &[128, 128, 255, 24]);
++    }
++
+     #[test]
+     fn mask_does_not_hide_rgb_in_mips() {
+         let pixels = [200, 0, 0, 0, 0, 100, 0, 255];
+diff --git a/crates/mhgu-sdk/docs/monsters.md b/crates/mhgu-sdk/docs/monsters.md
+index 168e4f3c0a6e7375591fd71f64627aa0d7cd9a92..00857a780ad243fb1a8aa89212959a0ad0abd897 100644
+--- a/crates/mhgu-sdk/docs/monsters.md
++++ b/crates/mhgu-sdk/docs/monsters.md
+@@ -233,3 +233,21 @@ GU `C8DDC` 在各端通过 `72128` 递减 `status + 24076`。若完整持续时
+ `stage` 模块通过版本化服务 `mhgu::Stage`（`STG2`）向内容插件开放自定义地图注册，并通过 `mhgu::StageUpdateV1`（`STU1`、`StageManager::set_tick`）支持为指定自定义地图登记按帧舞台同步回调；同时暴露 GU 原生 `sStage`（`0x18977A0`）地形绘制组与可破坏物件辅助函数（`set_area_draw_group`、`area_draw_group`、`koware_is_broken`、`koware_is_triggered`、`trigger_koware`、`set_koware_draw_group`）。GU 原版地图占用 `0..=27`（`id + 100` 表示夜晚变体），内容插件可通过 `stage::when_ready` 获取 `StageManager` 并直接注册 `28..=99` 的独立 `MapId`、区域数 `area_count`（`1..=13`）及九语言本地化地图名称，无需指定原版模板地图或资源重定向表；任务数据 `questData.ext`（`+20` 字节）可直接写入该 `MapId`（或 `id + 100` 夜晚变体）。
+ 
+ 宿主机离线场景资源编解码（`SBC\xff` 碰撞、`SIS\0`、`rAreaInfo`、`rSetItemData`、静态场景 `MOD`/`MRL`）位于 [mhgu-resource](../../mhgu-resource/src/lib.rs)，边境古迹转换示例见 [mhfz-stage-port](../../../tools/mhfz-stage-port/README.md)。未注册任何自定义地图或当前任务使用原版地图时，所有入口均走 GU 原生路径。
++
++## 限制单次待结算伤害
++
++`HunterHit::shape_group()` 读取 GU 创建攻击时从 HDE +25 带入命中对象的形状组。多条攻击记录可以引用同一组。需要区别单次接触时，结合 `hit_serial()` 和当前攻击者核对。
++
++[HunterHit::limit_pending_damage](../src/monster/hit.rs) 仅供物种自己的 `on_hunter_hit` 按需调用。GU 1.4 的 `178B00` 处理完接触后，猎人 +12768 有效且 +12820 与本次记录 +54 相同时，才下调 +12828 的待扣数值。函数不会修改猎人 HP、触发额外受击或影响其他物种，也不保证多个独立判定之和受限。该方法只读写既有上下文，无新增服务或 ABI 字段。
++
++## 战斗区猎人与原生状态同步
++
++[猎人访问与同步接口](../src/monster/context.rs)的 `hunter_actors_in_area()` 返回四个队伍槽位，沿用 `hunters_in_area()` 的区域和活动检查。插件可在当前回调读取各猎人的武器类别，请勿跨回调保留对象地址。
++
++`MonsterContext::retune_defense(index, base, target)` 供内容插件在 GU 重新计算防御率后调用一次。行号匹配且输入与结果有效时，将当前倍率除以原档值再乘目标值，保留其他乘数。重复调用会累乘。未调用时沿用 GU 的全局表和实例计算。
++
++在游戏线程更新存活怪物时，控怪端可调用 `publish_native_status()` 请求 GU 原生类型 2 包，携带体力、部位计数和异常状态。离线、非控制端、控制者不一致或体力为零时跳过。该调用不会请求新动作，返回值不代表队友已经收到。插件负责限制发送频率，避免每帧发送。实现示例见[皇冰龙](../../../plugins/em114-duremudira/src/actor.rs)。
++
++控制成员留在其他区域时，可用 `yield_to_hunter(slot)` 把活体怪物交给场内存活的任务成员。它要求本机仍是原控制端，先请求 GU 切换归属，再发类型 2 包。返回成功只代表本地切换。内容应等待场内人选稳定且近期无伤害，接收方仍以 GU 的归属变化为准。离线、死亡、当前区域内已有控制者及无效槽位不会移交。此接口不转移建房权，也不重放在途命中。
++
++`part_durability(part)` 读取当前剩余硬直耐久。GU 的原生网络包只发送该值的低 12 位。超过 4095 的物种可以在已验证的控制端快照中传高位，接收者校验后调用 `restore_network_durability(part, full)`。该接口只接受联网存活个体，供副本或首次接管同一记录时使用，且要求当前值恰好等于所给数的低 12 位。内容仍须验证序号、上限、硬直计数和原生状态。
+diff --git a/crates/mhgu-sdk/src/monster/context.rs b/crates/mhgu-sdk/src/monster/context.rs
+index 2a67e57da2446d8451d7a2b7b0f8f3d588b5bced..963c9e0c3ca697285de9d8a815de38ecd179bc0b 100644
+--- a/crates/mhgu-sdk/src/monster/context.rs
++++ b/crates/mhgu-sdk/src/monster/context.rs
+@@ -335,7 +335,8 @@ impl<'a> MonsterContext<'a> {
+     /// Synchronize a part stagger/break count byte (`status + 956 + 12 * part`) on the simulation owner.
+     pub fn set_part_break_state(&mut self, part: u8, count: u8) {
+         if self.locally_owned() && part < 8 {
+-            self.status.set(Field::at(956 + 12 * usize::from(part)), count);
++            self.status
++                .set(Field::at(956 + 12 * usize::from(part)), count);
+         }
+     }
+ 
+@@ -445,7 +446,18 @@ impl<'a> MonsterContext<'a> {
+         self.hunter_positions(false)
+     }
+ 
++    /// Borrow active hunters in quest roster order with the same area and
++    /// activity checks as `hunters_in_area`. Do not cache across callbacks.
++    pub fn hunter_actors_in_area(&self) -> [Option<Hunter<'_>>; 4] {
++        self.area_hunters(false)
++    }
++
+     fn hunter_positions(&self, airborne: bool) -> [Option<[f32; 3]>; 4] {
++        self.area_hunters(airborne)
++            .map(|h| h.map(|hunter| hunter.character().position()))
++    }
++
++    fn area_hunters(&self, airborne: bool) -> [Option<Hunter<'_>>; 4] {
+         let mut points = [None; 4];
+         let Some(manager) = (unsafe { crate::memory::singleton(0x1885b58) }) else {
+             return points;
+@@ -469,7 +481,7 @@ impl<'a> MonsterContext<'a> {
+                     && (!airborne
+                         || (hunter.airborne() && hunter.evade_invulnerability_remaining() <= 0.))
+                 {
+-                    *point = Some(hunter.character().position());
++                    *point = Some(hunter);
+                 }
+             }
+         }
+@@ -795,7 +807,8 @@ impl<'a> MonsterContext<'a> {
+         let actor = self.actor.addr();
+         let owner = parent.actor.addr();
+         let mode = self.status.get(LINK_MODE);
+-        if actor == owner || self.character().area() != parent.character().area()
++        if actor == owner
++            || self.character().area() != parent.character().area()
+             || (mode != 0 && (mode != 4 || self.status.get(LINK_PARENT) != owner))
+         {
+             return false;
+@@ -808,7 +821,8 @@ impl<'a> MonsterContext<'a> {
+         }
+         // C2100 calls vtable +72 (45884) to populate the model link. The
+         // model can clear +48 independently of the enemy status link.
+-        if mode == 0 || self.status.get(LINK_JOINT) != u32::from(joint)
++        if mode == 0
++            || self.status.get(LINK_JOINT) != u32::from(joint)
+             || self.actor.get::<u32>(Field::at(48)) != owner
+         {
+             unsafe { bind_external_pose(actor, owner, joint.into(), &[0.0; 3], 4, entry(0xc2100)) };
+@@ -825,7 +839,8 @@ impl<'a> MonsterContext<'a> {
+     pub fn release_joint_parent(&mut self, parent: u32) {
+         if self.status.get(LINK_MODE) == 4 && self.status.get(LINK_PARENT) == parent {
+             unsafe {
+-                let release: unsafe extern "C" fn(u32) -> u32 = core::mem::transmute(entry(0xc21b0));
++                let release: unsafe extern "C" fn(u32) -> u32 =
++                    core::mem::transmute(entry(0xc21b0));
+                 release(self.actor.addr());
+             }
+             self.status.set(LINK_PARENT, 0);
+@@ -1150,6 +1165,17 @@ impl<'a> MonsterContext<'a> {
+         (hit.get::<u8>(Field::at(5)) != 0).then_some(hit)
+     }
+ 
++    /// The actor's active embedded contact. The borrow ends before any
++    /// action switch, channel replacement or monster teardown.
++    pub fn attack_channel(
++        &self,
++        channel: AttackChannel,
++    ) -> Option<crate::combat::collision::Contact<'_>> {
++        let hit = self.live_attack_channel(channel)?;
++        // live_attack_channel checks the embedded contact's enabled flag.
++        unsafe { crate::combat::collision::Contact::from_raw(hit.addr()) }
++    }
++
+     /// Change a live channel's HDE power and hunter reaction without restarting
+     /// its timing, resetting its hit serial or changing the shared HDE resource.
+     pub fn set_attack_channel_hit(&mut self, channel: AttackChannel, power: u16, reaction: u8) {
+@@ -1559,6 +1585,85 @@ impl<'a> MonsterContext<'a> {
+         (current, max)
+     }
+ 
++    /// Request GU's type-2 state update from the live simulation owner.
++    /// CBA54 includes HP, part counters and ailments. Unlike a type-1
++    /// action, CC86C does not restart motion or change the action cursor.
++    /// The caller decides when to publish. Never call during destruction.
++    pub fn publish_native_status(&mut self) -> bool {
++        let Some(controller) = self.network_controller() else {
++            return false;
++        };
++        if !self.locally_owned() || controller >= 4 || self.health().0 == 0 {
++            return false;
++        }
++        let member: unsafe extern "C" fn() -> u32 = unsafe { core::mem::transmute(entry(0x49694)) };
++        if unsafe { member() } != u32::from(controller) {
++            return false;
++        }
++        let send: unsafe extern "C" fn(u32, u32, u32) =
++            unsafe { core::mem::transmute(entry(0xcafe8)) };
++        unsafe { send(self.actor.addr(), 2, 0) };
++        true
++    }
++
++    /// Hand an existing networked spawn to one active hunter in its area.
++    /// Only the current owner can initiate a handoff. B161C changes GU's
++    /// owner flag and slot together. CBA54 packs the new slot at +50 in
++    /// the type-2 record sent by the old member. CC86C restores it without
++    /// re-entering the action. This reports a local change, not peer receipt.
++    pub fn yield_to_hunter(&mut self, slot: u8) -> bool {
++        !self.in_active_area() && self.transfer_controller(slot)
++    }
++
++    /// Opt in only during a species' non-attacking intro, after the hunter
++    /// roster has stabilized. As with yield_to_hunter, GU retains the action.
++    /// Never use this to change controllers once combat is under way.
++    pub fn yield_during_intro(&mut self, slot: u8, intro: ActionId) -> bool {
++        let (hp, max) = self.health();
++        hp == max
++            && hp > 0
++            && self.broken_parts_mask() == 0
++            && self.in_active_area()
++            && !self.entering_action()
++            && self.current_action() == intro
++            && self.transfer_controller(slot)
++    }
++
++    fn transfer_controller(&mut self, slot: u8) -> bool {
++        let Some(controller) = self.network_controller() else {
++            return false;
++        };
++        if slot >= 4
++            || controller >= 4
++            || controller == slot
++            || !self.locally_owned()
++            || self.health().0 == 0
++        {
++            return false;
++        }
++        let Some(hunter) = self.hunter_actors_in_area()[slot as usize] else {
++            return false;
++        };
++        if !hunter.is_quest() || !unsafe { hunter.is_alive() } {
++            return false;
++        }
++        unsafe {
++            let member: unsafe extern "C" fn() -> u32 = core::mem::transmute(entry(0x49694));
++            let online: unsafe extern "C" fn() -> u32 = core::mem::transmute(entry(0x49624));
++            if online() != 1 || member() != u32::from(controller) {
++                return false;
++            }
++            let assign: unsafe extern "C" fn(u32, u32) = core::mem::transmute(entry(0xb161c));
++            let send: unsafe extern "C" fn(u32, u32, u32) = core::mem::transmute(entry(0xcafe8));
++            assign(self.actor.addr(), u32::from(slot));
++            if self.network_controller() != Some(slot) || self.locally_owned() {
++                return false;
++            }
++            send(self.actor.addr(), 2, 0);
++        }
++        true
++    }
++
+     /// Write the monster's live HP (`status + 880`) clamped to `0..=max_hp` on the simulation owner.
+     pub fn set_health(&mut self, hp: u32) {
+         if !self.locally_owned() {
+@@ -1623,8 +1728,13 @@ impl<'a> MonsterContext<'a> {
+     /// Restore a cleared discovery bit without extending C9604's countdown.
+     /// The caller must validate the hunter's presence in the current area.
+     pub fn restore_hunter_detection(&mut self, slot: u8) {
+-        if slot < 4 && self.locally_owned() && self.in_battle()
+-            && self.status.get::<f32>(Field::at(712 + usize::from(slot) * 4)) > 0.
++        if slot < 4
++            && self.locally_owned()
++            && self.in_battle()
++            && self
++                .status
++                .get::<f32>(Field::at(712 + usize::from(slot) * 4))
++                > 0.
+         {
+             let mask = Field::<u8>::at(589);
+             self.status.set(mask, self.status.get(mask) | (1 << slot));
+@@ -1656,6 +1766,18 @@ impl<'a> MonsterContext<'a> {
+         self.status.get(Field::at(900))
+     }
+ 
++    /// Retune the base of GU's freshly computed defense rate, preserving
++    /// native state modifiers. Only call from the post-C0528 rate callback.
++    pub fn retune_defense(&self, index: u8, base: f32, target: f32) {
++        if self.status.get::<u8>(Field::at(926)) != index || base <= 0. || target <= 0. {
++            return;
++        }
++        let value = self.status.get::<f32>(Field::at(904)) / base * target;
++        if value.is_finite() && value > 0. {
++            self.status.set(Field::at(904), value);
++        }
++    }
++
+     /// Explicitly enter GU's active rage state via BD184 and set its duration.
+     /// 711E8 requires a loaded tune object. BD184 also checks the actor flags.
+     pub fn start_enrage(&mut self, frames: f32) -> bool {
+@@ -1701,7 +1823,8 @@ impl<'a> MonsterContext<'a> {
+             return;
+         }
+         if self.status.get(ENRAGED_STATE) != 0 {
+-            let end: unsafe extern "C" fn(u32, u32) = unsafe { core::mem::transmute(entry(0xbd184)) };
++            let end: unsafe extern "C" fn(u32, u32) =
++                unsafe { core::mem::transmute(entry(0xbd184)) };
+             unsafe { end(self.actor_address(), 0) };
+         }
+         self.status.set(ENRAGED_FRAMES, 0.0f32);
+@@ -1727,6 +1850,32 @@ impl<'a> MonsterContext<'a> {
+         self.status.get(Field::at(956 + 12 * usize::from(part)))
+     }
+ 
++    /// Remaining flinch durability. GU stores a separate u16 in each
++    /// 12-byte record, but CBA54 and CB22C exchange only the low 12 bits.
++    pub fn part_durability(&self, part: u8) -> u16 {
++        if part >= 8 {
++            return 0;
++        }
++        self.status.get(Field::at(958 + 12 * usize::from(part)))
++    }
++
++    /// Restore only the upper durability bits dropped by CB22C. The codec
++    /// must validate the controller, spawn, HP, counts and local maximum.
++    /// Apply on replicas or the first owner tick inheriting the same record.
++    pub fn restore_network_durability(&mut self, part: u8, full: u16) -> bool {
++        if part >= 8
++            || self.network_controller().is_none()
++            || self.health().0 == 0
++            || !(4096..=32767).contains(&full)
++            || self.part_durability(part) != (full & 4095)
++        {
++            return false;
++        }
++        self.status
++            .set(Field::at(958 + 12 * usize::from(part)), full);
++        true
++    }
++
+     /// Quest difficulty with zero-based rank values.
+     #[deprecated(note = "use mhgu_sdk::scene::Scene::quest_rank()")]
+     pub fn quest_rank_raw(&self) -> u8 {
+diff --git a/crates/mhgu-sdk/src/monster/hit.rs b/crates/mhgu-sdk/src/monster/hit.rs
+index 0d493a3a6d4e7c72fa6270d1d83edae2db431d8b..a3cafc64d810e1dde06410b73fd17a96e320eb10 100644
+--- a/crates/mhgu-sdk/src/monster/hit.rs
++++ b/crates/mhgu-sdk/src/monster/hit.rs
+@@ -144,10 +144,29 @@ mod runtime {
+             }
+         }
+ 
++        /// HTS group selected by GU 168D90 when initializing this contact.
++        pub fn shape_group(&self) -> u32 {
++            unsafe { *((self.hit + 136) as *const u32) }
++        }
++
+         pub fn hit_serial(&self) -> u16 {
+             unsafe { *((self.hit + 52) as *const u16) }
+         }
+ 
++        /// Clamp only the pending HP loss prepared by 178B00 for this contact.
++        /// No HP writes. Guard, invulnerability and final resolution remain native.
++        pub fn limit_pending_damage(&mut self, maximum: u16) {
++            unsafe {
++                let pending = (self.hunter + 12828) as *mut u16;
++                if *((self.hunter + 12768) as *const u8) != 0
++                    && *((self.hunter + 12820) as *const u16) == *((self.hit + 54) as *const u16)
++                    && *pending > maximum
++                {
++                    *pending = maximum;
++                }
++            }
++        }
++
+         pub fn hit_power(&self) -> u16 {
+             unsafe { *((self.hit + 56) as *const u16) }
+         }
+diff --git a/docs/validation.md b/docs/validation.md
+index 9e945c9c14bcc0289ebeca99bb763218b4e73405..3359f0ead4987abcc02567f37e71da3659b78dad 100644
+--- a/docs/validation.md
++++ b/docs/validation.md
+@@ -67,3 +67,9 @@
+ ```
+ 
+ 例如验证“收招后突然掉头”，需要记录是哪一招、目标方位、交接前后两帧的朝向和后续动作。静态表匹配、离线选招通过、安装文件一致分别回答不同问题，均不能代替任务内复现。
++
++## 任务结算后缺失模型
++
++- 雷番要分别验证提前离场、正常讨伐、再次出发和销毁无关怪物。最后一个雷番对象退出时检查 `[em114-return] bank=source`、`tracked=0`、`pulses=0`。对比进任务前、战斗中和回城后的原生资源占用，记录角色和场景的可见性。
++- 分别验证原生和扩展任务。进入任务后检查委托内容、人数及编号，回城后核对多个视角的玩家、武器、随从和场景。进入准备区再返回，重复两次。从普通集会转去酒馆与在酒馆组队直接往返要分别记录。
++- 同一机器的多个进程只验证本机联机。跨机复测保留房主、接任务者、控怪端和其他队员相同一场的输出。进入 `town 7`、完成结算及正常退出均不能代替截图。
+diff --git a/plugins/frontier-maps/README.md b/plugins/frontier-maps/README.md
+index 6e6d66ccf0c1ce7f5a837cac2e931ab003e1889f..d56653ff0647e7c38961ae98663bc22910fd5a04 100644
+--- a/plugins/frontier-maps/README.md
++++ b/plugins/frontier-maps/README.md
+@@ -2,27 +2,47 @@
+ 
+ MHGU 1.4 的边境地图共用一个 `frontier_maps.nro` 和一个模组目录。插件通过 `mhgu_sdk::stage` 按 `MapId` 注册各张地图的名称和区域数，地图包提供地形、碰撞、营地设施、小地图及场地音频。
+ 
+-目前收录古迹 `m70`。0 区营地和 1 区战斗区分别来自 MHF-Z 的 `st460`、`st461`。新增地图在 `src/lib.rs` 的地图列表登记，并由 `package.py` 转换至同一个资源目录，按各自的 `MapId` 保存。
++| 地图 | 基础编号 | 0 区 | 1 区 |
++| --- | --- | --- | --- |
++| [古迹](docs/ancient-ruins.md) | `m70` | `st460` 营地 | `st461` 战斗区 |
++| [天廊](docs/tenrou.md) | `m71` | `st414` 门前走廊 | `st398` 皇冰龙战斗区与楼梯 |
++
++新增地图在 `src/lib.rs` 的地图列表登记，并由 `package.py` 转换到同一个资源目录。天廊采用直达战斗区的路线，门外使用 GU 蓝色补给箱，内容取决于任务。地图包只带两区环境音乐，战斗曲和雷番任务由[怪物包](../em114-duremudira/README.md)单独生成。
++
++天廊入口保留暖色壁火，战斗区的墙柱使用原模型的顶点明暗重建阴影。天廊 1 区的怪物主灯与上下补光分别使用中性白光，独立于地面和猎人照明。场地光照、怪物主灯、材质、模型和贴图在同一批次生成。单独更新画面时请一起替换 `romfs/nativeNX/arc/stage/m71d/` 下的 `a00.arc`、`a01.arc`、`m71d.arc`。详见[天廊画面与碰撞](docs/tenrou.md#画面与碰撞)。
+ 
+ [古迹场景、碰撞与音画](docs/ancient-ruins.md) · [新增地图与任务](../../docs/porting/maps-and-quests.md) · [场地转换命令](../../tools/mhfz-stage-port/README.md)
+ 
+ ## 构建与安装
+ 
+-按[构建说明](../../docs/build.md#本地输入和构建)设置变量，在仓库根目录执行。
++按[构建说明](../../docs/build.md#本地输入和构建)设置变量。天廊音乐转码需要支持 `libopus` 的 FFmpeg，可用 `FFMPEG` 环境变量指定可执行文件，默认从 `PATH` 查找。在仓库根目录执行。
+ 
+ ```sh
+ python3 plugins/mhgu-sdk-runtime/package.py
+ python3 plugins/frontier-maps/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT"
+ ```
+ 
+-将 `plugins/frontier-maps/dist/frontier-maps/` 和 `plugins/mhgu-sdk-runtime/dist/mhgu-sdk/` 作为独立 Forge 模组启用。要游玩古迹讨伐任务，再启用提供该任务的内容模组。任务在 `questData.ext` 使用地图 ID `70`，并在任务清单中指定 `"required_map": 70`。
++将 `plugins/frontier-maps/dist/frontier-maps/` 和 `plugins/mhgu-sdk-runtime/dist/mhgu-sdk/` 作为独立 Forge 模组启用。讨伐任务还需要对应的内容模组。古迹与天廊的白天任务在 `questData.ext` 分别使用地图 ID `70` 和 `71`，任务清单的 `required_map` 填对应的基础编号。
+ 
+ [合包](../../docs/build.md#整合包与归档)时用 `--include-frontier-maps` 加入 `3-frontier-maps/`，无需选择任何怪物。升级时用新版地图包替换此前安装的单地图模组。
+ 
++### 只追加天廊
++
++若已有只注册古迹 m70 的 `frontier_maps.nro`，使用独立天廊构建。该目录仅包含 `frontier_tenrou.nro` 和 m71 的资源。已有合并注册 70、71 的地图包时保留合并版，避免重复登记。选择追加版之前先核对原版本的登记范围。
++
++```sh
++python3 plugins/frontier-maps/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT" --tenrou-only
++```
++
++输出目录为 `plugins/frontier-maps/dist/frontier-tenrou`。试玩分包将其中的 `romfs` 合并到 `3-frontier-maps`，无需替换公共地图插件或基础包。常规双地图构建不带此参数。
++
+ ## 验证
+ 
+ ```sh
+ python3 plugins/mhgu-sdk-runtime/tests/verify_stage.py
++python3 plugins/frontier-maps/tests/verify_tenrou.py --replay
+ ```
+ 
++第二条检查地图包并通过 ARM32 回放验证两张地图的登记和资源查找。只核对天廊成品时可省略 `--replay`。各环节的覆盖范围与实机复测步骤见[天廊验收](docs/tenrou.md#验收)。
++
+ 在已构建极吼时再执行[任务与场景回放](../em057_11-howling-zinogre/docs/validation.md#任务图标与选招)，验证营地交互、地图依赖和[陷阱与爆弹的放置限制](docs/ancient-ruins.md#陷阱与爆弹)。
+diff --git a/plugins/frontier-maps/build.rs b/plugins/frontier-maps/build.rs
+index 9050b981fdab71ccad5265570dba3e5a473171a0..efb9e4e5972212526fc6f3763a93a36eae43c1b0 100644
+--- a/plugins/frontier-maps/build.rs
++++ b/plugins/frontier-maps/build.rs
+@@ -4,6 +4,12 @@ fn main() {
+     {
+         return;
+     }
++    // cargo-forge exposes only the build profile. The package selects its map set.
++    println!("cargo:rerun-if-env-changed=MHGU_TENROU_ONLY");
++    println!("cargo:rustc-check-cfg=cfg(tenrou_only)");
++    if std::env::var("MHGU_TENROU_ONLY").as_deref() == Ok("1") {
++        println!("cargo:rustc-cfg=tenrou_only");
++    }
+     let dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
+     println!("cargo:rustc-link-arg=-T{dir}/link/switch32.ld");
+     println!("cargo:rustc-link-arg=--build-id=sha1");
+diff --git a/plugins/frontier-maps/package.py b/plugins/frontier-maps/package.py
+index b5af300bce71e9888a2977270a0121748c16d7ae..246782cd437fcfba4893db5c46d2c5da4bb416f9 100644
+--- a/plugins/frontier-maps/package.py
++++ b/plugins/frontier-maps/package.py
+@@ -17,28 +17,37 @@ def main():
+     parser = argparse.ArgumentParser(description=__doc__)
+     parser.add_argument("romfs", type=Path)
+     parser.add_argument("--dat", type=Path, default=os.environ.get("MHFZ_DAT"))
++    parser.add_argument("--tenrou-only", action="store_true", help="add m71 without replacing the installed map plugin")
++    parser.add_argument("--output", type=Path)
+     args = parser.parse_args()
+     if not args.dat:
+         parser.error("supply --dat or MHFZ_DAT")
+ 
++    name = "frontier-tenrou" if args.tenrou_only else ROOT.name
++    output = args.output or ROOT / "dist" / name
++
+     def build(native):
+         # Each map's converter writes its own map-ID paths into the same overlay.
+-        subprocess.run(
+-            [
+-                "cargo", "run", "--quiet", "--release", "--manifest-path",
+-                str(REPO / "tools/mhfz-stage-port/Cargo.toml"), "--",
+-                "--dat", str(args.dat.resolve()), "--romfs", str(args.romfs.resolve()),
+-                "--output", str(native), "--map-id", "70",
+-            ],
+-            cwd=REPO,
+-            check=True,
+-        )
++        for source, map_id in (("ancient-ruins", 70), ("tenrou", 71)):
++            if args.tenrou_only and map_id != 71:
++                continue
++            subprocess.run(
++                [
++                    "cargo", "run", "--quiet", "--release", "--manifest-path",
++                    str(REPO / "tools/mhfz-stage-port/Cargo.toml"), "--",
++                    "--dat", str(args.dat.resolve()), "--romfs", str(args.romfs.resolve()),
++                    "--output", str(native), "--source", source, "--map-id", str(map_id),
++                ],
++                cwd=REPO,
++                check=True,
++            )
++        os.environ["MHGU_TENROU_ONLY"] = "1" if args.tenrou_only else "0"
+         build_forge(ROOT)
+         plugins = native / "plugins"
+         plugins.mkdir()
+-        shutil.copy2(ROOT / f"{ROOT.name.replace('-', '_')}.nro", plugins)
++        shutil.copy2(ROOT / "frontier_maps.nro", plugins / f"{name.replace('-', '_')}.nro")
+ 
+-    print(stage_overlay(ROOT / "dist" / ROOT.name, build))
++    print(stage_overlay(output.resolve(), build))
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/plugins/frontier-maps/src/lib.rs b/plugins/frontier-maps/src/lib.rs
+index 10626d896b028d9cfc083c0980bba945fe161e6b..6c90c948d9f57112e734686fc15c8582bf5b644f 100644
+--- a/plugins/frontier-maps/src/lib.rs
++++ b/plugins/frontier-maps/src/lib.rs
+@@ -9,21 +9,39 @@ struct Map {
+     names: [Option<&'static CStr>; LANGUAGE_SLOTS],
+ }
+ 
+-const MAPS: &[Map] = &[Map {
+-    id: MapId(70),
+-    areas: 2,
+-    names: [
+-        Some(c"古跡"),
+-        Some(c"Historical Site"),
+-        Some(c"Site historique"),
+-        Some(c"Sitio histórico"),
+-        Some(c"Historische Stätte"),
+-        Some(c"Sito storico"),
+-        Some(c"고적"),
+-        Some(c"古跡"),
+-        Some(c"古迹"),
+-    ],
+-}];
++const MAPS: &[Map] = &[
++    #[cfg(not(tenrou_only))]
++    Map {
++        id: MapId(70),
++        areas: 2,
++        names: [
++            Some(c"古跡"),
++            Some(c"Historical Site"),
++            Some(c"Site historique"),
++            Some(c"Sitio histórico"),
++            Some(c"Historische Stätte"),
++            Some(c"Sito storico"),
++            Some(c"고적"),
++            Some(c"古跡"),
++            Some(c"古迹"),
++        ],
++    },
++    Map {
++        id: MapId(71),
++        areas: 2,
++        names: [
++            Some(c"天廊"),
++            Some(c"Sky Corridor"),
++            Some(c"Tour céleste"),
++            Some(c"Torre celeste"),
++            Some(c"Himmelsturm"),
++            Some(c"Torre celeste"),
++            Some(c"천랑"),
++            Some(c"天廊"),
++            Some(c"天廊"),
++        ],
++    },
++];
+ 
+ extern "C" fn register() {
+     let Some(stage) = StageManager::current() else {
+diff --git a/tools/frontier_monster.py b/tools/frontier_monster.py
+index aca92bb763b0d4071936396f602a79fbdf636794..77224199d0679ae2b5dd28a0a422d0e818640168 100644
+--- a/tools/frontier_monster.py
++++ b/tools/frontier_monster.py
+@@ -59,7 +59,8 @@ def source_species(stem):
+     return int(match[1])
+ 
+ 
+-def package_monster(root, titles, *, map_id=16, spawn=None):
++def package_monster(root, titles, *, map_id=16, spawn=None, prepare_quests=None, icon_species=None,
++                    finish_enemy=None):
+     parser = argparse.ArgumentParser(description=f"Build the {root.name} overlay")
+     parser.add_argument("romfs", type=Path)
+     parser.add_argument("--dat", type=Path, default=os.environ.get("MHFZ_DAT"))
+@@ -100,10 +101,14 @@ def package_monster(root, titles, *, map_id=16, spawn=None):
+             json.loads((root / "quest.json").read_bytes()), required_species, 10000 + source, map_id, ids
+         )
+         build_arena_quests(romfs / "nativeNX", native, quests, species, tag, map_id, spawn, titles, additional=roster[1:])
++        if prepare_quests is not None:
++            prepare_quests(native, quests)
+         emit(native, f"table/quest/{name}.json", manifest)
+ 
+         for actor in roster:
+             source_id = source_species(actor.profile["source"])
++            if icon_species is not None:
++                source_id = icon_species.get(actor.species, source_id)
+             icon = native / f"GUI/frontier/species/{actor.tag}.tex"
+             icon.parent.mkdir(parents=True, exist_ok=True)
+             subprocess.run(
+@@ -115,9 +120,11 @@ def package_monster(root, titles, *, map_id=16, spawn=None):
+         enemy.parent.mkdir(parents=True)
+         subprocess.run(
+             [*run, root / "assets/Cargo.toml", "--", "--profile", profile, "--dat", dat,
+-             "--romfs", romfs, "--vita", vita, "--output", enemy],
++             "--romfs", romfs, "--vita", vita, "--output", enemy, "--output-native", native],
+             cwd=REPO, env=env, check=True,
+         )
++        if finish_enemy is not None:
++            finish_enemy(enemy)
+         for actor in roster:
+             arc = enemy.with_name(f"{actor.tag}.arc")
+             [commands] = [
+diff --git a/tools/frontier_quest.py b/tools/frontier_quest.py
+index 83c7c39f4cddb9f9730b4c863dd1f3c3bacb0197..5b396e9805bef22c9f53e6fdccbdabadc22db7e4 100644
+--- a/tools/frontier_quest.py
++++ b/tools/frontier_quest.py
+@@ -198,7 +198,7 @@ def build_arena_quests(
+ 
+     def build(quest: ArenaQuest):
+         source, target = quest.source, quest.target
+-        active_titles = quest.titles or titles
++        active_titles = quest.titles or (titles(quest.target) if callable(titles) else titles)
+         old, new = f"{source:07d}", f"{target:07d}"
+         if (native / quest_file(target)).exists():
+             raise ValueError(f"quest ID {target} already occupied")
+@@ -355,6 +355,8 @@ def build_arena_quests(
+                 fields[4] = target_text
+                 if quest.objective == "capture":
+                     fields[5] = capture_failure[lang]
++                elif len(entry) == 6:
++                    fields[5] = entry[5]  # Optional localized failure conditions.
+                 fields[6] = no_sub[lang] if quest.break_slot is None else entry[3]
+                 new_label = f"questData_{new}".encode("ascii")
+                 payload = "\0".join(fields).encode()
+diff --git a/tools/mhfz-monster-port/README.md b/tools/mhfz-monster-port/README.md
+index f428177ac65f36c960ef33b999f53e8075a243e3..dba6e2cceab25ab1ae018e2f8ef217a4e53f96b8 100644
+--- a/tools/mhfz-monster-port/README.md
++++ b/tools/mhfz-monster-port/README.md
+@@ -30,9 +30,11 @@ cargo run --release --manifest-path tools/mhfz-monster-port/Cargo.toml -- \
+ 复制 [em143.toml](examples/em143.toml)，按[公共配置](../monster-port/README.md)填写 `source`、`target` 和可选 `target_variant`。`source = "em146_b"` 自动定位 `emmodel/em146_b.pac`。
+ 
+ - `--output` 指定主实体 ARC。附属实体按目标名写入同一目录。每份 ARC 都有独立的 `*.bindings.rs`，声明 `SPECIES` 和 `RESOURCES`。打包时主实体写入 `target/assets/bindings.rs`，其他角色写入 `target/assets/bindings.<角色名>.rs`。
+-- 在 [port.toml](../../plugins/em057_11-howling-zinogre/port.toml) 的 `[combat]` 或 `[entities.<角色名>.combat]` 指定源 EMD 等级和可选基础体力。此时自动提取根位移，并使用 GU 空区域表，保留单区地图的巡逻回退。只导出模型和动作时可省略 `[combat]`。两种模式都无需 `quest.json`。
++- 在 [port.toml](../../plugins/em057_11-howling-zinogre/port.toml) 的 `[combat]` 或 `[entities.<角色名>.combat]` 指定源 EMD 等级和可选基础体力。此时自动提取根位移，并使用 GU 空区域表，保留单区地图的巡逻回退。无独立断尾模型的物种可在 `[combat]` 内设置 `track_cut = true`，按原始切断规则和 EMD 第九项启用独立切断耐久。默认关闭，原有剥取用断尾仍需匹配带门控的碰撞体。此项仅生成切断通道与 `TAIL_PART`，破位表现由插件负责。只导出模型和动作时可省略 `[combat]`。两种模式都无需 `quest.json`。
+ - [剥取清单](docs/rewards.md)只配置次数和物品。转换器按骨架和权重查找独立的尾部对象。姿态、动作、粒子和声音规则见[行为与战斗](docs/behavior.md)。需要 Vita 动作跟踪的插件使用可导入 Unicorn 2 的 Python。
+ 
++需要在猎人身上播放任务音效时，`Extensions::hunter_cues` 可列出本物种使用的 `sound/common01.snd` 请求编号。转换器仅为这些请求生成独立的 `SOUND_HUNTER` 音库，运行时可用 `Bank::play_hunter_at` 指定猎人和位置。默认留空，其他物种无需随包携带该音库。
++
+ ## 验证转换结果
+ 
+ 独立资源检查见[模型与动作](docs/model.md#动作通道与空槽)。按[构建说明](../../docs/build.md)导出 `MHFZ_DAT` 和 `MHGU_ROMFS`，用对应插件的 `package.py` 生成开发成品。
+diff --git a/tools/mhfz-monster-port/docs/behavior.md b/tools/mhfz-monster-port/docs/behavior.md
+index 3ce188ab1c5bdbe31288253520c7685ca1338cef..414bed3f434392d9b0ae89c270ad89048975f9fa 100644
+--- a/tools/mhfz-monster-port/docs/behavior.md
++++ b/tools/mhfz-monster-port/docs/behavior.md
+@@ -47,6 +47,8 @@ Vita `8168D472` 从 `mhfemd.bin` 的 `root[2]` 按物种号取 52 字节公共
+ 
+ ### 攻击方向与异常
+ 
++默认沿用 SDT 转换出的异常。若内容插件要改用已核实的 GU 异常，可调用 `Attack::with_gu_status(mask, amount)`。它按小端序整组替换 HDE +16 的 64 位掩码和 +24 的单字节剂量，原异常不再叠加。+12 属性掩码、+25 形状组及气绝值不受影响。以对应 GU 表行和受击回放核对掩码、剂量与抗性效果。
++
+ 攻击行转换读取 SDT +10 的方向与防御标志。Vita `816F3816` 在位 `0x4` 有效且位 `0x2` 清除时用相交形状计算来袭角。转换器写入 HDE +8 位 `0x10`，由 GU `16DA88` 计算。生成的 `ATTACK_DIRECTIONS` 按 HDE 行号排列。位 `0x2` 记录创建接触体时的物种朝向，按 SDT +12 的有符号角度偏移。位 `0x100` 优先，使用命中时的猎人防御面向减 90°。同一字段中的位 `0x80` 写入 HDE +8 位 `0x20`（强壁可防），`0x200` 或 `0x400` 写入 HDE +9 位 `0x01`（不可防御），SDT +14 写入 HDE +11 防御击退分级。物种通过 SDK 登记方向表。Vita 按特定场景、玩家状态或物种另行改写角度的分支由对应内容处理。
+ 
+ 部位破坏、动作参数、攻击族与音轨共用源 PAC 文件名 `emNNN` 的三位物种号，后缀可选择变种资源。Vita `8168ED54` 的标准身体描述符每行 40 字节，提供受击球、墙体碰撞、互推、感知、动作表和断尾关节。选招距离和断尾规则来自另一张每行十项的物种表。默认音轨从 `mhfdat.bin + 0x8FC` 读取，霸种变种 9 的原版回调选择 `+0x5C0` 的第 0 行。请求目录为 `sound/em999.snd`。
+@@ -58,3 +60,7 @@ Vita `8168D472` 从 `mhfemd.bin` 的 `root[2]` 按物种号取 52 字节公共
+ - [极吼的 EMD 和前置动作](../../../plugins/em057_11-howling-zinogre/docs/behavior.md)
+ - [霸种的变种描述符与旧式攻击表](../../../plugins/em110-supremacy-doragyurosu/docs/research.md)
+ - [红莲狮子的 8 桶选招与壳体链](../../../plugins/em111-voljang/docs/research.md)
++
++## 共用攻击
++
++`Attack::shared_sdt` 可显式选择物种目录之外的攻击族。调用者需指定源反应和 GU 目标反应，由构建器核对原始值。参见[皇冰龙配置](../../../plugins/em114-duremudira/assets/src/main.rs)读取的共用表 154。独立攻击的反应 202、217 则分别映射为 GU 上挑 3 和水平吹飞 2。受击位移和时长由 GU 动作决定。
+diff --git a/tools/mhfz-monster-port/docs/rewards.md b/tools/mhfz-monster-port/docs/rewards.md
+index e59d5e66aa9751b9a42c7ce2225762e55aaee112..58efbb9ab469421d15f7d67b5a0e3bb59d902f17 100644
+--- a/tools/mhfz-monster-port/docs/rewards.md
++++ b/tools/mhfz-monster-port/docs/rewards.md
+@@ -27,7 +27,8 @@
+ 
+ - 每个部位用 `count` 指定次数（1–255），所有任务共享一份 DTP。`items` 是默认表，`low`、`high`、`g` 可分别覆盖整个部位的下位、上位、G 位掉落。GU `70D20` 加载五个库，`ABA9C` 根据 `499A0(1)` 取得的 EXT 字节 48 选用 1、2、4 号库，0 和 3 号库保留默认表。
+ - `item` 直接写 GU 物品编号。原生物品范围为 `1..=2990`。边境自定义物品须在插件的 [materials.json](../../../plugins/em110-supremacy-doragyurosu/materials.json) 中声明 `20000..=39999` 范围内的唯一 ID、属性及多语言文本。打包器按原样发布到 `nativeNX/table/item/`。只使用 GU 物品时省略该文件。
+-- 每行的 `quantity` 为 1–99，`weight` 为正整数，每张非空表合计 100。剥取表不能为空，每个库内各部位的行数连同各自的终止行合计最多 80。
++- 每行的 `quantity` 为 1–99，`weight` 为正整数，每张非空表合计 100。每个库内各部位的行数连同各自的终止行合计最多 80。
++- 常规剥取表需有物品。仅需保留尸体剥取动作的测试任务可在 `body` 显式设定 `"no_item": true`、`"items": []` 和正数 `count`，此时不能指定分级覆盖。见[皇冰龙清单](../../../plugins/em114-duremudira/gathering.json)。GU `ABA9C` 将缺省索引 255 导向备用道具 1716，因此此模式的五张 PSB 均给尸体分配明确的终止行。原生 `31B290` 扣除次数，`31B37C` 见首行权重 255 直接返回无道具。
+ 
+ ### 任务与主报酬
+ 
+diff --git a/tools/mhfz-monster-port/src/combat.rs b/tools/mhfz-monster-port/src/combat.rs
+index 3f6aec359c5cdabf20ed1e3dbdc7faf9a8a47659..c34212f1ecd8aa8eb7e0cd74f0ed9c50026b9ff3 100644
+--- a/tools/mhfz-monster-port/src/combat.rs
++++ b/tools/mhfz-monster-port/src/combat.rs
+@@ -12,6 +12,9 @@ use std::{collections::BTreeSet, fmt::Write, fs, path::Path};
+ pub(super) struct Parameters {
+     pub rank: usize,
+     pub base_hp: Option<i16>,
++    /// Track the independent cut channel even without a detached tail model.
++    #[serde(default)]
++    pub track_cut: bool,
+ }
+ 
+ /// The two GU states follow the banks selected by the monster's native hitzone callback.
+@@ -76,10 +79,23 @@ pub struct Attack {
+     legacy: Option<LegacyStrikes>,
+     duration: Option<u16>,
+     shell_joint: Option<u16>,
++    geometry: Geometry,
++    omissions: &'static [&'static [u16]],
+     windup: bool,
+     radius_scale: Option<f32>,
+     power_bonus: i16,
+     attribute: Option<u8>,
++    gu_status: Option<(u64, u8)>,
++    reaction: Option<u16>,
++    shared: Option<(u16, u16, u8)>,
++}
++
++#[derive(Clone, Copy, PartialEq, Eq)]
++enum Geometry {
++    Source,
++    Directional,
++    Sweep,
++    Compact,
+ }
+ 
+ impl Attack {
+@@ -90,10 +106,30 @@ impl Attack {
+             legacy: None,
+             duration: None,
+             shell_joint: None,
++            geometry: Geometry::Source,
++            omissions: &[],
+             windup: false,
+             radius_scale: None,
+             power_bonus: 0,
+             attribute: None,
++            gu_status: None,
++            reaction: None,
++            shared: None,
++        }
++    }
++
++    /// Read a shared SDT attack and its shape from the same source family.
++    /// Require the original reaction before applying a verified GU HDE response.
++    pub fn shared_sdt(
++        name: impl Into<String>,
++        family: u16,
++        row: u16,
++        expected: u16,
++        gu: u8,
++    ) -> Self {
++        Self {
++            shared: Some((family, expected, gu)),
++            ..Self::sdt(name, row).with_radius_scale(1.)
+         }
+     }
+ 
+@@ -108,6 +144,32 @@ impl Attack {
+         self
+     }
+ 
++    /// The original callback supplies the yaw for this shell-local capsule.
++    pub fn directional_shell(mut self) -> Self {
++        self.geometry = Geometry::Directional;
++        self
++    }
++
++    /// Use the original radius in the SDK's swept sphere API. Each call
++    /// submits both endpoints without changing the HDE hit serial.
++    pub fn swept_shell(mut self) -> Self {
++        self.geometry = Geometry::Sweep;
++        self
++    }
++
++    /// Conserve GU contact slots without changing a joint's covered volume.
++    pub fn compact_body(mut self) -> Self {
++        self.geometry = Geometry::Compact;
++        self
++    }
++
++    /// Emit extra HTS subsets without allocating new contacts, timers or
++    /// HDE rows. The bindings include bounds for each omitted primitive.
++    pub fn with_subsets(mut self, omitted_joints: &'static [&'static [u16]]) -> Self {
++        self.omissions = omitted_joints;
++        self
++    }
++
+     pub fn with_windup(mut self) -> Self {
+         self.windup = true;
+         self
+@@ -125,11 +187,31 @@ impl Attack {
+         self
+     }
+ 
++    /// Use an existing SDT reaction as a per-strike fallback for a species-specific reaction.
++    pub fn with_reaction(mut self, reaction: u16) -> Self {
++        self.reaction = Some(reaction);
++        self
++    }
++
+     /// Override the raw Frontier SDT attribute byte (+15) when a callback sets it dynamically.
+     pub fn with_attribute(mut self, attribute: u8) -> Self {
+         self.attribute = Some(attribute);
+         self
+     }
++
++    /// Replace the converted ailment and its shared dose with GU HDE +16 and +24.
++    /// The elemental damage mask at +12 is independent.
++    pub fn with_gu_status(mut self, mask: u64, amount: u8) -> Self {
++        self.gu_status = Some((mask, amount));
++        self
++    }
++
++    fn apply_gu_status(&self, row: &mut [u8; 32]) {
++        if let Some((mask, amount)) = self.gu_status {
++            row[16..24].copy_from_slice(&mask.to_le_bytes());
++            row[24] = amount;
++        }
++    }
+ }
+ 
+ pub(super) fn word(data: &[u8], at: usize) -> Result<usize> {
+@@ -169,9 +251,10 @@ fn attack_reaction(source: u16, promoted: bool) -> Result<u8> {
+     match reaction {
+         1 => Ok(1),
+         // 128 -> 81747dd4 (sp+12=2) -> 817471b6 -> 817445E8(2) -> 2:2 blow-away.
+-        2 | 3 | 31 | 48 | 52 | 76 | 128 | 150 => Ok(2),
++        2 | 3 | 31 | 48 | 52 | 76 | 128 | 150 | 217 => Ok(2),
+         // 156 -> 81749dfa (2:0x94/0x95 -> 818038F2) and 170 -> 817473d4 (2:0xC1) launch upward.
+-        156 | 170 => Ok(3),
++        // 810FE510 sends 217 horizontally. 81747EAA sends 202 upward (2:231).
++        156 | 170 | 202 => Ok(3),
+         4 | 18 | 21 | 34 | 50 | 53 => Ok(18),
+         38 => Ok(43),
+         151 => Ok(24),
+@@ -680,6 +763,14 @@ pub struct MonsterTables {
+     family: Option<[u8; 28]>,
+ }
+ 
++fn sdt_family(sdt: &[u8], id: u16) -> Option<&[u8; 28]> {
++    sdt.as_chunks::<28>()
++        .0
++        .iter()
++        .take_while(|h| half(&h[..], 2) < 0x8000)
++        .find(|h| half(&h[..], 2) == id)
++}
++
+ impl MonsterTables {
+     pub(super) fn load(
+         combat_species: Option<u8>,
+@@ -700,13 +791,7 @@ impl MonsterTables {
+             if native.is_none_or(|c| c.attacks.iter().any(|a| a.legacy.is_none())) {
+                 sdt = pac::decode(fs::read(dat.join("mhfsdt.bin"))?)?;
+                 // Old shell classes have no species family in the SDT directory.
+-                family = sdt
+-                    .as_chunks::<28>()
+-                    .0
+-                    .iter()
+-                    .take_while(|h| half(&h[..], 2) < 0x8000)
+-                    .find(|h| half(&h[..], 2) == u16::from(species))
+-                    .copied();
++                family = sdt_family(&sdt, species.into()).copied();
+             }
+         }
+         Ok(Self {
+@@ -775,6 +860,10 @@ impl MonsterTables {
+ 
+     fn strike_row(&self, row: u16) -> Result<&[u8; 40]> {
+         let family = self.family.as_ref().context("missing species SDT family")?;
++        self.strike_in(family, row)
++    }
++
++    fn strike_in(&self, family: &[u8; 28], row: u16) -> Result<&[u8; 40]> {
+         let base = word(family, 8)?;
+         ensure!(
+             base != 0 && row < half(family, 4),
+@@ -788,6 +877,10 @@ impl MonsterTables {
+ 
+     fn strike_shapes(&self, id: u16) -> Result<&[u8]> {
+         let family = self.family.as_ref().context("missing species SDT family")?;
++        self.shapes_in(family, id)
++    }
++
++    fn shapes_in(&self, family: &[u8; 28], id: u16) -> Result<&[u8]> {
+         let base = word(family, 16)?;
+         ensure!(
+             base != 0 && id < half(family, 6),
+@@ -859,6 +952,20 @@ struct Strike<'a> {
+ 
+ impl Attack {
+     fn read<'a>(&self, tables: &'a MonsterTables, vita: &Vita<'a>) -> Result<Strike<'a>> {
++        if let Some((source, expected, _)) = self.shared {
++            ensure!(
++                self.legacy.is_none() && !self.windup && self.reaction.is_none(),
++                "conflicting shared SDT overrides"
++            );
++            let header = sdt_family(&tables.sdt, source).context("missing shared SDT family")?;
++            let row = tables.strike_in(header, self.source_row)?;
++            ensure!(half(row, 6) == expected, "unexpected shared SDT reaction");
++            return Ok(Strike {
++                row,
++                shapes: tables.shapes_in(header, half(row, 16))?,
++                shell: None,
++            });
++        }
+         if let Some(table) = self.legacy {
+             ensure!(
+                 self.source_row < table.row_count,
+@@ -930,10 +1037,37 @@ impl Attack {
+     }
+ }
+ 
++// GU 1706A8 stores at most 64 shapes per collision pass, across all attacks.
++// Only remove a sphere at an identical capsule endpoint, or a capsule whose
++// two endpoint balls both fit inside a larger sphere on the very same joint.
++// Equal joint, flags and break gate keep the proof valid as the pose changes.
++fn contained(inner: &[u8; 48], outer: &[u8; 48]) -> bool {
++    if inner[..4] != outer[..4] || inner[6..12] != outer[6..12] {
++        return false;
++    }
++    match (half(inner, 4), half(outer, 4)) {
++        (0, 1) => inner[12..28] == outer[12..28],
++        (1, 0) => {
++            let read = |p: &[u8], i| f64::from(f32::from_le_bytes(p[i..i + 4].try_into().unwrap()));
++            let room = read(outer, 12) - read(inner, 12);
++            room > 0.
++                && [16, 32].into_iter().all(|at| {
++                    [0, 4, 8]
++                        .into_iter()
++                        .map(|k| (read(inner, at + k) - read(outer, 16 + k)).powi(2))
++                        .sum::<f64>()
++                        < room * room
++                })
++        }
++        _ => false,
++    }
++}
++
+ fn attack_shapes(
+     rows: &[Shape<'_>],
+     shell_joint: Option<u16>,
+     radius_scale: f32,
++    geometry: Geometry,
+ ) -> Result<Vec<[u8; 48]>> {
+     let mut group = Vec::with_capacity(rows.len());
+     ensure!(
+@@ -958,6 +1092,14 @@ fn attack_shapes(
+         } else {
+             half(r.source, 2)
+         };
++        if geometry == Geometry::Directional {
++            ensure!(
++                joint >= 0xfffe && kind == 1,
++                "expected a shell-local capsule"
++            );
++            // SDK world_geometry rotates 0xfffe only. 0xffff is translation alone.
++            g[..2].copy_from_slice(&0xfffeu16.to_le_bytes());
++        }
+         g[4..6].copy_from_slice(&kind.to_le_bytes());
+         g[8..10].copy_from_slice(&r.gate.to_le_bytes());
+         g[12..28].copy_from_slice(&r.source[12..28]);
+@@ -972,10 +1114,78 @@ fn attack_shapes(
+         g[32..44].copy_from_slice(&r.source[28..40]);
+         group.push(g);
+     }
++    if geometry == Geometry::Sweep {
++        ensure!(
++            group.len() == 1 && half(&group[0], 0) >= 0xfffe && half(&group[0], 4) == 1,
++            "expected a single shell capsule"
++        );
++        group[0][4..6].fill(0);
++        group[0][16..].fill(0);
++    }
++    if geometry == Geometry::Compact {
++        ensure!(
++            rows.iter().all(|r| r.joint < 0xfffe),
++            "expected a body attack"
++        );
++        let source = group.clone();
++        group.retain(|shape| !source.iter().any(|other| contained(shape, other)));
++        ensure!(group.len() <= 64, "body exceeds GU shape capacity");
++    }
+     ensure!(!group.is_empty(), "empty attack shapes");
+     Ok(group)
+ }
+ 
++// Keep the original group and generate smaller alternatives only for a
++// caller that explicitly requests them. Bounds enclose both capsule ends.
++fn subsets(
++    atk: &Attack,
++    full: usize,
++    groups: &mut Vec<Vec<[u8; 48]>>,
++    out: &mut String,
++) -> Result<()> {
++    writeln!(out, "pub const {}_SHAPES: u8 = {full};", atk.name)?;
++    writeln!(
++        out,
++        "pub const {}_SUBSETS: &[(u8, &[(u16, [f32;3], f32)])] = &[",
++        atk.name
++    )?;
++    for omit in atk.omissions {
++        let index = u8::try_from(groups.len())?;
++        writeln!(out, "({index}, &[")?;
++        let mut subset = Vec::new();
++        for row in &groups[full] {
++            let joint = half(row, 0);
++            if !omit.contains(&joint) {
++                subset.push(*row);
++                continue;
++            }
++            ensure!(
++                joint < 0xfffe && half(row, 4) <= 1,
++                "expected a joint sphere or capsule"
++            );
++            let f = |off| f32::from_le_bytes(row[off..off + 4].try_into().unwrap());
++            let a = [f(16), f(20), f(24)];
++            let b = if half(row, 4) == 0 {
++                a
++            } else {
++                [f(32), f(36), f(40)]
++            };
++            let center: [f32; 3] = std::array::from_fn(|i| (a[i] + b[i]) * 0.5);
++            let length = (0..3).map(|i| (b[i] - a[i]).powi(2)).sum::<f32>().sqrt();
++            let radius = f(12) + 0.5 * length;
++            writeln!(out, "({joint}, {center:?}, {radius:?}),")?;
++        }
++        ensure!(
++            !subset.is_empty() && subset.len() < groups[full].len(),
++            "empty HTS split"
++        );
++        groups.push(subset);
++        writeln!(out, "]),")?;
++    }
++    writeln!(out, "];")?;
++    Ok(())
++}
++
+ fn hit_record(
+     s: &[u8; 40],
+     duration: u16,
+@@ -983,6 +1193,7 @@ fn hit_record(
+     promoted: bool,
+     power_bonus: i16,
+     attribute_override: Option<u8>,
++    shared_response: Option<u8>,
+ ) -> Result<[u8; 32]> {
+     ensure!(duration > 0, "attack needs a callback lifetime");
+     let mut row = [0; 32];
+@@ -992,7 +1203,10 @@ fn hit_record(
+     let power = i32::from(half(s, 4)) + i32::from(power_bonus);
+     let power = u16::try_from(power).context("SDT attack power overflow")?;
+     row[4..6].copy_from_slice(&power.to_le_bytes());
+-    row[6] = attack_reaction(half(s, 6), promoted)?;
++    row[6] = match shared_response {
++        Some(gu) => gu,
++        None => attack_reaction(half(s, 6), promoted)?,
++    };
+     let (hde8, hde9, hde11) = attack_guard_fields(s);
+     row[8] = hde8;
+     row[9] = hde9;
+@@ -1044,7 +1258,7 @@ pub(super) fn convert(
+     let descriptor = super::body_descriptor(species);
+     let body = shapes(vita.at(vita.ptr(descriptor)?)?, rig, true)?;
+     let mut cut_part = None;
+-    if has_tail {
++    if has_tail || params.track_cut {
+         let rule = vita
+             .at(vita.ptr(super::species_tables(species) + 32)?)?
+             .get(..2)
+@@ -1052,8 +1266,8 @@ pub(super) fn convert(
+         ensure!(rule[0] < 8 && rule[1] == 2, "unsupported sever rule");
+         ensure!(
+             body.iter()
+-                .any(|s| s.gate == 1 && half(s.source, 6) == u16::from(rule[0])),
+-            "missing gated tail volume"
++                .any(|s| (!has_tail || s.gate == 1) && half(s.source, 6) == u16::from(rule[0])),
++            "missing corresponding tail volume"
+         );
+         cut_part = Some(rule[0]);
+         writeln!(bindings, "pub const TAIL_PART: u8 = {};", rule[0])?;
+@@ -1168,23 +1382,52 @@ impl Combat {
+                 1.
+             };
+             let shell_joint = atk.shell_joint;
+-            let geometry = (id, bytes.as_ptr(), radius_scale.to_bits(), shell_joint);
++            let geometry = (
++                id,
++                bytes.as_ptr(),
++                radius_scale.to_bits(),
++                shell_joint,
++                atk.geometry,
++            );
+             let group = if let Some(i) = geo_ids.iter().position(|v| *v == geometry) {
+                 i
+             } else {
+-                let group = attack_shapes(&rows, shell_joint, radius_scale)?;
++                let group = attack_shapes(&rows, shell_joint, radius_scale, atk.geometry)?;
+                 groups.push(group);
+                 geo_ids.push(geometry);
+                 groups.len() - 1
+             };
++            let mut contact = *s;
++            if let Some(reaction) = atk.reaction {
++                contact[6..8].copy_from_slice(&reaction.to_le_bytes());
++            }
++            // Shared effects have independently verified GU reactions. Keep
++            // source geometry, guard flags, delay and duration unmodified.
+             let mut row = hit_record(
+-                s,
++                &contact,
+                 duration,
+                 u8::try_from(group)?,
+                 self.promoted_reactions,
+                 atk.power_bonus,
+                 atk.attribute,
++                atk.shared.map(|s| s.2),
+             )?;
++            atk.apply_gu_status(&mut row);
++            if let Some((_, _, gu)) = atk.shared {
++                // Native environmental reactions use a physical contact and
++                // a distinct receiver sound. Power is selected by the caller.
++                ensure!(
++                    matches!(gu, 6 | 19 | 46)
++                        && s[15] == 1
++                        && (half(&row, 4) == 0 || half(&row, 4) == half(s, 4)),
++                    "unsupported shared control effect"
++                );
++                row[8] = 0x10;
++                row[9] = 0;
++                row[12] = 1;
++                row[28] = if gu == 6 { 10 } else { 9 };
++                row[31] = 0;
++            }
+             let delay = half(&row, 0);
+             if delay != 0 && atk.duration.is_some() {
+                 writeln!(bindings, "pub const DELAY_{}: f32 = {delay}.0;", atk.name)?;
+@@ -1218,6 +1461,17 @@ impl Combat {
+             }
+             hde.extend(row);
+         }
++        // Append after the primary groups to keep all published indices stable.
++        for (i, atk) in attacks.iter().enumerate() {
++            if !atk.omissions.is_empty() {
++                subsets(
++                    atk,
++                    usize::from(hde[16 + 32 * i + 25]),
++                    &mut groups,
++                    bindings,
++                )?;
++            }
++        }
+         writeln!(
+             bindings,
+             "pub static ATTACK_DIRECTIONS: [mhgu_sdk::monster::direction::AttackDirection; {}] = [",
+@@ -1306,6 +1560,8 @@ mod tests {
+         assert_eq!(attack_reaction(128, false).unwrap(), 2);
+         assert_eq!(attack_reaction(156, false).unwrap(), 3);
+         assert_eq!(attack_reaction(170, false).unwrap(), 3);
++        assert_eq!(attack_reaction(202, false).unwrap(), 3);
++        assert_eq!(attack_reaction(217, false).unwrap(), 2);
+         assert!(attack_reaction(0x102, false).is_err());
+         assert!(attack_reaction(5, false).is_err());
+         assert_eq!(attack_reaction(5, true).unwrap(), 43);
+@@ -1324,16 +1580,40 @@ mod tests {
+         row[20] = 4;
+         row[24] = 15;
+         row[33] = 255;
+-        let hde = super::hit_record(&row, 9, 7, true, 0, None).unwrap();
++        let hde = super::hit_record(&row, 9, 7, true, 0, None, None).unwrap();
+         assert_eq!(hde[..7], [2, 0, 18, 0, 80, 0, 2]);
+         assert_eq!(hde[12..20], [0x20, 0, 0, 0, 4, 0, 0, 0]);
+         assert_eq!((hde[24], hde[25], hde[29]), (15, 7, 127));
+-        let boosted = super::hit_record(&row, 9, 7, true, 20, Some(0x05)).unwrap();
++        let boosted = super::hit_record(&row, 9, 7, true, 20, Some(0x05), None).unwrap();
+         assert_eq!(&boosted[4..6], &100u16.to_le_bytes());
+         assert_eq!(&boosted[12..16], &0x04u32.to_le_bytes());
+         assert_eq!(boosted[31], 6);
+-        assert!(super::hit_record(&row, 0, 7, true, 0, None).is_err());
+-        assert!(super::hit_record(&row, 16384, 7, true, 0, None).is_err());
++        assert!(super::hit_record(&row, 0, 7, true, 0, None, None).is_err());
++        assert!(super::hit_record(&row, 16384, 7, true, 0, None, None).is_err());
++    }
++
++    #[test]
++    fn independent_cut_tracking_requires_explicit_opt_in() {
++        let plain: super::Parameters = toml::from_str("rank = 6").unwrap();
++        assert!(!plain.track_cut);
++        let tracked: super::Parameters = toml::from_str("rank = 6\ntrack_cut = true").unwrap();
++        assert!(tracked.track_cut);
++        assert!(toml::from_str::<super::Parameters>("rank = 6\ntrack_cut = 1").is_err());
++    }
++
++    #[test]
++    fn gu_status_override_is_opt_in_and_keeps_adjacent_fields() {
++        let attack = super::Attack::sdt("SAMPLE", 0);
++        let mut row = [0xa5; 32];
++        row[16..24].copy_from_slice(&4u64.to_le_bytes());
++        row[24] = 15;
++        let original = row;
++        attack.apply_gu_status(&mut row);
++        assert_eq!(row, original);
++        attack.with_gu_status(1 << 35, 16).apply_gu_status(&mut row);
++        assert_eq!(row[16..25], [0, 0, 0, 0, 8, 0, 0, 0, 16]);
++        assert_eq!(row[..16], original[..16]);
++        assert_eq!(row[25..], original[25..]);
+     }
+ 
+     #[test]
+diff --git a/tools/mhfz-monster-port/src/effects.rs b/tools/mhfz-monster-port/src/effects.rs
+index fa70f797293ab5575d697336763da52131a2e136..8db1d6afafdce8f025003417e83a8942c2002eda 100644
+--- a/tools/mhfz-monster-port/src/effects.rs
++++ b/tools/mhfz-monster-port/src/effects.rs
+@@ -22,6 +22,70 @@ pub struct ParticleBank {
+ }
+ 
+ impl ParticleBank {
++    // 81F46CE6, BankTables::parse. Only short type-1 definitions bind local meshes.
++    fn edit_local_meshes(
++        &mut self,
++        meshes: &[u16],
++        mut edit: impl FnMut(&mut [u8]) -> Result<()>,
++    ) -> Result<usize> {
++        let mut start = 28;
++        for (offset, width) in [(2, 112), (4, 24), (6, 16), (8, 16)] {
++            start += usize::from(half(&self.data, offset)?) * width;
++        }
++        let end = start + usize::from(half(&self.data, 10)?) * 56;
++        let rows = self
++            .data
++            .get_mut(start..end)
++            .context("truncated FX definitions")?;
++        let mut count = 0;
++        for row in rows.chunks_exact_mut(56) {
++            if half(row, 6)? == 1 && meshes.contains(&half(row, 8)?) {
++                edit(row)?;
++                count += 1;
++            }
++        }
++        Ok(count)
++    }
++
++    fn colors(&mut self) -> Result<&mut [[u8; 16]]> {
++        let start =
++            28 + usize::from(half(&self.data, 2)?) * 112 + usize::from(half(&self.data, 4)?) * 24;
++        let end = start + usize::from(half(&self.data, 6)?) * 16;
++        let keys = self.data.get_mut(start..end).context("missing colours")?;
++        Ok(keys.as_chunks_mut::<16>().0)
++    }
++
++    /// Adjust RGBA keys without moving events, changing blend modes or touching geometry.
++    pub fn map_color(&mut self, curve: u8, edit: impl Fn([u8; 4]) -> [u8; 4]) -> Result<usize> {
++        let mut changed = 0;
++        for key in self.colors()?.iter_mut().filter(|k| k[6] == curve) {
++            let color = edit(key[8..12].try_into()?);
++            key[8..12].copy_from_slice(&color);
++            changed += 1;
++        }
++        Ok(changed)
++    }
++
++    /// Request soft intersections for selected local meshes in the in-memory
++    /// short-definition table. Keep the original transforms and timing.
++    pub fn soften_local_meshes(&mut self, meshes: &[u16], range: f32) -> Result<usize> {
++        ensure!(
++            (0.0..=4993.).contains(&range) && range > 0.,
++            "bad FX fade range"
++        );
++        self.edit_local_meshes(meshes, |row| {
++            ensure!(
++                row[21] == 0 && row[0] & 0x20 == 0 && row[40..44] == [0; 4],
++                "expected hard alpha mesh before softening"
++            );
++            // 81F4E4C2: test depth without writing. FZ shader 0x37
++            // expresses its fade range relative to far - near (5000 - 7).
++            row[0] |= 0x20;
++            row[40..44].copy_from_slice(&(range / 4993.).to_le_bytes());
++            Ok(())
++        })
++    }
++
+     /// Original child key times and selectors, for motion-specific controllers.
+     pub fn child_keys(&self, selector: u16) -> Result<Vec<(u32, u16)>> {
+         let keys = monster_child_keys(&self.data, selector)?;
+@@ -126,7 +190,10 @@ fn motion_effects(
+                 let bank = half(row, 20)?;
+                 let flags = half(row, 22)?;
+                 ensure!(
+-                    matches!(flags, 0 | 1 | 2 | 3 | 8 | 9 | 0x12 | 0x29 | 0xc1 | 0xc9),
++                    matches!(
++                        flags,
++                        0..=3 | 8..=9 | 0x12..=0x13 | 0x29 | 0x48..=0x4a | 0xc1 | 0xc9
++                    ),
+                     "unsupported motion effect flags {flags:#x}"
+                 );
+                 ensure!(
+diff --git a/tools/mhfz-monster-port/src/lib.rs b/tools/mhfz-monster-port/src/lib.rs
+index d406e0e94d4ce11579c718306d03c82254e30239..67769ee3ded755d4c7e1389f0474110326ae58e4 100644
+--- a/tools/mhfz-monster-port/src/lib.rs
++++ b/tools/mhfz-monster-port/src/lib.rs
+@@ -4,6 +4,7 @@ pub mod behavior;
+ mod bindings;
+ mod carve;
+ mod combat;
++mod detail;
+ mod effects;
+ mod motion;
+ mod sound;
+@@ -14,6 +15,7 @@ pub use combat::{ActionRow, Attack, Combat, LegacyStrikes, MonsterTables, ShellR
+ pub use effects::ParticleBank;
+ pub use mhfz_resource::effects::native::{Blend, Compiler as ParticleCompiler, ModelParticle};
+ pub use mhfz_resource::rig::Rig;
++pub use mhfz_resource::sound::Music;
+ pub use vita::Vita;
+ 
+ use anyhow::{Context, Result, ensure};
+@@ -34,6 +36,10 @@ use std::{
+     path::{Path, PathBuf},
+ };
+ 
++/// The last argument maps each material ID to its diffuse atlas.
++pub type FinishHd = fn(&mut [MeshGroup], &mut [image::Image], &[usize]) -> Result<()>;
++pub use detail::triangles;
++
+ /// Bind native material switches and texture selection to the FMOD body.
+ pub type PrepareAppearance = fn(&appearance::Source<'_>) -> Result<appearance::Plan>;
+ 
+@@ -51,6 +57,23 @@ pub type ExtraParticles = fn(&mut ParticleCompiler, &Rig, Option<&Vita<'_>>) ->
+ 
+ #[derive(Default)]
+ pub struct Extensions {
++    /// Use a matching HD body and its three-map materials, with bounded smooth-edge refinement.
++    /// Motions, effects, sound and combat continue to use the standard PAC.
++    pub refined_hd_body: bool,
++    /// Opt in to denser LMT keys on selected clips. Source events keep MOT units.
++    /// The content plugin must use the same factor when advancing the cursor.
++    pub motion_substeps: Option<fn(u16) -> u32>,
++    /// Ease the end of a fixed pair into the next pose (from, to, MOT intervals).
++    /// The first slot must precede the second. World travel is never blended.
++    pub motion_transition: Option<(u16, u16, u16)>,
++    /// Optional final authoring pass on lit HD groups and decoded RGBA textures.
++    pub finish_hd: Option<FinishHd>,
++    /// Optional private BattleBgmV1 bank, independent of the arena.
++    pub battle_music: Option<Music>,
++    /// Hunter-owned common01 cues emitted by this encounter, independent of the MOT timeline.
++    pub hunter_cues: &'static [u8],
++    /// Lower MOT IDs and pass counts of paired player actions stored in the enemy's own PAC.
++    pub hunter_reactions: &'static [(u16, u8)],
+     pub appearance: Option<PrepareAppearance>,
+     /// Select source scripts and build the monster's GU command states.
+     pub behavior: Option<PrepareBehavior>,
+@@ -79,6 +102,9 @@ struct Args {
+     romfs: PathBuf,
+     #[arg(long)]
+     output: PathBuf,
++    /// Overlay root for optional files outside the enemy ARC.
++    #[arg(long)]
++    output_native: Option<PathBuf>,
+     #[arg(long)]
+     vita: Option<PathBuf>,
+ }
+@@ -370,7 +396,25 @@ fn build(
+     let em_var = entity.target.tag();
+     let dir = format!(r"enemy\{em}\{em_var}");
+     let pac = pac::decode(fs::read(args.dat.join(&pac_path)).with_context(|| pac_path)?)?;
+-    let pair = pac::member(&pac, 0)?;
++    let hd = if extensions.refined_hd_body {
++        ensure!(!has_tail, "HD body does not support a detached object");
++        let file = args
++            .dat
++            .join("emmodel-hd")
++            .join(format!("{}-hd.pac", entity.source));
++        let body =
++            pac::decode(fs::read(&file).with_context(|| format!("read {}", file.display()))?)?;
++        ensure!(
++            pac::member(&pac::member(&body, 0)?, 1)? == pac::member(&pac::member(&pac, 0)?, 1)?
++                && pac::member(&body, 2)? == pac::member(&pac, 2)?,
++            "HD and standard skeletons or motions differ"
++        );
++        Some(body)
++    } else {
++        None
++    };
++    let body_pac = hd.as_deref().unwrap_or(&pac);
++    let pair = pac::member(body_pac, 0)?;
+     let geometry = pac::member(&pair, 0)?;
+     let f = Fmod::parse(&geometry)?;
+     let rig = Rig::parse(&pac::member(&pair, 1)?)?;
+@@ -396,7 +440,7 @@ fn build(
+             })
+         })
+         .collect::<Result<Vec<_>>>()?;
+-    let textures = pac::member(&pac, 1)?;
++    let textures = pac::member(body_pac, 1)?;
+     let images = f.textures().collect::<Vec<_>>();
+     let image_count = u32::from_le_bytes(
+         textures
+@@ -405,22 +449,48 @@ fn build(
+             .try_into()?,
+     ) as usize;
+     let mut materials = Vec::new();
++    let mut surfaces = BTreeMap::new();
+     for (i, mat) in f.materials().enumerate() {
+-        let &[idx] = mat.texture_indices.as_slice() else {
+-            anyhow::bail!("expected one texture for material {i}")
++        let image_id = |idx: u32| -> Result<usize> {
++            let id = images
++                .get(idx as usize)
++                .context("invalid texture reference")?
++                .image_id as usize;
++            ensure!(id < image_count, "missing material texture");
++            Ok(id)
++        };
++        let image = match (hd.is_some(), mat.texture_indices.as_slice()) {
++            (false, &[diffuse]) => image_id(diffuse)?,
++            (true, &[diffuse, normal, specular]) => {
++                let [r, g, b, _] = mat.diffuse_rgba();
++                surfaces.insert(
++                    i as u32,
++                    mrl::NormalMappedSkin {
++                        normal: image_id(normal)?,
++                        specular: image_id(specular)?,
++                        // Preserve FMOD RGB on lit HD materials, including
++                        // the crystal cutouts. Alpha comes from the texture.
++                        diffuse: [r, g, b, 1.],
++                        double_sided: false,
++                    },
++                );
++                image_id(diffuse)?
++            }
++            _ => anyhow::bail!("unexpected texture layout for material {i}"),
+         };
+-        let image = images
+-            .get(idx as usize)
+-            .context("invalid texture reference")?
+-            .image_id as usize;
+-        ensure!(image < image_count, "missing material texture");
+         materials.push(mrl::Material {
+             name: format!("{em_var}_{i:02}"),
+             albedo: image,
+             cutout: false,
+         });
+     }
+-    let motion = motion::convert(&pac::member(&pac, 2)?, &rig, entity.combat.is_some())?;
++    let motion = motion::convert(
++        &pac::member(&pac, 2)?,
++        &rig,
++        entity.combat.is_some(),
++        extensions.motion_substeps,
++        extensions.motion_transition,
++    )?;
+     // A PAC-only export may have no sound installation. A playable plugin
+     // requires its source banks and must not silently lose them.
+     let audio = motion.is_some()
+@@ -452,12 +522,49 @@ fn build(
+             )?)
+         })
+         .transpose()?;
++    // PartsDisp can control visibility on the original HD palettes. Texture
++    // swaps would also need the corresponding normal and specular banks.
++    if hd.is_some()
++        && let Some(ref plan) = plan
++    {
++        ensure!(
++            plan.textures.is_none() && plan.opacity.is_empty(),
++            "HD bodies support only static texture and opacity bindings"
++        );
++    }
+     let layout = appearance::build(plan, &f, detached, &mut groups, &mut materials, image_count)?;
++    if hd.is_some() {
++        // Alpha/additive overlays use the original blend shader, not a lit body pass.
++        surfaces.retain(|id, _| !layout.blends.contains_key(id));
++        for (i, (group, object)) in groups.iter_mut().zip(f.objects()).enumerate() {
++            let subdivide = group.strips.keys().all(|id| surfaces.contains_key(id));
++            detail::prepare(group, object, subdivide, extensions.finish_hd.is_some())
++                .with_context(|| format!("HD object {i}"))?;
++        }
++    }
++    let hd_skin = hd.is_some() && entity.source == "em167";
++    let decode = |i: usize| image::decode(&pac::member(&textures, i)?);
++    let mut finished = Vec::new();
++    if hd_skin {
++        for i in 0..image_count {
++            let mut img = decode(i)?;
++            detail::bake_overlay_diffuse(i, &mut img, &f, &groups, &materials, &surfaces)?;
++            finished.push(img);
++        }
++        if let Some(finish) = extensions.finish_hd {
++            let atlases: Vec<_> = materials.iter().map(|m| m.albedo).collect();
++            finish(&mut groups, &mut finished, &atlases)?;
++        }
++    }
++    let mut finished = finished.into_iter();
+     let mut assets = Vec::new();
+     let mut paths = Vec::new();
+     let mut min_alpha = Vec::new();
+     for i in 0..image_count {
+-        let mut img = image::decode(&pac::member(&textures, i)?)?;
++        let mut img = match finished.next() {
++            Some(image) => image,
++            None => decode(i)?,
++        };
+         if layout.inverse_images.contains(&i) {
+             for pixel in img.rgba.as_chunks_mut::<4>().0 {
+                 for channel in &mut pixel[..3] {
+@@ -473,7 +580,15 @@ fn build(
+         assets.push(Asset {
+             name,
+             kind: arc::TEXTURE,
+-            data: tex::rgba8(img.width, img.height, &img.rgba)?,
++            data: if hd_skin && surfaces.values().any(|m| m.normal == i) {
++                ensure!(
++                    img.rgba.chunks_exact(4).all(|p| p[2] > 127),
++                    "invalid HD normal"
++                );
++                tex::rgba8_normals(img.width, img.height, &img.rgba)?
++            } else {
++                tex::rgba8(img.width, img.height, &img.rgba)?
++            },
+         });
+     }
+     let specular = paths.len();
+@@ -506,13 +621,23 @@ fn build(
+     let unlit = (!layout.inverse_images.is_empty())
+         .then(|| template("stage/m02d/a00.arc", r"stage\m02d\m02a00d\m02a00d"))
+         .transpose()?;
+-    let mut material = mrl::encode_skin(
++    let surface_template = hd
++        .is_some()
++        .then(|| template("enemy/em001_00.arc", r"enemy\em001\em001_00\mod\em001_00"))
++        .transpose()?;
++    let maps = surface_template.as_deref().map(|template| {
++        let mut maps = mrl::SkinMaps::new(template);
++        maps.normal = surfaces;
++        maps
++    });
++    let mut material = mrl::encode_skin_with_maps(
+         &diffuse,
+         &paths,
+         &materials,
+         specular,
+         &layout.blends,
+         unlit.as_deref(),
++        maps.as_ref(),
+     )?;
+     for (&index, &keys) in &layout.opacity {
+         mrl::animate_opacity(&mut material, index, keys)?;
+@@ -659,6 +784,52 @@ fn build(
+             &mut assets,
+         )?);
+     }
++    if !extensions.hunter_reactions.is_empty() {
++        let path = format!(r"player\mot\{em_var}\reaction");
++        let data = mhfz_resource::hunter::reaction_bank(
++            &args.dat,
++            &pac::member(&pac, 2)?,
++            extensions.hunter_reactions,
++        )?;
++        bindings.push_str(&format!(
++            "pub const HUNTER_REACTION: &core::ffi::CStr = c{path:?};\n"
++        ));
++        assets.push(Asset {
++            name: path,
++            kind: arc::MOTION,
++            data,
++        });
++    }
++    if !extensions.hunter_cues.is_empty() {
++        use mhfz_resource::sound::{Bank, bank_assets};
++        let path = format!(r"sound\se\em\{em_var}\hunter");
++        let cues = extensions.hunter_cues.iter().copied();
++        let bank = Bank::player(&args.dat.join("sound/common01.snd"), cues.clone())?;
++        ensure!(
++            extensions
++                .hunter_cues
++                .iter()
++                .all(|cue| bank.voices.contains_key(cue)),
++            "missing hunter sound request"
++        );
++        assets.extend(bank_assets(&bank, cues.collect(), &path, 1, |i| {
++            format!(r"{path}\w{i:02}")
++        })?);
++        bindings.push_str(&format!(
++            "pub const SOUND_HUNTER: &core::ffi::CStr = c{path:?};\n"
++        ));
++    }
++    if let (Some(music), Some(native)) = (extensions.battle_music, &args.output_native) {
++        use mhgu_resource::opus;
++        let (audio, meta) = music.convert(&args.dat)?;
++        let wave = format!(r"sound\bgm\em\wav\bgm_{em_var}_p1");
++        let template = fs::read(args.romfs.join("nativeNX/sound/bgm/battle/bgm_bt.stqr"))?;
++        let bank = opus::build_battle_stqr_v8(&template, &[(1, &wave, meta)])?;
++        let dir = native.join("sound/bgm/em");
++        fs::create_dir_all(dir.join("wav"))?;
++        fs::write(dir.join(format!("bgm_{em_var}.stqr")), bank)?;
++        fs::write(dir.join(format!("wav/bgm_{em_var}_p1.opus")), audio)?;
++    }
+     let output = monster_port::encode_arc(&assets)?;
+     publish(output_path, &output, &bindings)
+         .with_context(|| format!("publish {}", output_path.display()))?;
+diff --git a/tools/mhfz-monster-port/src/motion.rs b/tools/mhfz-monster-port/src/motion.rs
+index e009d3e129aee66db1f12bde8072fb2a4f5ce24a..9cad8f8cd266bd60aadb585b4770688bbca3dbde 100644
+--- a/tools/mhfz-monster-port/src/motion.rs
++++ b/tools/mhfz-monster-port/src/motion.rs
+@@ -1,5 +1,5 @@
+ use anyhow::{Context, Result, ensure};
+-use glam::Vec4;
++use glam::{Quat, Vec4};
+ use mhfz_resource::{
+     motion::{Channel, Keyframe, Motion, MotionArchive},
+     rig::{Rig, rotation},
+@@ -141,12 +141,11 @@ fn sample(curve: &Curve, t: f32) -> f32 {
+ }
+ 
+ fn pose(
+-    writer: &mut Writer,
+-    slot: usize,
+     layers: &[(&[usize], Motion<'_>)],
+     rig: &Rig,
+     travel: Option<usize>,
+-) -> Result<u32> {
++    substeps: u32,
++) -> Result<(u32, Vec<Track>)> {
+     let mut tracks = Vec::new();
+     // 8100101A takes the maximum last key over all tracks before binding.
+     // Individual tracks may end on fractional frames.
+@@ -176,6 +175,12 @@ fn pose(
+     let end = end.context("missing animation keys")?;
+     ensure!(end.fract() == 0., "fractional MOT duration {end}");
+     let end = end as u32;
++    ensure!(
++        matches!(substeps, 1 | 2 | 4 | 8),
++        "invalid LMT sample factor {substeps}"
++    );
++    let dense_end = end * substeps;
++    ensure!(dense_end <= 65535, "resampled clip too long");
+     for (joint, curves) in decoded {
+         let bind = &rig.joints[joint];
+         for (first, usage, rest) in [
+@@ -187,11 +192,11 @@ fn pose(
+                 continue;
+             }
+             let mut samples = Vec::new();
+-            for frame in 0..=end {
++            for frame in 0..=dense_end {
+                 let mut v = rest;
+                 for axis in 0..3 {
+                     if let Some(c) = &curves[first + axis] {
+-                        v[axis] = sample(c, frame as f32);
++                        v[axis] = sample(c, frame as f32 / substeps as f32);
+                     }
+                 }
+                 let mut value = if usage == Usage::Rotation {
+@@ -230,9 +235,42 @@ fn pose(
+             });
+         }
+     }
+-    let frames = end + 1;
+-    writer.clip(slot, frames, &tracks)?;
+-    Ok(frames)
++    // Command tables, attack stamps and motion audio remain on the MOT clock.
++    Ok((end + 1, tracks))
++}
++
++// Author only the outgoing tail. Keep the target including its first hit intact.
++fn transition(from: &mut [Track], to: &[Track], frames: u32, span: u32) -> Result<()> {
++    ensure!(span > 0 && span < frames, "invalid transition width");
++    let begin = (frames - span) as usize;
++    for track in from {
++        if track.usage == Usage::RootTranslation {
++            continue;
++        }
++        let Some(end) = to
++            .iter()
++            .find(|t| t.bone == track.bone && t.usage == track.usage)
++        else {
++            continue;
++        };
++        let goal = end.samples[0];
++        if track.samples.len() == 1 && track.samples[0] == goal {
++            continue;
++        }
++        track.samples.resize(frames as usize, track.samples[0]);
++        for (i, value) in track.samples[begin..].iter_mut().enumerate() {
++            let t = (i + 1) as f32 / span as f32;
++            let w = t * t * (3. - 2. * t);
++            *value = if track.usage == Usage::Rotation {
++                let a = Quat::from_array(value.to_array());
++                let b = Quat::from_array(goal.to_array());
++                Vec4::from_array(a.slerp(b, w).to_array())
++            } else {
++                value.lerp(goal, w)
++            };
++        }
++    }
++    Ok(())
+ }
+ 
+ // 81695980 addresses each channel in two 100-slot groups. 817315F8 passes
+@@ -258,6 +296,8 @@ pub(super) fn convert(
+     bytes: &[u8],
+     rig: &Rig,
+     extract_root_motion: bool,
++    substeps: Option<fn(u16) -> u32>,
++    blend: Option<(u16, u16, u16)>,
+ ) -> Result<Option<(Vec<u8>, Clips)>> {
+     let root = *rig.roots.first().context("missing monster skeleton root")?;
+     let travel = if extract_root_motion {
+@@ -302,6 +342,7 @@ pub(super) fn convert(
+     }
+     let mut writer = Writer::new(slots)?;
+     let mut clips = Clips::new();
++    let mut pending: Option<(u32, Vec<Track>, u32)> = None;
+     for (clip, active) in sources {
+         let mut layers = Vec::new();
+         let mut incompatible = false;
+@@ -330,9 +371,34 @@ pub(super) fn convert(
+         if incompatible {
+             continue;
+         }
+-        let frames = pose(&mut writer, clip, &layers, rig, travel)
+-            .with_context(|| format!("MOT clip {clip}"))?;
++        let factor = substeps.map_or(1, |sample| sample(clip as u16));
++        let (frames, tracks) =
++            pose(&layers, rig, travel, factor).with_context(|| format!("MOT clip {clip}"))?;
+         clips.insert(clip, Clip { frames, active });
++        let count = (frames - 1) * factor + 1;
++        if let Some((from, to, span)) = blend {
++            if clip == usize::from(from) {
++                ensure!(from < to, "invalid transition order");
++                pending = Some((count, tracks, u32::from(span) * factor));
++                continue;
++            }
++            if clip == usize::from(to) {
++                let (n, mut source, width) = pending.take().context("missing transition source")?;
++                transition(&mut source, &tracks, n, width)?;
++                writer.clip(usize::from(from), n, &source)?;
++            }
++        }
++        if factor == 8 {
++            writer.clip_signed(clip, count, &tracks)?;
++        } else {
++            writer.clip(clip, count, &tracks)?;
++        }
++    }
++    if let Some((from, to, _)) = blend {
++        ensure!(
++            clips.contains_key(&usize::from(from)) && clips.contains_key(&usize::from(to)),
++            "missing transition clip"
++        );
+     }
+     ensure!(!clips.is_empty(), "no compatible motion clips");
+     Ok(Some((writer.finish(), clips)))
+diff --git a/tools/mhfz-monster-port/src/motion/tests.rs b/tools/mhfz-monster-port/src/motion/tests.rs
+index 6f1521c9d1b8dde5162e732b19ba2ae192f6b779..6744f2b51890de42987376687dc40a540e484843 100644
+--- a/tools/mhfz-monster-port/src/motion/tests.rs
++++ b/tools/mhfz-monster-port/src/motion/tests.rs
+@@ -60,7 +60,7 @@ fn channel_pairs_use_matching_tags_and_local_idle_without_extra_audio() -> Resul
+         (323, 1),
+         (523, 1),
+     ]);
+-    let (lmt, clips) = convert(&source, &body(), false)?.unwrap();
++    let (lmt, clips) = convert(&source, &body(), false, None, None)?.unwrap();
+     assert_eq!(u16::from_le_bytes(lmt[6..8].try_into()?), 200);
+     assert_eq!(clips.len(), 3);
+     assert_eq!(clips[&20].active, [1]);
+@@ -90,7 +90,7 @@ fn an_incompatible_layer_omits_the_whole_slot_and_rejects_behavior_references()
+         (243, 1),
+         (44, 2),
+     ]);
+-    let (lmt, clips) = convert(&source, &body(), false)?.unwrap();
++    let (lmt, clips) = convert(&source, &body(), false, None, None)?.unwrap();
+     assert_eq!(clips.keys().copied().collect::<Vec<_>>(), [1, 44]);
+     let mut program = Program::default();
+     program.motions.push(Binding {
+@@ -116,11 +116,11 @@ fn an_incompatible_layer_omits_the_whole_slot_and_rejects_behavior_references()
+ #[test]
+ fn missing_idle_malformed_motions_and_empty_output_still_fail() {
+     let missing_idle = archive(&[(1, 2), (207, 1)]);
+-    assert!(convert(&missing_idle, &body(), false).is_err());
++    assert!(convert(&missing_idle, &body(), false, None, None).is_err());
+     let mut truncated = archive(&[(1, 2), (2, 2)]);
+     truncated.pop();
+-    assert!(convert(&truncated, &body(), false).is_err());
+-    assert!(convert(&archive(&[(1, 1)]), &body(), false).is_err());
++    assert!(convert(&truncated, &body(), false, None, None).is_err());
++    assert!(convert(&archive(&[(1, 1)]), &body(), false, None, None).is_err());
+ }
+ 
+ #[test]
+@@ -128,8 +128,8 @@ fn an_empty_directory_can_only_export_a_model() -> Result<()> {
+     let mut source = archive(&[(1, 2)]);
+     source[12..16].copy_from_slice(&u32::MAX.to_le_bytes());
+     source.truncate(408);
+-    assert!(convert(&source, &body(), false)?.is_none());
+-    assert!(convert(&source, &body(), true).is_err());
++    assert!(convert(&source, &body(), false, None, None)?.is_none());
++    assert!(convert(&source, &body(), true, None, None).is_err());
+     Ok(())
+ }
+ 
+@@ -139,7 +139,7 @@ fn unbound_tracks_contribute_duration_but_no_pose() -> Result<()> {
+     let third = source.len() - 32;
+     // The high half of the first 0x12 key word is the frame.
+     source[third + 26..third + 28].copy_from_slice(&6u16.to_le_bytes());
+-    let (lmt, clips) = convert(&source, &body(), false)?.unwrap();
++    let (lmt, clips) = convert(&source, &body(), false, None, None)?.unwrap();
+     assert_eq!(clips[&1].frames, 7);
+     let header = word(&lmt, 12)? as usize;
+     assert_eq!(word(&lmt, header + 4)?, 2);
+@@ -237,19 +237,9 @@ fn selected_float_hermite_and_fractional_track_ends() -> Result<()> {
+     assert_eq!(sample(&k, 2.), 3.);
+     assert!(decode(0x23, 6, &[key(0x30000, 0., 0., [0.; 2])]).is_err());
+ 
+-    let mut writer = Writer::new(2)?;
+     let short = track(0x23, &keys);
+     let bytes = motion(std::slice::from_ref(&short));
+-    assert!(
+-        pose(
+-            &mut writer,
+-            0,
+-            &[(&[0], Motion::parse(&bytes)?)],
+-            &body(),
+-            None
+-        )
+-        .is_err()
+-    );
++    assert!(pose(&[(&[0], Motion::parse(&bytes)?)], &body(), None, 1,).is_err());
+     let bytes = motion(&[
+         short,
+         track(
+@@ -261,15 +251,22 @@ fn selected_float_hermite_and_fractional_track_ends() -> Result<()> {
+         ),
+     ]);
+     assert_eq!(
+-        pose(
+-            &mut writer,
+-            1,
+-            &[(&[0, 3], Motion::parse(&bytes)?)],
+-            &body(),
+-            None
+-        )?,
++        pose(&[(&[0, 3], Motion::parse(&bytes)?)], &body(), None, 1,)?.0,
+         3
+     );
++    let source = Motion::parse(&bytes)?;
++    // A two-sample animation ends at key 8 at 4x. Its clock still has 3 keys.
++    let mut dense = Writer::new(1)?;
++    let (frames, tracks) = pose(&[(&[0, 3], source)], &body(), None, 4)?;
++    assert_eq!(frames, 3);
++    dense.clip(0, (frames - 1) * 4 + 1, &tracks)?;
++    let data = dense.finish();
++    let at = word(&data, 8)? as usize;
++    assert_eq!(word(&data, at + 8)?, 9);
++    for factor in [0, 3, 8] {
++        let layers = [(&[0, 3][..], Motion::parse(&bytes)?)];
++        assert!(pose(&layers, &body(), None, factor).is_err());
++    }
+     Ok(())
+ }
+ 
+@@ -294,7 +291,7 @@ fn all_local_motion_archives() -> Result<()> {
+         }
+         let data = pac::decode(fs::read(&path)?)?;
+         let rig = Rig::parse(&pac::member(&pac::member(&data, 0)?, 1)?)?;
+-        let output = convert(&pac::member(&data, 2)?, &rig, false)
++        let output = convert(&pac::member(&data, 2)?, &rig, false, None, None)
+             .with_context(|| path.display().to_string())?;
+         if let Some((lmt, slots)) = output {
+             for (&slot, clip) in &slots {
+@@ -312,3 +309,33 @@ fn all_local_motion_archives() -> Result<()> {
+     ensure!(animated > 0, "no animated PACs");
+     Ok(())
+ }
++
++#[test]
++fn pose_transition_respects_the_root_and_target() -> Result<()> {
++    let line = |usage, v| Track {
++        bone: 2,
++        usage,
++        samples: vec![v],
++    };
++    let mut from = [
++        line(Usage::RootTranslation, Vec4::ZERO),
++        line(Usage::Translation, Vec4::ZERO),
++        line(Usage::Rotation, Vec4::W),
++    ];
++    let to = [
++        line(Usage::RootTranslation, Vec4::X),
++        line(Usage::Translation, Vec4::X),
++        line(Usage::Rotation, -Vec4::W),
++    ];
++    assert!(transition(&mut from, &to, 4, 0).is_err());
++    assert!(transition(&mut from, &to, 4, 4).is_err());
++    transition(&mut from, &to, 4, 2)?;
++    assert_eq!(from[0].samples, [Vec4::ZERO]);
++    assert_eq!(
++        from[1].samples,
++        [Vec4::ZERO, Vec4::ZERO, Vec4::X * 0.5, Vec4::X]
++    );
++    assert!(from[2].samples.iter().all(|q| q.dot(Vec4::W) > 0.9999));
++    assert_eq!(to[2].samples, [-Vec4::W]);
++    Ok(())
++}
+diff --git a/tools/mhfz-resource/src/effects/native.rs b/tools/mhfz-resource/src/effects/native.rs
+index 14529656f65aa55e3593974aae84c5a426eb0bb5..456dc448e8539f09a23a8124924828ccd4661764 100644
+--- a/tools/mhfz-resource/src/effects/native.rs
++++ b/tools/mhfz-resource/src/effects/native.rs
+@@ -1,6 +1,7 @@
+ //! Frontier curves compiled to GU EFL model particles. No playback code is
+ //! embedded in the plugin: A9958C/A9A280 animate model particles, AFB2BC and
+ //! AF938C evaluate their vector/colour keys, and AEDE08 owns their lifetime.
++mod shadow;
+ mod tracks;
+ mod wide;
+ use super::{
+@@ -358,6 +359,25 @@ impl<'a> BankTables<'a> {
+             .map(|d| d.as_slice())
+             .chain(long.iter().map(|d| d.as_slice()))
+     }
++
++    // 113D3FC0 samples a transform once, before walking this emitter's
++    // definitions. Animated meshes already own a birth group. A batch
++    // has no unique sibling for the GU generator's first particle.
++    fn fixed_layers(&self, row: &[u8], wide: bool, id: u16) -> Result<u16> {
++        if half(row, 88)? != 1 {
++            return Ok(0);
++        }
++        let mut count = 0;
++        for def in self.definitions(wide) {
++            if half(def, 4)? == id {
++                if half(def, 10)? != 0 {
++                    return Ok(0);
++                }
++                count += 1;
++            }
++        }
++        Ok(count)
++    }
+ }
+ 
+ /// A short definition whose child keys can be driven by one periodic clock.
+@@ -375,6 +395,10 @@ pub struct MonsterEmitter {
+     pub repeat_interval: Option<u32>,
+     pub children: Vec<ChildLoop>,
+     pub single_pass_fallback: bool,
++    /// Keep fixed meshes of one source particle in definition order and share their birth.
++    pub shared_birth: bool,
++    /// Optional build-time edit of an authored local mesh before GU sampling.
++    pub local_layer: Option<fn(u16, &mut Layer)>,
+ }
+ 
+ /// 81F482A4 groups rows by selector. FFFF restarts the parent after the last
+@@ -428,6 +452,8 @@ pub fn monster_emitters(data: &[u8]) -> Result<BTreeMap<u16, MonsterEmitter>> {
+                 repeat_interval: group.repeat.then_some((group.last + 2).next_multiple_of(2)),
+                 children,
+                 single_pass_fallback: false,
++                shared_birth: false,
++                local_layer: None,
+             },
+         );
+     }
+@@ -881,6 +907,14 @@ impl Compiler {
+                 put(&mut model, 120, (group << 16) | u32::from(first));
+                 short(&mut model, 124, index);
+                 short(&mut model, 126, count);
++                if draw_flags & MESH_WINDOW == 0 {
++                    // A9AF40 -> C90094 reads the signed sort bias at +288.
++                    // C90B50 uses 12 low bits as a per-draw tie breaker.
++                    // Separate coincident meshes in definition order without
++                    // moving their vertices or changing depth writes.
++                    let rank = i32::from(index) - i32::from((count - 1) / 2);
++                    put(&mut model, 288, (rank << 12) as u32);
++                }
+             }
+         }
+         if draw_flags != 0 || layer.soft_particle > 0. || !layer.wide_spread.is_empty() {
+@@ -1285,6 +1319,13 @@ impl Compiler {
+                 // 113CDE18 use the same multiplier for key times and lifetime.
+                 let rate = f32::from_bits(word(row, 92));
+                 let time_scale = if rate >= 0.01 { rate } else { 1. };
++                let siblings = if emissions.is_empty()
++                    && self.monster.as_ref().is_some_and(|e| e.shared_birth)
++                {
++                    tables.fixed_layers(row, wide, definition)?
++                } else {
++                    0
++                };
+                 for def in tables.definitions(wide) {
+                     if half(def, 4)? != definition {
+                         continue;
+@@ -1564,7 +1605,7 @@ impl Compiler {
+                     } else {
+                         Vec::new()
+                     };
+-                    let layer = Layer {
++                    let mut layer = Layer {
+                         mesh,
+                         // 113CE033 advances two bank frames per 30 Hz simulation tick.
+                         frames_per_second: 60.,
+@@ -1614,7 +1655,7 @@ impl Compiler {
+                         // 81F4E4C2 / 81F4FF30 disable depth writes for flag 0x20.
+                         wide_spread,
+                         shared_scale: emitter_flags & 2 != 0 && scale_spread != [0.; 3],
+-                        window: None,
++                        window: (siblings > 1).then_some((before, self.count - before, siblings)),
+                         draw_flags: (emitter_flags as u8 >> 2) & 3
+                             | if flags & 0x20 != 0 { NO_DEPTH_WRITE } else { 0 }
+                             | if self
+@@ -1629,6 +1670,11 @@ impl Compiler {
+                         // 113CEC2B / 113D3354. Preserve the threshold even for dense volleys.
+                         soft_particle: f32::from_bits(word(def, if wide { 128 } else { 40 })),
+                     };
++                    if source_bank == 1
++                        && let Some(adjust) = self.monster.as_ref().and_then(|e| e.local_layer)
++                    {
++                        adjust(half(def, 8)?, &mut layer);
++                    }
+                     let keys = tracks::mesh_windows(
+                         tables.integers,
+                         half(def, 10)?,
+diff --git a/tools/mhfz-resource/src/lib.rs b/tools/mhfz-resource/src/lib.rs
+index 80c40236e277b0772786ca5bee99c26f939c78ec..d4f30a80999388fb342f34d6fa9bc2ebdea0341e 100644
+--- a/tools/mhfz-resource/src/lib.rs
++++ b/tools/mhfz-resource/src/lib.rs
+@@ -11,6 +11,7 @@ pub mod effects;
+ pub mod fmod;
+ pub mod fskl;
+ pub mod hits;
++pub mod hunter;
+ pub mod image;
+ pub mod jkr;
+ pub mod lmt;
+diff --git a/tools/mhfz-resource/src/sound/mod.rs b/tools/mhfz-resource/src/sound/mod.rs
+index 252442c3ce2b8f2c59d0f87df38fa85b3b4c11df..07b0ee2be7405c9cbb1c1ef53abd60c30868595b 100644
+--- a/tools/mhfz-resource/src/sound/mod.rs
++++ b/tools/mhfz-resource/src/sound/mod.rs
+@@ -1,8 +1,10 @@
+ //! Decode Frontier requests and build private GU sound banks.
++mod music;
+ mod source;
+ mod wave;
+ use anyhow::{Result, ensure};
+ use mhgu_resource::arc::Asset;
++pub use music::Music;
+ pub use source::{Bank, MonsterRequests, Voice, Wave};
+ use std::collections::BTreeSet;
+ 
+diff --git a/tools/mhfz-stage-port/Cargo.lock b/tools/mhfz-stage-port/Cargo.lock
+index d333a716fb510bbac32ddaadee6ec9ee748a8ed0..eb0298e865cce51f12c8265a75847579cbd6bf06 100644
+--- a/tools/mhfz-stage-port/Cargo.lock
++++ b/tools/mhfz-stage-port/Cargo.lock
+@@ -221,6 +221,7 @@ dependencies = [
+  "anyhow",
+  "clap",
+  "glam",
++ "half",
+  "mhfz-resource",
+  "mhgu-resource",
+ ]
+diff --git a/tools/mhfz-stage-port/Cargo.toml b/tools/mhfz-stage-port/Cargo.toml
+index c7b8a93630bbf31c9faa97673313813d2f9ee786..032cd7fbae3c0f3312cee3416edd167932341c8b 100644
+--- a/tools/mhfz-stage-port/Cargo.toml
++++ b/tools/mhfz-stage-port/Cargo.toml
+@@ -8,5 +8,6 @@ publish = false
+ anyhow = "1"
+ clap = { version = "4", features = ["derive"] }
+ glam = "0.33"
++half = "2"
+ mhfz-resource = { path = "../mhfz-resource" }
+ mhgu-resource = { path = "../../crates/mhgu-resource" }
+diff --git a/tools/mhfz-stage-port/README.md b/tools/mhfz-stage-port/README.md
+index fbec93a9cb1f9ca0dc3376be2bc491721fa2a765..2dc5ff2e05fe947c6ca9c422a44214ec61ff5c43 100644
+--- a/tools/mhfz-stage-port/README.md
++++ b/tools/mhfz-stage-port/README.md
+@@ -1,14 +1,17 @@
+ # mhfz-stage-port
+ 
+-将 MHF-Z 场地包（当前支持古迹营地 `stage/st460.pac` 与主战斗区 `stage/st461.pac`）转换为独立的 MHGU 1.4 自定义地图资源包（边境移植约定 `m70`–`m89`，默认 `MapId = 70`，即 `m70`），供 [mhgu_sdk::stage](../../crates/mhgu-sdk/src/stage.rs) 运行时直接加载。
++将 MHF-Z 场地包转换为 MHGU 1.4 自定义地图资源，供 [mhgu_sdk::stage](../../crates/mhgu-sdk/src/stage.rs) 运行时加载。边境移植使用基础编号 `m70`–`m89`。
+ 
+-[场地转换步骤与验收](../../docs/porting/maps-and-quests.md) · [古迹的具体参数](../../plugins/frontier-maps/docs/ancient-ruins.md)
++| `--source` | 源文件（相对 `$MHFZ_DAT`） | 默认输出 |
++| --- | --- | --- |
++| `ancient-ruins`（默认） | `stage/st460.pac`、`stage/st461.pac`、`map.txb` | [古迹 m70](../../plugins/frontier-maps/docs/ancient-ruins.md) |
++| `tenrou` | `stage/st414.pac`、`stage/st398.pac`、`sound/mus/s_m72_03m.mus` | [天廊 m71](../../plugins/frontier-maps/docs/tenrou.md) |
+ 
+ ## 用法
+ 
+-生成包含古迹的 Forge 地图模组时，使用[边境地图打包入口](../../plugins/frontier-maps/README.md#构建与安装)。以下命令单独转换地图资源。
++生成两张地图共用的 Forge 模组时，使用[边境地图打包入口](../../plugins/frontier-maps/README.md#构建与安装)。单独转换场地时，`--source` 选择源区域、坐标变换、碰撞和小地图。`--map-id` 只覆盖输出编号。只传 `--map-id 71` 仍然读取古迹，转换天廊请传 `--source tenrou`。
+ 
+-在仓库根目录运行，`STAGE_NATIVE_NX` 指向测试模组的 `nativeNX`。
++在仓库根目录运行，`STAGE_NATIVE_NX` 指向测试模组的 `nativeNX`。天廊的两区使用同一首环境曲，需通过 `PATH` 或环境变量 `FFMPEG` 提供支持 `libopus` 的 FFmpeg。
+ 
+ ```sh
+ cargo run --release --manifest-path tools/mhfz-stage-port/Cargo.toml -- \
+@@ -16,9 +19,15 @@ cargo run --release --manifest-path tools/mhfz-stage-port/Cargo.toml -- \
+   --romfs "$MHGU_ROMFS" \
+   --output "$STAGE_NATIVE_NX" \
+   --map-id 70
++
++cargo run --release --manifest-path tools/mhfz-stage-port/Cargo.toml -- \
++  --dat "$MHFZ_DAT" \
++  --romfs "$MHGU_ROMFS" \
++  --output "$STAGE_NATIVE_NX" \
++  --source tenrou
+ ```
+ 
+-依次验证源格式、GU 编解码和场地转换。
++依次验证源格式、GU 编解码和场地转换。成品回放见[地图插件验收](../../plugins/frontier-maps/README.md#验证)和[场地转换流程](../../docs/porting/maps-and-quests.md)。
+ 
+ ```sh
+ cargo test --manifest-path tools/mhfz-resource/Cargo.toml
+@@ -32,10 +41,14 @@ cargo test --manifest-path tools/mhfz-stage-port/Cargo.toml
+ 
+ | 环节 | 关键数据 |
+ | --- | --- |
+-| 场地与碰撞 | `stage::StageTableEntry`、`StagePac`、`hits::Hits`（40 字节头，每个三角面 56 字节）。`stage::read_map_txb_png` 从 `dat/map.txb` 提取小地图 |
++| 场地与碰撞 | `stage::StageTableEntry`、`StagePac`、`hits::Hits`（40 字节头，每个三角面 56 字节）。古迹用 `stage::read_map_txb_png` 提取 `dat/map.txb` 的小地图，天廊按可行走区域绘制 |
++| 天廊音乐 | [music.rs](src/music.rs) 调用[共用音乐读取器](../mhfz-resource/src/sound/music.rs)核对文件名、解包并解码双声道 Vorbis。[mhgu-resource::opus](../../crates/mhgu-resource/src/opus.rs) 将 PCM 转换为 Switch Opus，写入环境 STQR v8。战斗曲由怪物包选配 |
++| 天廊蓝箱 | [supply.rs](src/tenrou/supply.rs) 从 GU 的 st460 选择蓝箱，导入 614 个顶点与两组绘制，添加交互与 8 个碰撞面。物品表由任务指定 |
+ | 场景对象 | `Entry[31]` 中的 `NsoBundle`、`NsoArchive`。检查 20 字节 `[0xff..0xf0]` 分块符号链接和类型列表。`NsoMeta` 解析 `meta.obj` 的 68 字节变换、广告牌、隐藏、样条动画、无光照、加法混合、UV 滚动与翻页标志 |
+ | 动画与材质 | `uv_period` 位于 +40/+42。另查 `alpha_ref`、`c1` 变换（`NsoTransformKey`）、`c2` 色彩与 `c4` 天气事件。FMOD `Material` 提供色值和贴图槽，`Attribute12` 对应切线 `tpn_vec` |
+ | GU 碰撞 | `SBC\xff` 版本 `2015021600`。顶层 `BVHC` QBVH、单或多对象 `grco` 网格、可开关 `group_id` 和多行 `StageAttr` |
+ | 区域资料 | `SIS\0` v6 记录出生、营地交互及换区门，配套 `rAreaInfo` v1.1、`rSetItemData` v1.0 和空的 `RPP\0`、`WAY\0`、`IPS\0`、`IPL\0` |
+ | GU 模型与贴图 | `model::static_stage_colored` 使用含顶点色的 `IANonSkinBC` 24 字节顶点。图集用 `tex::rgba8_mip_limit` 限制 mip 层数 |
++| 天廊近景表面 | [surface.rs](src/tenrou/surface.rs) 用 NSO 1154、1160 的原图重采样建筑底色并重建切线空间法线。`half` 以 GU 最终 UV 精度拆分镜像边和旋转砖块。`tex::rgba8_normals` 逐层归一化，`model::static_stage_with_tangents`、`mrl::encode_stage_with_normals` 输出 32 字节 `IANonSkinTBNC` 顶点和对应采样器。 |
++| 天廊环境 | [lighting.rs](src/tenrou/lighting.rs) 从 GU m02 两区 SDL v22 按父项和属性名定位单关键帧，分别写入门廊和战斗区的雾、环境光和光源。墙柱遮蔽、壁火光晕、门霜与 NSO 1002 的远山云雾由地图模型和贴图承载。无需额外参数。详见[天廊画面与碰撞](../../plugins/frontier-maps/docs/tenrou.md#画面与碰撞) |
+ | GU 材质 | `mrl::encode_stage` 写入受光 `MaterialStd`（`0x5fb0ebe4`）、无光照 `MaterialConstant`（`0x23823d1b`）及混合、深度与光栅化状态。`StageUvAnim` 写入 MRL v0x22 的 `CBMaterial`（`0x6c801214`，`target = 0x85008d01`）UV 动画 |
+diff --git a/tools/mhfz-stage-port/src/main.rs b/tools/mhfz-stage-port/src/main.rs
+index 77397f6c210d7e4786c33fe310f468152ec46fe7..5dd5c90aacd50dd10bf28265077d37193d8e80b0 100644
+--- a/tools/mhfz-stage-port/src/main.rs
++++ b/tools/mhfz-stage-port/src/main.rs
+@@ -1,8 +1,9 @@
+-//! Convert MHF-Z Ancient Ruins (`st460` camp + `st461` boss arena) into an
+-//! independent MHGU 1.4 custom stage (`m70` by default) on top of typed
+-//! `mhfz-resource` and `mhgu-resource` codecs.
++//! Convert Frontier stage pairs into independent MHGU 1.4 custom maps.
++mod tenrou;
++mod music;
++
+ use anyhow::{Context, Result, bail, ensure};
+-use clap::Parser;
++use clap::{Parser, ValueEnum};
+ use glam::{EulerRot, Mat3, Mat4, Vec2, Vec3};
+ use mhfz_resource::{
+     fmod::{
+@@ -67,10 +68,35 @@ const EMPTY_PEL: [u8; 20] = [
+     b'P', b'E', b'L', 0, 0x0f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ ];
+ 
++#[derive(Clone, Copy, ValueEnum)]
++enum Source {
++    /// Ancient Ruins, st460 and st461 (default m70).
++    AncientRuins,
++    /// Tower guardian route, st414 and st398 (default m71).
++    Tenrou,
++}
++
++#[derive(Clone, Copy)]
++struct AreaSource {
++    id: u16,
++    shift: [f32; 3],
++}
++
++impl AreaSource {
++    fn load(self, dat: &Path) -> Result<StagePac> {
++        let file = dat.join(format!("stage/st{:03}.pac", self.id));
++        StagePac::parse(fs::read(&file).with_context(|| format!("read {}", file.display()))?)
++            .with_context(|| format!("parse {}", file.display()))
++    }
++}
++
+ #[derive(Parser)]
+-#[command(about = "Convert MHF-Z Ancient Ruins (st460/st461) to an independent MHGU custom stage")]
++#[command(about = "Convert a Frontier stage pair to an independent MHGU custom map")]
+ struct Args {
+-    /// Frontier dat directory containing stage/st460.pac and stage/st461.pac
++    /// Source layout, independent of the output map ID.
++    #[arg(long, value_enum, default_value = "ancient-ruins")]
++    source: Source,
++    /// Frontier dat directory containing stage/*.pac
+     #[arg(long)]
+     dat: PathBuf,
+     /// MHGU 1.4 RomFS directory containing nativeNX/
+@@ -80,8 +106,8 @@ struct Args {
+     #[arg(long)]
+     output: PathBuf,
+     /// Target custom MHGU map ID (28..=99; Frontier ports use 70..=89)
+-    #[arg(long, default_value_t = 70)]
+-    map_id: u8,
++    #[arg(long)]
++    map_id: Option<u8>,
+ }
+ 
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+@@ -455,8 +481,12 @@ fn patch_koware_sdl_template(
+ /// (`chunk 13`), whose interiors are omitted from MHF-Z's static `HITS[0]`.
+ fn extract_nso_destructible_obstacles(
+     pac: &StagePac,
+-    shift: [f32; 3],
++    area: AreaSource,
+ ) -> Result<Vec<DestructibleObstacle>> {
++    if area.id == tenrou::ARENA.id {
++        return Ok(vec![tenrou::gate_obstacle(pac)?]);
++    }
++    let shift = area.shift;
+     let Some(bundle) = &pac.nso_bundle else {
+         return Ok(Vec::new());
+     };
+@@ -567,9 +597,10 @@ fn non_degenerate(v: &[[f32; 3]; 3]) -> bool {
+ 
+ fn build_area_collisions(
+     pac: &StagePac,
+-    shift: [f32; 3],
++    area: AreaSource,
+     seed_xz: [f32; 2],
+ ) -> Result<(AreaCollisions, PlayableGrid)> {
++    let shift = area.shift;
+     let ground_rows = [
+         GROUND_STAGE_STONE,
+         GROUND_STAGE_DIRT,
+@@ -606,7 +637,7 @@ fn build_area_collisions(
+     let mut barrier_wall_tris = Vec::new();
+     let mut cam_wall_tris = Vec::new();
+     for t in &pac.wall_hits.triangles {
+-        if t.is_abyss_catch() {
++        if t.is_abyss_catch() || (area.id == tenrou::ARENA.id && t.cond_group() == 10) {
+             continue;
+         }
+         let v = [
+@@ -631,7 +662,10 @@ fn build_area_collisions(
+             surface_attr: CAMERA_SURFACE_ATTR,
+         });
+     }
+-    let destructibles = extract_nso_destructible_obstacles(pac, shift)?;
++    if area.id == tenrou::ARENA.id {
++        tenrou::reinforce_walls(&mut wall_tris, pac);
++    }
++    let destructibles = extract_nso_destructible_obstacles(pac, area)?;
+     ensure!(!wall_tris.is_empty(), "stage wall HITS produced zero wall triangles");
+ 
+     // Keep destructible obstacle interiors walkable in `playable_grid` and `ground_sbc` so
+@@ -642,7 +676,11 @@ fn build_area_collisions(
+     let mut shell_ground_tris = Vec::new();
+     let mut cam_tris = Vec::new();
+     for (v, stage_index) in raw_ground {
+-        if !playable_grid.overlaps_ground_triangle(&v) {
++        // Tower's floor spans entire rooms. A large triangle can cover the
++        // guardian spawn even when none of the grid probes on it are reachable.
++        if area.id != tenrou::CAMP.id && area.id != tenrou::ARENA.id
++            && !playable_grid.overlaps_ground_triangle(&v)
++        {
+             continue;
+         }
+         ground_tris.push(StageCollisionTriangle {
+@@ -1072,7 +1110,7 @@ fn convert_stage_area_visuals(
+     pac: &StagePac,
+     map_id: u8,
+     area_idx: u8,
+-    shift: [f32; 3],
++    area: AreaSource,
+     mrl_templates: &[&[u8]],
+ ) -> Result<Vec<Asset>> {
+     let prefix = format!("stage\\m{map_id:02}d\\m{map_id:02}a{area_idx:02}d");
+@@ -1083,9 +1121,10 @@ fn convert_stage_area_visuals(
+         &prefix,
+         &stem,
+         &stem,
+-        shift,
++        area,
+         mrl_templates,
+         |_, nso| !nso.has_chunk_type(13),
++        |nso, mesh| area.id != tenrou::ARENA.id || !tenrou::gate_mesh(nso, mesh),
+     )
+ }
+ 
+@@ -1093,12 +1132,13 @@ fn convert_stage_area_destructibles(
+     pac: &StagePac,
+     map_id: u8,
+     area_idx: u8,
+-    shift: [f32; 3],
++    area: AreaSource,
+     mrl_templates: &[&[u8]],
+     sdl_template: &[u8],
+     sync_start: u8,
+ ) -> Result<(Vec<Asset>, Vec<KowareObjEntry>)> {
+-    let obstacles = extract_nso_destructible_obstacles(pac, shift)?;
++    let shift = area.shift;
++    let obstacles = extract_nso_destructible_obstacles(pac, area)?;
+     let prefix = format!("stage\\m{map_id:02}d\\m{map_id:02}a{area_idx:02}d");
+     let mut assets = Vec::new();
+     let mut entries = Vec::with_capacity(obstacles.len());
+@@ -1115,9 +1155,10 @@ fn convert_stage_area_destructibles(
+             &prefix,
+             &model_stem,
+             &tex_stem,
+-            local_shift,
++            AreaSource { shift: local_shift, ..area },
+             mrl_templates,
+             |nso_id, _| nso_id == obs.nso_id,
++            |nso, mesh| area.id != tenrou::ARENA.id || tenrou::gate_mesh(nso, mesh),
+         )?;
+         assets.extend(prop_assets);
+         assets.push(Asset {
+@@ -1130,7 +1171,9 @@ fn convert_stage_area_destructibles(
+             id: k as u8,
+             sync_idx: sync_start + idx as u8,
+             flag: 0,
+-            hp: 200,
++            // The quest controller opens this gate on completion. Keep
++            // incidental hits from consuming the ordinary pillar budget.
++            hp: if area.id == tenrou::ARENA.id { 32767 } else { 200 },
+         });
+     }
+     Ok((assets, entries))
+@@ -1143,13 +1186,15 @@ fn convert_nso_visual_subset<F>(
+     prefix: &str,
+     model_stem: &str,
+     tex_stem: &str,
+-    shift: [f32; 3],
++    area: AreaSource,
+     mrl_templates: &[&[u8]],
+     include_nso: F,
++    include_mesh: impl Fn(u32, u32) -> bool,
+ ) -> Result<Vec<Asset>>
+ where
+     F: Fn(u32, &NsoArchive) -> bool,
+ {
++    let shift = area.shift;
+     let bundle = pac
+         .nso_bundle
+         .as_ref()
+@@ -1183,19 +1228,32 @@ where
+         let fmod_mats: Vec<_> = fmod.materials().collect();
+         let fmod_texs: Vec<_> = fmod.textures().collect();
+         let placement = bundle.placement_for(nso_id);
++        let has_distant_cliff = area.id == tenrou::ARENA.id && nso_id == 1002
++            && fmod_mats.get(1).and_then(|m| m.diffuse_texture())
++                .and_then(|idx| fmod_texs.get(idx as usize))
++                .is_some_and(|tex| tex.image_id == 2);
+ 
+         let subs = nso_sub_objects(nso, fmod_objs.len());
+ 
+         let mut ground_decal_rank = 0u32;
+         for (sub_idx, sub) in subs.iter().enumerate() {
++            if !include_mesh(nso_id, u32::from(sub.mesh_index)) {
++                continue;
++            }
+             let is_crossed_flame_billboard = (sub.flags & 0x2) != 0
+                 && (sub.flags & 0x10001) == 0
+                 && sub.is_uv_flipbook()
+                 && !sub.has_transform_track();
++            // st414 mesh 17 is the stationary soft corona around mesh 16.
++            // The only approach to these two facing torches is along +X.
++            let torch_halo = area.id == tenrou::CAMP.id
++                && nso_id == 1160
++                && sub.mesh_index == 17
++                && sub.flags == 0x20006;
+             // Skip hidden/billboard/spline meshes and unplaced origin effect templates (`0x0004_c000`),
+             // while converting static flipbook torch flame billboards into crossed X-quads.
+             if sub.is_hidden()
+-                || (sub.is_billboard() && !is_crossed_flame_billboard)
++                || (sub.is_billboard() && !is_crossed_flame_billboard && !torch_halo)
+                 || sub.is_spline_animated()
+                 || (sub.flags & 0x0004_c000) != 0
+             {
+@@ -1251,6 +1309,12 @@ where
+             };
+ 
+             let (world_mat, normal_mat) = sub_object_transform(sub, placement, shift);
++            let (world_mat, normal_mat) = if torch_halo {
++                let yaw = Mat3::from_rotation_y(-std::f32::consts::FRAC_PI_2);
++                (world_mat * Mat4::from_mat3(yaw), normal_mat * yaw)
++            } else {
++                (world_mat, normal_mat)
++            };
+             let mut vertices = Vec::with_capacity(pos_block.values.len());
+             let mut vert_faded = Vec::with_capacity(pos_block.values.len());
+             let mut bmin = Vec3::splat(f32::INFINITY);
+@@ -1425,6 +1489,7 @@ where
+             let mut trans_strips: BTreeMap<u32, Vec<u16>> = BTreeMap::new();
+             let mut trans_unlit = false;
+             let mut ordinal = 0usize;
++            let mut cliff_material = None;
+ 
+             for g in &faces.groups {
+                 let FaceGroup::Strips(sg) = g else {
+@@ -1444,6 +1509,13 @@ where
+                         continue;
+                     }
+ 
++                    if has_distant_cliff {
++                        let is_cliff = fmod_mat == 1;
++                        ensure!(
++                            *cliff_material.get_or_insert(is_cliff) == is_cliff,
++                            "st398 distant cliff shares vertices with another material"
++                        );
++                    }
+                     let (albedo_slot, has_cutout, has_soft, has_soft_foam) = match fmod_mats
+                         .get(fmod_mat as usize)
+                         .and_then(|m| m.diffuse_texture())
+@@ -1465,17 +1537,21 @@ where
+                         mat_has_alpha_fade.get(&fmod_mat).copied().unwrap_or(false)
+                     };
+ 
+-                    let (blend, unlit, two_sided, mut wrap_uv) = classify_blend_and_lighting(
+-                        sub,
+-                        rw,
+-                        has_cutout,
+-                        has_soft,
+-                        has_soft_foam,
+-                        strip_has_alpha_fade,
+-                        is_near_ground_or_prop,
+-                        is_base_sky_dome,
+-                        is_water_scroll,
+-                    );
++                    let (blend, unlit, two_sided, mut wrap_uv) = if torch_halo {
++                        (StageBlendMode::Additive, true, true, false)
++                    } else {
++                        classify_blend_and_lighting(
++                            sub,
++                            rw,
++                            has_cutout,
++                            has_soft,
++                            has_soft_foam,
++                            strip_has_alpha_fade,
++                            is_near_ground_or_prop,
++                            is_base_sky_dome,
++                            is_water_scroll,
++                        )
++                    };
+                     wrap_uv = wrap_uv || matches!(uv_anim, StageUvAnim::Scroll { .. });
+                     let is_trans_strip =
+                         matches!(blend, StageBlendMode::AlphaBlend | StageBlendMode::Additive);
+@@ -1535,6 +1611,17 @@ where
+                 }
+             }
+ 
++            if area.id == tenrou::CAMP.id && nso_id == tenrou::supply::NSO {
++                tenrou::supply::blue_only(&mut vertices, [&mut opaque_strips, &mut trans_strips])?;
++            }
++            if cliff_material == Some(true) {
++                for vertex in &mut vertices {
++                    vertex.color = tenrou::cliff_color(vertex.color);
++                }
++            }
++            if area.id == tenrou::CAMP.id || area.id == tenrou::ARENA.id {
++                tenrou::surface::threshold(nso_id, sub.mesh_index, &mut vertices);
++            }
+             if !opaque_strips.is_empty() {
+                 let tier = if opaque_unlit { 1 } else { 0 };
+                 let verts = if trans_strips.is_empty() {
+@@ -1579,8 +1666,16 @@ where
+ 
+     ensure!(!tiered_groups.is_empty(), "area {area_idx} produced zero stage meshes");
+     tiered_groups.sort_by_key(|(tier, _)| *tier);
+-    let groups: Vec<StageMeshGroup> = tiered_groups.into_iter().map(|(_, g)| g).collect();
++    let mut groups: Vec<StageMeshGroup> = tiered_groups.into_iter().map(|(_, g)| g).collect();
+ 
++    let normals = if area.id == tenrou::ARENA.id || area.id == tenrou::CAMP.id {
++        tenrou::surface::materials(bundle, &mut tex_cache, &mut stage_mats)?
++    } else {
++        BTreeMap::new()
++    };
++    if !normals.is_empty() && tex_cache.decoded.contains_key(&(1002, 4, None)) {
++        tenrou::surface::colonnade(area.id == tenrou::CAMP.id, &mut groups, &normals, &mut tex_cache, &mut stage_mats)?;
++    }
+     let mut tex_paths = tex_cache.tex_paths;
+     let mut assets = tex_cache.assets;
+ 
+@@ -1594,9 +1689,16 @@ where
+     });
+     tex_paths.push(spec_path);
+ 
+-    let mrl_bytes = mrl::encode_stage(mrl_templates, &tex_paths, &stage_mats, Some(spec_slot))?;
++    let mrl_bytes = mrl::encode_stage_with_normals(
++        mrl_templates, &tex_paths, &stage_mats, Some(spec_slot), &normals,
++    )?;
+     let mat_names: Vec<String> = stage_mats.iter().map(|m| m.name.clone()).collect();
+-    let mod_bytes = model::static_stage_colored(&groups, &mat_names)?;
++    let mod_bytes = if normals.is_empty() {
++        model::static_stage_colored(&groups, &mat_names)?
++    } else {
++        let groups = tenrou::surface::split_batches(groups, &normals)?;
++        model::static_stage_with_tangents(&groups, &mat_names, &normals)?
++    };
+ 
+     assets.push(Asset {
+         name: model_name.clone(),
+@@ -2254,9 +2356,147 @@ fn write_arc(path: &Path, assets: &[Asset]) -> Result<()> {
+     Ok(())
+ }
+ 
++struct Minimap {
++    a00_overview_offset: (i32, i32),
++    a01_overview_offset: (i32, i32),
++    camp_rgba: Vec<u8>,
++    arena_rgba: Vec<u8>,
++    overview_rgba: Vec<u8>,
++}
++
++fn ancient_ruins_minimap(
++    dat: &Path,
++    camp_grid: &PlayableGrid,
++    arena_grid: &PlayableGrid,
++    sis_a00: &StageInfoSet,
++) -> Result<Minimap> {
++    // Decode MHF-Z's authored Ancient Ruins minimap (`dat/map.txb[58]`) and align its Camp &
++    //    Arena islands with `camp_grid` / `arena_grid` world bounds to compute exact `rAreaInfo` offsets.
++    ensure!(
++        !camp_grid.contains_world(-9000.0, -9000.0)
++            && !arena_grid.contains_world(-9000.0, -9000.0),
++        "floor flood-fill leaked into outer 20040x20040 boundary"
++    );
++    let map_txb_bytes = fs::read(dat.join("map.txb")).context("read dat/map.txb")?;
++    let map_png = read_map_txb_png(&map_txb_bytes, ANCIENT_RUINS_MAP_TXB_INDEX)
++        .context("extract Ancient Ruins map.txb[58]")?;
++    let map_src = mhf_image::decode(&map_png).context("decode Ancient Ruins map.txb[58] PNG")?;
++    let (a0_src, a1_src) = extract_ancient_ruins_map_regions(&map_src)?;
++    let a0_wb = camp_grid.world_bounds();
++    let a1_wb = arena_grid.world_bounds();
++    let a0_world_w = (a0_wb.1 - a0_wb.0).max(1.0);
++    let a0_world_h = (a0_wb.3 - a0_wb.2).max(1.0);
++    let a1_world_w = (a1_wb.1 - a1_wb.0).max(1.0);
++    let a1_world_h = (a1_wb.3 - a1_wb.2).max(1.0);
++    let a0_world_c = (0.5 * (a0_wb.0 + a0_wb.1), 0.5 * (a0_wb.2 + a0_wb.3));
++    let a1_world_c = (0.5 * (a1_wb.0 + a1_wb.1), 0.5 * (a1_wb.2 + a1_wb.3));
++
++    let src_scale = 0.25
++        * (a1_src.width() / a1_world_w
++            + a1_src.height() / a1_world_h
++            + a0_src.width() / a0_world_w
++            + a0_src.height() / a0_world_h);
++    let overview_ratio = OVERVIEW_PX_PER_UNIT / src_scale;
++    let a0_src_c = a0_src.center();
++    let a1_src_c = a1_src.center();
++    let mid_src = (0.5 * (a1_src_c.0 + a0_src_c.0), 0.5 * (a1_src_c.1 + a0_src_c.1));
++
++    let a00_overview_offset = (
++        ((a0_src_c.0 - mid_src.0) * overview_ratio / OVERVIEW_PX_PER_UNIT - a0_world_c.0).round()
++            as i32,
++        ((a0_src_c.1 - mid_src.1) * overview_ratio / OVERVIEW_PX_PER_UNIT - a0_world_c.1).round()
++            as i32,
++    );
++    let a01_overview_offset = (
++        ((a1_src_c.0 - mid_src.0) * overview_ratio / OVERVIEW_PX_PER_UNIT - a1_world_c.0).round()
++            as i32,
++        ((a1_src_c.1 - mid_src.1) * overview_ratio / OVERVIEW_PX_PER_UNIT - a1_world_c.1).round()
++            as i32,
++    );
++
++    let a0_crop = PixelBounds {
++        min_x: 122.0,
++        max_x: 235.0,
++        min_y: 166.0,
++        max_y: 235.0,
++    };
++    let a1_crop = PixelBounds {
++        min_x: 8.0,
++        max_x: 145.0,
++        min_y: 6.0,
++        max_y: 128.0,
++    };
++    let mut camp_rgba = resample_minimap_from_source(
++        &map_src,
++        Some(a0_crop),
++        a0_src_c,
++        (
++            (a0_src.width() / a0_world_w) / A00_DETAIL_PX_PER_UNIT,
++            (a0_src.height() / a0_world_h) / A00_DETAIL_PX_PER_UNIT,
++        ),
++        (
++            A00_DETAIL_CENTER_PX.0 + a0_world_c.0 * A00_DETAIL_PX_PER_UNIT,
++            A00_DETAIL_CENTER_PX.1 + a0_world_c.1 * A00_DETAIL_PX_PER_UNIT,
++        ),
++    );
++    draw_minimap_marker(
++        &mut camp_rgba,
++        A00_DETAIL_CENTER_PX,
++        A00_DETAIL_PX_PER_UNIT,
++        (sis_a00.acts[0].pos[0], sis_a00.acts[0].pos[2]),
++        3,
++        [246, 242, 232, 255],
++    );
++    draw_minimap_marker(
++        &mut camp_rgba,
++        A00_DETAIL_CENTER_PX,
++        A00_DETAIL_PX_PER_UNIT,
++        (sis_a00.acts[1].pos[0], sis_a00.acts[1].pos[2]),
++        3,
++        [74, 168, 244, 255],
++    );
++    draw_minimap_marker(
++        &mut camp_rgba,
++        A00_DETAIL_CENTER_PX,
++        A00_DETAIL_PX_PER_UNIT,
++        (sis_a00.acts[2].pos[0], sis_a00.acts[2].pos[2]),
++        3,
++        [224, 78, 72, 255],
++    );
++    let arena_rgba = resample_minimap_from_source(
++        &map_src,
++        Some(a1_crop),
++        a1_src_c,
++        (
++            (a1_src.width() / a1_world_w) / A01_DETAIL_PX_PER_UNIT,
++            (a1_src.height() / a1_world_h) / A01_DETAIL_PX_PER_UNIT,
++        ),
++        (
++            A01_DETAIL_CENTER_PX.0 + a1_world_c.0 * A01_DETAIL_PX_PER_UNIT,
++            A01_DETAIL_CENTER_PX.1 + a1_world_c.1 * A01_DETAIL_PX_PER_UNIT,
++        ),
++    );
++    let overview_rgba = resample_minimap_from_source(
++        &map_src,
++        None,
++        mid_src,
++        (1.0 / overview_ratio, 1.0 / overview_ratio),
++        OVERVIEW_CENTER_PX,
++    );
++    Ok(Minimap { a00_overview_offset, a01_overview_offset, camp_rgba, arena_rgba, overview_rgba })
++}
++
+ fn main() -> Result<()> {
+     let args = Args::parse();
+-    let map_id = args.map_id;
++    let (default_id, camp, arena) = match args.source {
++        Source::AncientRuins => (
++            70,
++            AreaSource { id: 460, shift: A00_SHIFT },
++            AreaSource { id: 461, shift: A01_SHIFT },
++        ),
++        Source::Tenrou => (71, tenrou::CAMP, tenrou::ARENA),
++    };
++    let map_id = args.map_id.unwrap_or(default_id);
+     ensure!(
+         (28..=99).contains(&map_id),
+         "custom map_id must be in 28..=99 (got {map_id})"
+@@ -2282,37 +2522,40 @@ fn main() -> Result<()> {
+         .clone();
+     let mrl_templates: [&[u8]; 2] = [&m16_mrl, &m02_mrl];
+ 
+-    // Parse MHF-Z Ancient Ruins camp (`st460`) and boss arena (`st461`) via typed `StagePac`.
+-    let st460 = StagePac::parse(
+-        fs::read(args.dat.join("stage/st460.pac")).context("read stage/st460.pac")?,
+-    )
+-    .context("parse stage/st460.pac")?;
+-    let st461 = StagePac::parse(
+-        fs::read(args.dat.join("stage/st461.pac")).context("read stage/st461.pac")?,
+-    )
+-    .context("parse stage/st461.pac")?;
+-
+-    let (sis_a00, sis_a01) = build_ancient_ruins_sis(&st460, &st461)?;
++    let mut camp_pac = camp.load(&args.dat)?;
++    let arena_pac = arena.load(&args.dat)?;
++    let (sis_a00, sis_a01) = match args.source {
++        Source::AncientRuins => build_ancient_ruins_sis(&camp_pac, &arena_pac)?,
++        Source::Tenrou => tenrou::stage_info(&mut camp_pac, &arena_pac, &args.dat)?,
++    };
+     let (col_a00, camp_grid) = build_area_collisions(
+-        &st460,
+-        A00_SHIFT,
++        &camp_pac,
++        camp,
+         [sis_a00.default_spawn.pos[0], sis_a00.default_spawn.pos[2]],
+     )?;
+-    let (col_a01, arena_grid) = build_area_collisions(&st461, A01_SHIFT, [0.0, 0.0])?;
++    let (col_a01, arena_grid) = build_area_collisions(&arena_pac, arena, [0.0, 0.0])?;
+ 
+-    let mut vis_a00 = convert_stage_area_visuals(&st460, map_id, 0, A00_SHIFT, &mrl_templates)?;
+-    let mut vis_a01 = convert_stage_area_visuals(&st461, map_id, 1, A01_SHIFT, &mrl_templates)?;
++    let mut vis_a00 = convert_stage_area_visuals(&camp_pac, map_id, 0, camp, &mrl_templates)?;
++    let mut vis_a01 = convert_stage_area_visuals(&arena_pac, map_id, 1, arena, &mrl_templates)?;
+ 
+     let m_tag = format!("m{map_id:02}");
+     let map_tag = format!("map{map_id:02}");
+     let map_u_tag = format!("map_{map_id:02}");
+ 
++    let ambient = match args.source {
++        Source::AncientRuins => None,
++        Source::Tenrou => Some(music::tower(&args.dat, &args.output, &m_tag)?),
++    };
++
+     // 1. Emit `arc/stage/m{id}d/a00.arc` and `a01.arc` with daylight lighting SDL (`-f`) and area SE.
+     for (area_idx, vis) in [(0u8, &mut vis_a00), (1u8, &mut vis_a01)] {
+         let mut out_assets = std::mem::take(vis);
+         let light_arc = native.join(format!("arc/stage/m02d/a{area_idx:02}.arc"));
+         for mut a in read_arc(&light_arc)? {
+             if a.kind == SCENE_DRAW_LIST && a.name.ends_with("-f") {
++                if matches!(args.source, Source::Tenrou) {
++                    tenrou::lighting::bake(&mut a.data, area_idx)?;
++                }
+                 a.name = a.name.replace("m02", &m_tag);
+                 a.data = retarget_fixed_ascii(a.data, &[("m02", &m_tag)])?;
+                 out_assets.push(a);
+@@ -2354,16 +2597,19 @@ fn main() -> Result<()> {
+             if matches!(a.kind, MATERIAL | SCENE_DRAW_LIST | 0x167d_bbff) {
+                 a.data = retarget_fixed_ascii(a.data, &[("m16", &m_tag)])?;
+             }
++            if a.kind == 0x167d_bbff && let Some(wave) = ambient {
++                mhgu_resource::opus::patch_stage_stqr_v8(&mut a.data, &[wave; 2])?;
++            }
+             out_assets.push(a);
+         }
+ 
+-        for (area_idx, pac, shift) in [(0u8, &st460, A00_SHIFT), (1u8, &st461, A01_SHIFT)] {
++        for (area_idx, pac, area) in [(0u8, &camp_pac, camp), (1u8, &arena_pac, arena)] {
+             let sync_start = koware_entries.len() as u8;
+             let (prop_assets, entries) = convert_stage_area_destructibles(
+                 pac,
+                 map_id,
+                 area_idx,
+-                shift,
++                area,
+                 &mrl_templates,
+                 &koware_sdl_template,
+                 sync_start,
+@@ -2380,7 +2626,7 @@ fn main() -> Result<()> {
+ 
+     // 3. Copy stage BGM stream files so `bgm_m{id}d` resolves cleanly.
+     let bgm_src = native.join("sound/bgm/map/m16d/wav");
+-    if bgm_src.is_dir() {
++    if ambient.is_none() && bgm_src.is_dir() {
+         let bgm_dst = args.output.join(format!("sound/bgm/map/m{map_id:02}d/wav"));
+         fs::create_dir_all(&bgm_dst)?;
+         for entry in fs::read_dir(&bgm_src)? {
+@@ -2390,49 +2636,13 @@ fn main() -> Result<()> {
+         }
+     }
+ 
+-    // 4. Decode MHF-Z's authored Ancient Ruins minimap (`dat/map.txb[58]`) and align its Camp &
+-    //    Arena islands with `camp_grid` / `arena_grid` world bounds to compute exact `rAreaInfo` offsets.
+-    ensure!(
+-        !camp_grid.contains_world(-9000.0, -9000.0)
+-            && !arena_grid.contains_world(-9000.0, -9000.0),
+-        "floor flood-fill leaked into outer 20040x20040 boundary"
+-    );
+-    let map_txb_bytes = fs::read(args.dat.join("map.txb")).context("read dat/map.txb")?;
+-    let map_png = read_map_txb_png(&map_txb_bytes, ANCIENT_RUINS_MAP_TXB_INDEX)
+-        .context("extract Ancient Ruins map.txb[58]")?;
+-    let map_src = mhf_image::decode(&map_png).context("decode Ancient Ruins map.txb[58] PNG")?;
+-    let (a0_src, a1_src) = extract_ancient_ruins_map_regions(&map_src)?;
+-    let a0_wb = camp_grid.world_bounds();
+-    let a1_wb = arena_grid.world_bounds();
+-    let a0_world_w = (a0_wb.1 - a0_wb.0).max(1.0);
+-    let a0_world_h = (a0_wb.3 - a0_wb.2).max(1.0);
+-    let a1_world_w = (a1_wb.1 - a1_wb.0).max(1.0);
+-    let a1_world_h = (a1_wb.3 - a1_wb.2).max(1.0);
+-    let a0_world_c = (0.5 * (a0_wb.0 + a0_wb.1), 0.5 * (a0_wb.2 + a0_wb.3));
+-    let a1_world_c = (0.5 * (a1_wb.0 + a1_wb.1), 0.5 * (a1_wb.2 + a1_wb.3));
+-
+-    let src_scale = 0.25
+-        * (a1_src.width() / a1_world_w
+-            + a1_src.height() / a1_world_h
+-            + a0_src.width() / a0_world_w
+-            + a0_src.height() / a0_world_h);
+-    let overview_ratio = OVERVIEW_PX_PER_UNIT / src_scale;
+-    let a0_src_c = a0_src.center();
+-    let a1_src_c = a1_src.center();
+-    let mid_src = (0.5 * (a1_src_c.0 + a0_src_c.0), 0.5 * (a1_src_c.1 + a0_src_c.1));
+-
+-    let a00_overview_offset = (
+-        ((a0_src_c.0 - mid_src.0) * overview_ratio / OVERVIEW_PX_PER_UNIT - a0_world_c.0).round()
+-            as i32,
+-        ((a0_src_c.1 - mid_src.1) * overview_ratio / OVERVIEW_PX_PER_UNIT - a0_world_c.1).round()
+-            as i32,
+-    );
+-    let a01_overview_offset = (
+-        ((a1_src_c.0 - mid_src.0) * overview_ratio / OVERVIEW_PX_PER_UNIT - a1_world_c.0).round()
+-            as i32,
+-        ((a1_src_c.1 - mid_src.1) * overview_ratio / OVERVIEW_PX_PER_UNIT - a1_world_c.1).round()
+-            as i32,
+-    );
++    // 4. Use the same HUD projection for the map textures and area records.
++    let Minimap {
++        a00_overview_offset, a01_overview_offset, camp_rgba, arena_rgba, overview_rgba,
++    } = match args.source {
++        Source::AncientRuins => ancient_ruins_minimap(&args.dat, &camp_grid, &arena_grid, &sis_a00)?,
++        Source::Tenrou => tenrou::minimap(&camp_grid, &arena_grid, &sis_a00, &sis_a01)?,
++    };
+ 
+     // 5. Emit `loc/arc/stage/map_com/m{id}.arc` with typed SBCs, SIS, rAreaInfo, rSetItemData,
+     //    RPP, WAY, IPL, IPS, and zero Sanctuary camera-rail or breakable-rock leaks.
+@@ -2457,7 +2667,10 @@ fn main() -> Result<()> {
+                 AreaRecord {
+                     map_offset_x: a01_overview_offset.0,
+                     map_offset_z: a01_overview_offset.1,
+-                    map_scale: MINIMAP_HALF_SPAN,
++                    map_scale: match args.source {
++                        Source::AncientRuins => MINIMAP_HALF_SPAN,
++                        Source::Tenrou => tenrou::ARENA_SPAN,
++                    },
+                     extra_0a: 0,
+                     temp_flag: 0,
+                     cart_pos: [
+@@ -2544,77 +2757,7 @@ fn main() -> Result<()> {
+         )?;
+     }
+ 
+-    // 6. Resample MHF-Z's original `map.txb[58]` minimap (matching `CF0[16]` & `DEC[16]`) and emit
+-    //    localized `map_com` + `mapUI` ARCs for all 7 languages with Sanctuary's yellow oval hidden.
+-    let a0_crop = PixelBounds {
+-        min_x: 122.0,
+-        max_x: 235.0,
+-        min_y: 166.0,
+-        max_y: 235.0,
+-    };
+-    let a1_crop = PixelBounds {
+-        min_x: 8.0,
+-        max_x: 145.0,
+-        min_y: 6.0,
+-        max_y: 128.0,
+-    };
+-    let mut camp_rgba = resample_minimap_from_source(
+-        &map_src,
+-        Some(a0_crop),
+-        a0_src_c,
+-        (
+-            (a0_src.width() / a0_world_w) / A00_DETAIL_PX_PER_UNIT,
+-            (a0_src.height() / a0_world_h) / A00_DETAIL_PX_PER_UNIT,
+-        ),
+-        (
+-            A00_DETAIL_CENTER_PX.0 + a0_world_c.0 * A00_DETAIL_PX_PER_UNIT,
+-            A00_DETAIL_CENTER_PX.1 + a0_world_c.1 * A00_DETAIL_PX_PER_UNIT,
+-        ),
+-    );
+-    draw_minimap_marker(
+-        &mut camp_rgba,
+-        A00_DETAIL_CENTER_PX,
+-        A00_DETAIL_PX_PER_UNIT,
+-        (sis_a00.acts[0].pos[0], sis_a00.acts[0].pos[2]),
+-        3,
+-        [246, 242, 232, 255],
+-    );
+-    draw_minimap_marker(
+-        &mut camp_rgba,
+-        A00_DETAIL_CENTER_PX,
+-        A00_DETAIL_PX_PER_UNIT,
+-        (sis_a00.acts[1].pos[0], sis_a00.acts[1].pos[2]),
+-        3,
+-        [74, 168, 244, 255],
+-    );
+-    draw_minimap_marker(
+-        &mut camp_rgba,
+-        A00_DETAIL_CENTER_PX,
+-        A00_DETAIL_PX_PER_UNIT,
+-        (sis_a00.acts[2].pos[0], sis_a00.acts[2].pos[2]),
+-        3,
+-        [224, 78, 72, 255],
+-    );
+-    let arena_rgba = resample_minimap_from_source(
+-        &map_src,
+-        Some(a1_crop),
+-        a1_src_c,
+-        (
+-            (a1_src.width() / a1_world_w) / A01_DETAIL_PX_PER_UNIT,
+-            (a1_src.height() / a1_world_h) / A01_DETAIL_PX_PER_UNIT,
+-        ),
+-        (
+-            A01_DETAIL_CENTER_PX.0 + a1_world_c.0 * A01_DETAIL_PX_PER_UNIT,
+-            A01_DETAIL_CENTER_PX.1 + a1_world_c.1 * A01_DETAIL_PX_PER_UNIT,
+-        ),
+-    );
+-    let overview_rgba = resample_minimap_from_source(
+-        &map_src,
+-        None,
+-        mid_src,
+-        (1.0 / overview_ratio, 1.0 / overview_ratio),
+-        OVERVIEW_CENTER_PX,
+-    );
++    // 6. Emit localized map_com and mapUI for all seven languages.
+     let camp_map_tex = tex::rgba8_unmipped(256, 256, &camp_rgba)?;
+     let arena_map_tex = tex::rgba8_unmipped(256, 256, &arena_rgba)?;
+     let overview_map_tex = tex::rgba8_unmipped(256, 256, &overview_rgba)?;
+@@ -2692,7 +2835,8 @@ fn main() -> Result<()> {
+     }
+ 
+     println!(
+-        "Ported MHF-Z Ancient Ruins (st460 camp + st461 arena + 6 intact pillars) -> m{map_id:02}"
++        "Ported MHF-Z st{} + st{} ({} breakable props) -> m{map_id:02}",
++        camp.id, arena.id, koware_entries.len()
+     );
+     Ok(())
+ }
+diff --git a/tools/monster-port/README.md b/tools/monster-port/README.md
+index b3b268d1affdade1fc5b7ecac09db94181564f4a..c68c3de86a01d039621a7226c7ddbcb7f8bcdd13 100644
+--- a/tools/monster-port/README.md
++++ b/tools/monster-port/README.md
+@@ -61,6 +61,8 @@ GU `5575C` 读取 77 字节头。偏移 8 是破坏行数，偏移 77 起每行
+ 
+ `gathering.json` 属于主实体，`gathering.<角色名>.json` 属于对应附属实体。每份清单都可以包含尸体 `body` 和断尾 `tail`，二者分别提供 `count`、`items` 及可选 `low`、`high`、`g`。角色名和剥取点是两个独立概念。例如[蛇王龙后半身](../../plugins/em090-dalamadur/gathering.tail.json)本身同时有尸体和断尾剥取。
+ 
++仅在需要保留尸体剥取动作但不给道具时，才使用 `body` 的 `"no_item": true`，同时提供空 `items` 并省略分档覆盖，见[试玩任务示例](../../plugins/em114-duremudira/gathering.json)。这样所有 PSB 均指向明确的空行。完全省略该字段仍按原有物品和权重规则处理。
++
+ MH4U 插件可另填 `shiny`，使用相同的分阶掉落格式。`count` 是每只怪物的地面掉落上限（1–127），写入 GU 的 DTB。PSB 第 14 字节指向普通掉落行。由内容插件在对应动作中通过 `MonsterContext::drop_material` 请求，例见[狱狼龙采集清单](../../plugins/em057_01-stygian-zinogre/gathering.json)。
+ 
+ [掉落清单解析和 PSB 写入器](src/gathering.rs)核对物品登记、权重、数量和槽位容量。系列转换器或插件提供 `CarveGeometry`。一个实体的几何点位与掉落必须对应。GU `5575C` 读取 DTP 的点位，`70D20` 读取五个 PSB，`ABA9C` 用第 5、8 字节分别索引本体与断尾。掉落清单不接受 `joint`、`radius` 或 `object`。
+diff --git a/tools/monster-port/src/gathering.rs b/tools/monster-port/src/gathering.rs
+index 13139c84f71a4b4b212466c2224cd6212041b5ec..b117f79a0267f00bf0e8209711e75a48ee098639 100644
+--- a/tools/monster-port/src/gathering.rs
++++ b/tools/monster-port/src/gathering.rs
+@@ -16,6 +16,8 @@ struct Drop {
+ struct Point {
+     count: NonZeroU8,
+     items: Vec<Drop>,
++    #[serde(default)]
++    no_item: bool,
+     low: Option<Vec<Drop>>,
+     high: Option<Vec<Drop>>,
+     g: Option<Vec<Drop>>,
+@@ -134,6 +136,21 @@ impl Gathering {
+                 "PSB bank {bank} exceeds 80 rows including terminators"
+             );
+             data[header] = rows as u8;
++            if point.no_item {
++                ensure!(
++                    header == 5
++                        && point.items.is_empty()
++                        && point.low.is_none()
++                        && point.high.is_none()
++                        && point.g.is_none(),
++                    "no_item requires a body with empty items and no rank overrides"
++                );
++                // ABA9C maps an absent (255) slot to a real fallback item.
++                // Point explicitly at a terminator so 31B37C returns no drop.
++                data.extend(END);
++                rows += 1;
++                continue;
++            }
+             let mut total = 0u32;
+             for drop in drops {
+                 ensure!(
+@@ -168,6 +185,28 @@ impl Gathering {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    #[test]
++    fn only_explicit_empty_body_uses_an_immediate_terminator() {
++        use serde_json::json;
++        let empty = json!({"count":4,"items":[],"no_item":true});
++        let gathering: Gathering = serde_json::from_value(json!({"body":empty})).unwrap();
++        for bank in 0..5 {
++            let psb = gathering.psb(bank).unwrap();
++            assert_eq!((psb.len(), psb[4], psb[5], psb[8]), (346, 1, 0, 255));
++            assert!(psb[26..].chunks_exact(4).all(|r| r == [255, 255, 0, 0]));
++        }
++        for manifest in [
++            json!({"tail":empty}),
++            json!({"shiny":empty}),
++            json!({"body":{"count":4,"items":[]}}),
++            json!({"body":{"count":4,"items":[],"no_item":true,"low":[]}}),
++            json!({"body":{"count":4,"items":[{"item":1,"quantity":1,"weight":100}],"no_item":true}}),
++        ] {
++            let invalid: Gathering = serde_json::from_value(manifest).unwrap();
++            assert!(invalid.psb(0).is_err());
++        }
++    }
++
+     #[test]
+     fn shiny_uses_a_separate_ranked_psb_row() {
+         let gathering: Gathering = serde_json::from_value(serde_json::json!({
+diff --git a/tools/package_release.py b/tools/package_release.py
+index 6b62dcda1525d6cfc465ebfc42639d8100c29e8d..9d31ad3efdba0898d60006fd58d0c18d91d6a5f1 100644
+--- a/tools/package_release.py
++++ b/tools/package_release.py
+@@ -36,6 +36,7 @@ UTILITIES_FOLDER = "5-mhgu-utilities"
+ HOWLING_ZINOGRE = "em057_11-howling-zinogre"
+ SUPREMACY_DORAGYUROSU = "em110-supremacy-doragyurosu"
+ VOLJANG = "em111-voljang"
++DUREMUDIRA = "em114-duremudira"
+ FRONTIER_MAPS = "frontier-maps"
+ MH4U_MONSTERS_FOLDER = "6-mh4u-monsters"
+ MH4U_MAPS_FOLDER = "7-mh4u-maps"
+@@ -177,9 +178,11 @@ def write_arc(path, resources):
+ def package(
+     *, include_frontier_equipment=False, include_magnet_spike=False, include_tonfa=False, include_accel_axe=False,
+     include_howling_zinogre=False, include_supremacy_doragyurosu=False,
+-    include_voljang=False, include_frontier_maps=False, include_utilities=False,
++    include_voljang=False, include_duremudira=False, include_frontier_maps=False, include_utilities=False,
+     include_stygian_zinogre=False, include_dalamadur=False, include_mh4u_maps=False,
+ ):
++    if include_duremudira and not include_frontier_maps:
++        raise ValueError("--include-duremudira requires --include-frontier-maps for Tenrou (m71)")
+     weapons = {tag: read_overlay(f"{name}-extreme") for name, tag in WEAPONS.items()}
+     standalone = {SDK_FOLDER: SDK}
+     if include_utilities:
+@@ -263,6 +266,7 @@ def package(
+             (include_howling_zinogre, HOWLING_ZINOGRE, "howling_zinogre", monsters_nx),
+             (include_supremacy_doragyurosu, SUPREMACY_DORAGYUROSU, "supremacy_doragyurosu", monsters_nx),
+             (include_voljang, VOLJANG, "voljang", monsters_nx),
++            (include_duremudira, DUREMUDIRA, "duremudira", monsters_nx),
+             (include_stygian_zinogre, STYGIAN_ZINOGRE, "stygian_zinogre", mh4u_monsters_nx),
+             (include_dalamadur, DALAMADUR, "dalamadur", mh4u_monsters_nx),
+         ):
+@@ -305,9 +309,18 @@ def package(
+                 shutil.copy2(file, dst)
+         if include_frontier_maps:
+             source = PLUGINS / FRONTIER_MAPS / "dist" / FRONTIER_MAPS / native
+-            for required in ("plugins/frontier_maps.nro", "loc/arc/stage/map_com/m70.arc"):
++            required_files = ["plugins/frontier_maps.nro", "loc/arc/stage/map_com/m70.arc"]
++            if include_duremudira:
++                required_files.append("loc/arc/stage/map_com/m71.arc")
++            for required in required_files:
+                 if not (source / required).is_file():
+                     raise ValueError(f"Build {FRONTIER_MAPS} before assembling the release (missing {required})")
++            if (source / "sound/bgm/em").is_dir() or (source / "arc/enemy").is_dir():
++                raise ValueError(f"Rebuild {FRONTIER_MAPS} to remove monster resources")
++            if include_duremudira:
++                for name in ("bgm_em114_00.stqr", "wav/bgm_em114_00_p1.opus"):
++                    if not (monsters_nx / "sound/bgm/em" / name).is_file():
++                        raise ValueError(f"Rebuild {DUREMUDIRA} to supply {name}")
+             shutil.copytree(source, release / MAPS_FOLDER / native,
+                             ignore=shutil.ignore_patterns(".DS_Store", "._*"))
+         if include_mh4u_maps:
+@@ -375,6 +388,8 @@ if __name__ == "__main__":
+                         help="include Supremacy Doragyurosu and its three Hub quests")
+     parser.add_argument("--include-voljang", action="store_true",
+                         help="include Voljang and its three Hub quests")
++    parser.add_argument("--include-duremudira", action="store_true",
++                        help="include Duremudira and its Tenrou quest (requires --include-frontier-maps with m71)")
+     parser.add_argument("--include-frontier-maps", "--include-ancient-ruins", action="store_true",
+                         help="include the independent Frontier map pack")
+     parser.add_argument("--include-stygian-zinogre", action="store_true",
+@@ -398,6 +413,7 @@ if __name__ == "__main__":
+         include_howling_zinogre=args.include_howling_zinogre,
+         include_supremacy_doragyurosu=args.include_supremacy_doragyurosu,
+         include_voljang=args.include_voljang,
++        include_duremudira=args.include_duremudira,
+         include_frontier_maps=args.include_frontier_maps,
+         include_stygian_zinogre=args.include_stygian_zinogre,
+         include_dalamadur=args.include_dalamadur,
+diff --git a/tools/tests/monster_effect_routes.py b/tools/tests/monster_effect_routes.py
+index 7d9ff9ecdb2d07ddd2e473f569e34c34cd9a425c..0f8901aba61dfcb732627d87a2270917b7cbea05 100644
+--- a/tools/tests/monster_effect_routes.py
++++ b/tools/tests/monster_effect_routes.py
+@@ -29,5 +29,13 @@ def effect_routes(bindings):
+             assert all(len(ranges[i]) == 1 for i in group), name
+         indices.extend(group)
+         result[name] = range(ranges[group[0]].start, ranges[group[-1]].stop)
++    # A generated contact shadow has no Frontier effect ID. It must
++    # occupy its own single layer, without holes or aliased routes.
++    for value in re.findall(r"pub const GROUND_SHADOW:\s*usize\s*=\s*(\d+);", bindings):
++        index = int(value)
++        assert "GROUND_SHADOW" not in result and 0 <= index < len(rows)
++        assert len(ranges[index]) == 1
++        indices.append(index)
++        result["GROUND_SHADOW"] = ranges[index]
+     assert sorted(indices) == list(range(len(rows)))
+     return result
+diff --git a/tools/tests/test_package_release.py b/tools/tests/test_package_release.py
+index bb20838ad6454cb1eceb2efc20058972570e9bdb..31daa4f108a5df7863c16e0a6a28264bf5305966 100644
+--- a/tools/tests/test_package_release.py
++++ b/tools/tests/test_package_release.py
+@@ -128,6 +128,53 @@ class ReleaseSelection(unittest.TestCase):
+         with self.assertRaisesRegex(ValueError, "Conflicting monster material ID"):
+             release.package(include_supremacy_doragyurosu=True, include_voljang=True)
+ 
++    def test_duremudira_requires_the_frontier_map_pack(self):
++        with self.assertRaisesRegex(ValueError, "requires --include-frontier-maps"):
++            release.package(include_duremudira=True)
++        self.assertFalse(release.RELEASE_DIR.exists())
++
++    def test_duremudira_is_opt_in_and_requires_m71(self):
++        monster = self.overlay(release.DUREMUDIRA)
++        quest = monster / "table/quest/duremudira.json"
++        quest.parent.mkdir(parents=True)
++        quest.write_text('[{"quest_id":11010015,"required_species":114,"required_map":71}]')
++        maps = self.overlay(release.FRONTIER_MAPS)
++        stage = maps / "loc/arc/stage/map_com/m71.arc"
++        stage.parent.mkdir(parents=True)
++        stage.with_name("m70.arc").touch()
++
++        # Existing m70-only builds remain valid without Duremudira.
++        output = release.package(include_frontier_maps=True)
++        native = Path("romfs/nativeNX")
++        monsters_nx = output / release.MONSTERS_FOLDER / native
++        maps_nx = output / release.MAPS_FOLDER / native
++        self.assertFalse(monsters_nx.exists())
++        with self.assertRaisesRegex(ValueError, r"Build frontier-maps .*m71\.arc"):
++            release.package(include_duremudira=True, include_frontier_maps=True)
++        self.assertTrue((maps_nx / "loc/arc/stage/map_com/m70.arc").is_file())
++        self.assertFalse(monsters_nx.exists())
++
++        stage.write_bytes(b"Tenrou")
++        with self.assertRaisesRegex(ValueError, "bgm_em114"):
++            release.package(include_duremudira=True, include_frontier_maps=True)
++        bgm = monster / "sound/bgm/em"
++        (bgm / "wav").mkdir(parents=True)
++        (bgm / "bgm_em114_00.stqr").touch()
++        (bgm / "wav/bgm_em114_00_p1.opus").touch()
++        release.package(include_duremudira=True, include_frontier_maps=True)
++        self.assertTrue((monsters_nx / "plugins/em114_duremudira.nro").is_file())
++        self.assertEqual((monsters_nx / quest.relative_to(monster)).read_bytes(), quest.read_bytes())
++        self.assertEqual((maps_nx / stage.relative_to(maps)).read_bytes(), stage.read_bytes())
++        self.assertFalse((monsters_nx / stage.relative_to(maps)).exists())
++        self.assertTrue((monsters_nx / "sound/bgm/em/bgm_em114_00.stqr").is_file())
++        self.assertFalse((maps_nx / "sound/bgm/em").exists())
++        release.package(include_frontier_maps=True)
++        self.assertTrue((maps_nx / stage.relative_to(maps)).is_file())
++        self.assertFalse(monsters_nx.exists())
++        (maps / "sound/bgm/em").mkdir(parents=True)
++        with self.assertRaisesRegex(ValueError, "remove monster resources"):
++            release.package(include_frontier_maps=True)
++
+     def test_stygian_uses_only_the_mh4u_monster_folder(self):
+         self.howling_overlay()
+         stygian = self.overlay(release.STYGIAN_ZINOGRE)
+diff --git a/tools/tests/verify_packed_release.py b/tools/tests/verify_packed_release.py
+index 6760d2c207cf154943967660e1897d4f8bcf7d09..b39a05843287375c1c28d646a52517e7544c19c7 100644
+--- a/tools/tests/verify_packed_release.py
++++ b/tools/tests/verify_packed_release.py
+@@ -11,7 +11,7 @@ TOOLS = Path(__file__).resolve().parents[1]
+ sys.path.insert(0, str(TOOLS))
+ from monster_effect_routes import effect_routes
+ from package_release import (
+-    ACCEL_AXE, DALAMADUR, FRONTIER_EQUIPMENT, FRONTIER_MAPS, HOWLING_ZINOGRE, KINDS, MAGNET_SPIKE, MAPS_FOLDER,
++    ACCEL_AXE, DALAMADUR, DUREMUDIRA, FRONTIER_EQUIPMENT, FRONTIER_MAPS, HOWLING_ZINOGRE, KINDS, MAGNET_SPIKE, MAPS_FOLDER,
+     MH4U_MAPS, MH4U_MAPS_FOLDER, MH4U_MONSTERS_FOLDER, MONSTERS_FOLDER,
+     PLUGINS, RELEASE_DIR, REPO, SDK_FOLDER, STYGIAN_ZINOGRE, SUPREMACY_DORAGYUROSU, TONFA, UTILITIES, UTILITIES_FOLDER,
+     VOLJANG, WEAPONS, WEAPONS_FOLDER, XR_WEAPONS_FOLDER,
+@@ -181,7 +181,9 @@ def verify_model_effects(resources, ordered, namespace, expected):
+ 
+ def verify_monster_effects(native, plugin, species, banks):
+     routes = effect_routes((PLUGINS / plugin / "target/assets/bindings.rs").read_text())
+-    totals = Counter(int(name.split("_")[0]) for name in routes if not name.startswith("COMMON_"))
++    assert ("GROUND_SHADOW" in routes) == (plugin == DUREMUDIRA)
++    totals = Counter(int(name.split("_")[0]) for name in routes
++                     if name != "GROUND_SHADOW" and not name.startswith("COMMON_"))
+     assert totals == banks, (species, totals)
+     resources = assets(native / f"arc/enemy/{species}.arc")
+     verify_model_effects(resources, list(resources), f"frontier_{species}", sum(map(len, routes.values())))
+@@ -234,12 +236,12 @@ def verify_payloads(
+     release, *, include_frontier_equipment=False, include_magnet_spike=False, include_tonfa=False,
+     include_accel_axe=False,
+     include_howling_zinogre=False, include_supremacy_doragyurosu=False,
+-    include_voljang=False, include_frontier_maps=False, include_utilities=False,
++    include_voljang=False, include_duremudira=False, include_frontier_maps=False, include_utilities=False,
+     include_stygian_zinogre=False, include_dalamadur=False, include_mh4u_maps=False,
+ ):
+     path = "romfs/nativeNX/arc/frontier"
+     folders = [SDK_FOLDER, WEAPONS_FOLDER]
+-    if include_howling_zinogre or include_supremacy_doragyurosu or include_voljang:
++    if include_howling_zinogre or include_supremacy_doragyurosu or include_voljang or include_duremudira:
+         folders.append(MONSTERS_FOLDER)
+     if include_frontier_maps:
+         folders.append(MAPS_FOLDER)
+@@ -318,6 +320,24 @@ def verify_payloads(
+         for relative in files:
+             assert (destination / relative).read_bytes() == (source / relative).read_bytes(), relative
+         monster_files.update(files)
++    if include_duremudira:
++        assert include_frontier_maps, "Duremudira requires Tenrou (m71)"
++        source = PLUGINS / DUREMUDIRA / "dist" / DUREMUDIRA / native
++        files = {
++            "plugins/em114_duremudira.nro", "arc/enemy/em114_00.arc",
++            "GUI/frontier/species/em114_00.tex", "enemy/em114_00/main.emc",
++            "table/quest/duremudira.json", "table/item/duremudira.json",
++            "sound/bgm/em/bgm_em114_00.stqr", "sound/bgm/em/wav/bgm_em114_00_p1.opus",
++        }
++        for quest in (11010015, 11010016, 11010017):
++            files.update((f"loc/arc/quest/q{quest}.arc", f"loc/quest/questData/questData_{quest}.ext",
++                          f"loc/quest/questLink/questLink_{quest}.qdl"))
++            files.update(f"{lang}/quest/questData/questData_{quest}_{lang}.gmd"
++                         for lang in ("chS", "chT", "eng", "fre", "ger", "ita", "spa"))
++        verify_monster_effects(destination, DUREMUDIRA, "em114_00", {1400: 31, 1401: 28, 1402: 16, 3504: 26})
++        for relative in files:
++            assert (destination / relative).read_bytes() == (source / relative).read_bytes(), relative
++        monster_files.update(files)
+     assert {p.relative_to(destination).as_posix() for p in destination.rglob("*") if p.is_file()} == monster_files
+     if (destination / "table/item").is_dir():
+         verify_item_manifests((REPO / "mhgu/main.elf").read_bytes(), destination / "table/item")
+@@ -332,6 +352,8 @@ def verify_payloads(
+             files.update((f"{lang}/arc/stage/map_com/m70_{lang}.arc",
+                           f"{lang}/arc/stage/mapUI/m70d/a00_ui_{lang}.arc",
+                           f"{lang}/arc/stage/mapUI/m70d/a01_ui_{lang}.arc"))
++        if include_duremudira or (source / "loc/arc/stage/map_com/m71.arc").is_file():
++            files.update(path.replace("m70", "m71") for path in tuple(files) if "m70" in path)
+         assert {p.relative_to(maps).as_posix() for p in maps.rglob("*") if p.is_file()} == files
+         for relative in files:
+             assert (maps / relative).read_bytes() == (source / relative).read_bytes(), relative
+@@ -742,6 +764,7 @@ if __name__ == "__main__":
+     parser.add_argument("--include-howling-zinogre", action="store_true")
+     parser.add_argument("--include-supremacy-doragyurosu", action="store_true")
+     parser.add_argument("--include-voljang", action="store_true")
++    parser.add_argument("--include-duremudira", action="store_true")
+     parser.add_argument("--include-frontier-maps", "--include-ancient-ruins", action="store_true")
+     parser.add_argument("--include-stygian-zinogre", action="store_true")
+     parser.add_argument("--include-dalamadur", action="store_true")

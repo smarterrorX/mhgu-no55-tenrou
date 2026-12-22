@@ -1,0 +1,107 @@
+"""Package just the two Frontier overlays in the upstream release layout."""
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+from struct import unpack_from
+import sys
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT.parents[1] / "tools"))
+from frontier_quest import members
+from package_release import DUREMUDIRA, FRONTIER_MAPS, MAPS_FOLDER, MONSTERS_FOLDER
+
+VERSION = "11.1.2-SDK"
+BASE = "romfs/nativeNX/"
+TENROU = "frontier-tenrou"
+DIST = [ROOT / "dist" / DUREMUDIRA, ROOT.parent / FRONTIER_MAPS / "dist" / TENROU]
+
+
+def check_motion_clock(plugin, archive):
+    # MOT 100 uses eight samples per interval. A 4x clock would halve its speed.
+    if b"build=11.1.2-sdk" not in plugin or b"pose100=8" not in plugin:
+        raise ValueError("Rebuild the No.55 plugin with the current MOT clock")
+    if b"[em114-return] bank=source" not in plugin or b"released PEL cache" in plugin:
+        raise ValueError("Rebuild the No.55 plugin using the upstream particle bank source")
+    [pose] = [load() for name, kind, _, _, load in members(archive.read_bytes())
+              if kind == 0x76820D81 and name == r"enemy\em114\em114_00\mot\fz_pose"]
+    for clip, samples in ((11, 65), (100, 2241), (120, 313), (145, 1329), (146, 1329)):
+        offset, = unpack_from("<I", pose, 8 + 4 * clip)
+        if not offset or unpack_from("<I", pose, offset + 8)[0] != samples:
+            raise ValueError(f"Rebuild the No.55 monster ARC (unexpected MOT {clip} length)")
+
+
+def collect(trees):
+    files = {f"{MONSTERS_FOLDER}/No55.md": ROOT / "PLAY.md"}
+    paths = set()
+    for folder, tree, plugin, count in zip(
+        (MONSTERS_FOLDER, MAPS_FOLDER), trees, (DUREMUDIRA, TENROU), (38, 28), strict=True
+    ):
+        native = tree.resolve() / BASE
+        overlay = {p.relative_to(native).as_posix(): p for p in native.rglob("*") if p.is_file()}
+        nro = f"plugins/{plugin.replace('-', '_')}.nro"
+        if len(overlay) != count or [p for p in overlay if p.endswith(".nro")] != [nro]:
+            raise ValueError(f"Rebuild {plugin} with package.py")
+        data = overlay[nro].read_bytes()
+        if data[16:20] != b"NRO0":
+            raise ValueError(f"Invalid plugin: {nro}")
+        if any(marker in data for marker in (b"[lab-", b"[qa-", b"[side-lab]", b"[side-accept]")):
+            raise ValueError(f"Test instrumentation found in {nro}")
+        if plugin == DUREMUDIRA:
+            if (b"[em114-menu] GU options" not in data or "极傲皇冰龙模式".encode() not in data
+                    or b"forge_onImGuiRender" in data or b"adam::" in data):
+                raise ValueError(f"Rebuild {plugin}")
+            check_motion_clock(data, overlay["arc/enemy/em114_00.arc"])
+            if overlay["table/item/duremudira.json"].read_bytes() != (ROOT / "materials.json").read_bytes():
+                raise ValueError("Rebuild the item manifest")
+            for quest, attack, defense in ((11010015, 96, 89), (11010016, 120, 116), (11010017, 139, 126)):
+                ext = overlay[f"loc/quest/questData/questData_{quest}.ext"]
+                if ext.read_bytes()[105:109] != bytes([30, attack, defense, 0]):
+                    raise ValueError(f"Rebuild quest {quest}")
+            if "sound/bgm/em/bgm_em114_00.stqr" not in overlay or "sound/bgm/em/wav/bgm_em114_00_p1.opus" not in overlay:
+                raise ValueError("Missing private battle music")
+        elif ("loc/arc/stage/map_com/m71.arc" not in overlay or b"Sky Corridor" not in data
+              or b"Historical Site" in data or any("m71" not in k for k in overlay if k != nro)):
+            raise ValueError("Build the m71 add-on with frontier-maps/package.py --tenrou-only")
+        for key, path in overlay.items():
+            stage = "/stage/" in key or key.startswith("sound/bgm/map/")
+            if (key != nro and stage != (folder == MAPS_FOLDER) or path.resolve() != path
+                    or key.casefold() in paths or path.suffix not in {
+                        ".arc", ".nro", ".stqr", ".opus", ".emc", ".tex", ".json", ".qdl", ".gmd", ".ext"
+                    }):
+                raise ValueError(f"Misplaced or duplicate asset: {key}")
+            paths.add(key.casefold())
+            files[f"{folder}/{BASE}{key}"] = path
+    return files
+
+
+def package(output, trees=DIST):
+    files = collect(trees)
+    output.mkdir(parents=True, exist_ok=True)
+    target = output / f"No55-Tenrou-v{VERSION}.zip"
+    tmp = target.with_suffix(".zip.tmp")
+    with ZipFile(tmp, "w") as z:
+        for name, path in sorted(files.items()):
+            info = ZipInfo(name)
+            info.create_system = 0
+            info.external_attr = 0x20
+            z.writestr(info, path.read_bytes(), ZIP_DEFLATED, compresslevel=6)
+    manifest = {}
+    with ZipFile(tmp) as z:
+        for name, path in sorted(files.items()):
+            data = z.read(name)
+            if data != path.read_bytes():
+                raise ValueError(f"ZIP mismatch: {name}")
+            manifest[name] = sha256(data).hexdigest()
+    tmp.replace(target)
+    (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    digest = sha256(target.read_bytes()).hexdigest()
+    (output / "SHA256SUMS.txt").write_text(f"{digest}  {target.name}\n", encoding="ascii")
+    return target
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    print(package(parser.parse_args().output))

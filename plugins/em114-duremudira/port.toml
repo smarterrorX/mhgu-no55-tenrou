@@ -1,0 +1,9 @@
+source = "em167"
+target = 114
+[combat]
+# em167 EMD rank 6 matches the documented 350 / +300 KO row.
+# Rank 7 shares its hitzones and rage row but has a different KO threshold.
+rank = 6
+base_hp = 30000
+# Track the EMD sever threshold without spawning a new gather object.
+track_cut = true

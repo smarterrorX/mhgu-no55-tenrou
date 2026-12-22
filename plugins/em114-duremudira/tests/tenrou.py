@@ -1,0 +1,103 @@
+"""No.55 expectations independent of the packager. Asset checks need no emulator."""
+
+from argparse import ArgumentParser
+import math
+from pathlib import Path
+from struct import unpack_from
+import sys
+from typing import NamedTuple
+
+PLUGIN = Path(__file__).resolve().parents[1]
+ROOT = PLUGIN.parents[1]
+sys.path[:0] = [str(PLUGIN), str(ROOT / "tools")]
+from frontier_quest import EXT, members
+
+
+class Tier(NamedTuple):
+    number: int
+    star: int
+    bank: int
+    source: int
+    ranks: tuple[int, int, int]
+    attack: float
+    base_defense: float
+    defense: float
+    received: int
+
+
+TIERS = (
+    Tier(11010015, 3, 1, 10334, (30, 96, 89), 6.1, .80, .68, 68),
+    Tier(11010016, 7, 2, 10701, (30, 120, 116), 12., .70, .52, 52),
+    Tier(11010017, 14, 4, 11408, (30, 139, 126), 20.5, .40, .40, 40),
+)
+
+
+def parser(description, *paths):
+    if not __debug__:
+        raise RuntimeError("run without -O to enable verification")
+    cli = ArgumentParser(description=description)
+    for path in paths:
+        cli.add_argument(path, type=Path)
+    return cli
+
+
+def u32(data, offset):
+    return unpack_from("<I", data, offset)[0]
+
+
+def u16(data, offset):
+    return unpack_from("<H", data, offset)[0]
+
+
+def read_member(arc, path, kind=None):
+    # The shared ARC reader also checks bounds and expanded sizes. Require a unique match.
+    [data] = [load() for name, k, _, _, load in members(arc.read_bytes())
+              if name == path and (kind is None or k == kind)]
+    return data
+
+
+def quest_data(native, number):
+    return read_member(native / f"loc/arc/quest/q{number:07d}.arc",
+                       rf"loc\quest\questData\questData_{number:07d}", EXT)
+
+
+def packaged_quest(native, number):
+    ext = quest_data(native, number)
+    assert ext == (native / f"loc/quest/questData/questData_{number}.ext").read_bytes()
+    return ext
+
+
+def difficulty_table(native):
+    nan = read_member(native / "loc/arc/resident.arc", r"enemy\resident\em_nando_tbl")
+    assert nan[:4] == b"NAN\0" and len(nan) == 16 + 32 * u32(nan, 8)
+    return nan
+
+
+def coefficient(nan, row, column=0):
+    return unpack_from("<f", nan, 16 + 32 * row + 4 * column)[0]
+
+
+def check_rates(ext, tier, nan, base_hp):
+    assert (u32(ext, 12), ext[20], ext[22], u16(ext, 100)) == (tier.number, 71, 50, 114)
+    assert ext[105:109] == bytes((*tier.ranks, 0))
+    hp, attack, defense = (coefficient(nan, row, i) for i, row in enumerate(tier.ranks))
+    assert int(base_hp * hp) == 30000 and hp == 1.0
+    assert math.isclose(attack, tier.attack, abs_tol=1.e-6)
+    assert math.isclose(defense, tier.base_defense, abs_tol=1.e-6)
+
+
+def attack_rate(nan, native, number, species):
+    ext = quest_data(native, number)
+    assert (u32(ext, 12), u16(ext, 100), ext[108]) == (number, species, 0)
+    return coefficient(nan, ext[106], 1)
+
+
+def tag(species):
+    return f"em{species & 255:03d}_{species >> 8:02d}"
+
+
+def strikes(native, species=114):
+    name = tag(species)
+    data = read_member(native / f"arc/enemy/{name}.arc", rf"enemy\hit_data\{name}_attackdata", 0x70BB64BA)
+    assert data[:4] == b"HDE\0" and len(data) == 16 + 32 * u32(data, 8)
+    return [data[i:i + 32] for i in range(16, len(data), 32)]

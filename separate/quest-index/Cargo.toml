@@ -1,0 +1,12 @@
+[package]
+name = "quest-index"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+mhgu-forge = "1.5.0"
