@@ -43,7 +43,7 @@ python3 tools/tests/verify_packed_release.py --include-duremudira --include-fron
 
 开发者可单独构建两个插件。天廊与古迹共用地图插件，环境音跟随地图。怪物、任务和专属战斗曲在怪物包中。原表与经典模式门外蓝箱为空，加强模式每位猎人最多领取六瓶特效药。试用版的升级和组队步骤见[玩家说明](PLAY.md)。
 
-### 单独分发 11.1.3
+### 单独分发 11.1.4
 
 [0.23.5 及旧版验收记录](docs/validation.md)
 
@@ -78,7 +78,7 @@ python3 plugins/em114-duremudira/bundle.py target/no55
 
 ## 安装兼容
 
-玩家使用 [11.1.3 试玩包说明](PLAY.md)。一起安装 Adam 第 4 包和 MHXR Monsters 第 2 包时，先加载全部 Adam 组件，再加载 `mhxr-monsters`。保留现有 Newtype、SDK 和武器配套的相对次序。旧包与其他模组的事件冲突有不同的日志特征，见[技能验证](docs/status.md#adam-事件兼容)。
+玩家使用 [11.1.4 试玩包说明](PLAY.md)。一起安装 Adam 第 4 包和 MHXR Monsters 第 2 包时，先加载全部 Adam 组件，再加载 `mhxr-monsters`。保留现有 Newtype、SDK 和武器配套的相对次序。旧包与其他模组的事件冲突有不同的日志特征，见[技能验证](docs/status.md#adam-事件兼容)。
 
 ## 游戏内复测
 

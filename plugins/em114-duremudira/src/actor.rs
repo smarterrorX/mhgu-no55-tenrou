@@ -237,7 +237,7 @@ extern "C" fn created(ctx: &mut MonsterContext<'_>) {
     } else {
         "script"
     };
-    forge::log::prelude::info!("[em114-ai] mode={mode} build=11.1.3-return tempo=1.02 pose100=8");
+    forge::log::prelude::info!("[em114-ai] mode={mode} build=11.1.4-team tempo=1.02 pose100=8");
     // Allocate and sort the marker lists outside the visible descent.
     // Each list is cached once, even between consecutive hunts.
     for &clip in ai::clips(ai::OPENER).iter().chain(&[7, 31]) {

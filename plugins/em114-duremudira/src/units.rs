@@ -173,13 +173,26 @@ pub fn pose(actor: u32, channel: u16, p: [f32; 3], ray: Option<(u16, [f32; 3])>)
             }
         }
     });
-    let units = LIVE.with(|maps| {
-        let map = &maps[bucket(channel)];
-        map.iter()
-            .filter_map(|(&unit, &key)| (key == (actor, channel)).then_some(unit))
-            .collect::<Vec<_>>()
+    // The ray has eight layers, lightning three. Snapshot before native
+    // callbacks can re-enter LIVE, preserving any extra layers in order.
+    let (units, used, extra) = LIVE.with(|maps| {
+        let ids = maps[bucket(channel)]
+            .iter()
+            .filter_map(|(&unit, &key)| (key == (actor, channel)).then_some(unit));
+        let mut units = [0; 8];
+        let mut used = 0;
+        let mut extra = Vec::new();
+        for id in ids {
+            if used < units.len() {
+                units[used] = id;
+                used += 1;
+            } else {
+                extra.push(id);
+            }
+        }
+        (units, used, extra)
     });
-    for unit in units {
+    for unit in units.into_iter().take(used).chain(extra) {
         if let Some((yaw, xyz)) = ray {
             unsafe {
                 particle::pose_world_unit(unit, p, [0, yaw, 0]);
