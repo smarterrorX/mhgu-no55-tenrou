@@ -50,6 +50,8 @@ impl Plume {
 }
 
 #[cfg(not(test))]
+pub(crate) static SOUND: mhgu_sdk::sound::Bank = mhgu_sdk::sound::Bank::new(crate::port::SOUND_HUNTER);
+#[cfg(not(test))]
 mod gu;
 #[cfg(not(test))]
 pub mod medicine;

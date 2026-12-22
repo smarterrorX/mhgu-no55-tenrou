@@ -180,8 +180,14 @@ def replay(work, upstream, spec, refresh):
         require(not read(upstream, "ls-files", "-u"), "Unresolved conflicts")
         modified = set(read(upstream, "diff", "--no-ext-diff", "--name-only", base).splitlines())
         new = set(read(upstream, "ls-files", "--others", "--exclude-standard").splitlines())
-        require(modified | new == paths | set(spec["modified"]),
-                "Review changes outside the explicit scope and reconcile scope.json first")
+        selected = paths | set(spec["modified"])
+        # Git for Windows may leave CRLF in unmodified checkout files.
+        # Compare only unexpected tracked paths against the pinned LF contents.
+        for k in modified - selected:
+            if k in tracked and load(upstream, k) == git(work, "show", f"{base}:{k}"):
+                modified.remove(k)
+        differing = (modified | new) ^ selected
+        require(not differing, f"Reconcile these paths with scope.json: {sorted(differing)}")
         for name, data in templates.items():
             require(load(upstream, MONSTER + name) == data, f"Upstream scaffold changed: {name}")
         stage(work, {k: load(upstream, k) for k in spec["modified"]})

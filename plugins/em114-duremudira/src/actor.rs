@@ -219,9 +219,10 @@ extern "C" fn destroyed(actor: u32) {
     // BankSource borrows only through handle acquisition. Never release a
     // native PEL owned by GU here, even when leaving before the first tick.
     if ACTORS.with(|all| all.remove(&actor).is_some() && all.is_empty()) {
+        let banks = combat::release_sounds();
         let (live, pulses) = crate::units::pending();
         forge::log::prelude::info!(
-            "[em114-return] bank=source stopped={stopped} tracked={live} pulses={pulses}"
+            "[em114-return] bank=source stopped={stopped} tracked={live} pulses={pulses} srqr={banks}"
         );
     }
 }
@@ -236,7 +237,7 @@ extern "C" fn created(ctx: &mut MonsterContext<'_>) {
     } else {
         "script"
     };
-    forge::log::prelude::info!("[em114-ai] mode={mode} build=11.1.2-sdk tempo=1.02 pose100=8");
+    forge::log::prelude::info!("[em114-ai] mode={mode} build=11.1.3-return tempo=1.02 pose100=8");
     // Allocate and sort the marker lists outside the visible descent.
     // Each list is cached once, even between consecutive hunts.
     for &clip in ai::clips(ai::OPENER).iter().chain(&[7, 31]) {

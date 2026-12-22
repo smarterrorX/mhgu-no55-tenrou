@@ -275,10 +275,9 @@ pub fn update(hunter: Option<Hunter<'_>>, fighting: bool) -> u32 {
         && let Some(point) = hunter.character().direct_joint_position(4)
         && point.iter().all(|v| v.is_finite())
     {
-        use crate::port::{EFFECTS, FX_1402_2, SOUND_HUNTER};
-        static SOUND: mhgu_sdk::sound::Bank = mhgu_sdk::sound::Bank::new(SOUND_HUNTER);
+        use crate::port::{EFFECTS, FX_1402_2};
         unsafe { EFFECTS.emit(FX_1402_2, mhgu_sdk::particle::Anchor::World(point, 0)) };
-        SOUND.play_hunter_at(hunter, 35, point);
+        super::SOUND.play_hunter_at(hunter, 35, point);
     }
     seconds
 }

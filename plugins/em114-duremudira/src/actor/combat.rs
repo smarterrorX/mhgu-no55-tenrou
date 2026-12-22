@@ -28,6 +28,15 @@ pub(super) fn preload_sounds() {
     }
 }
 
+// Called by the final actor's game-thread destructor, outside ACTORS.
+// The hunter plume bank stays lazy in hunts without enhanced poison.
+pub(super) fn release_sounds() -> usize {
+    [&BASE, &PLUS, &crate::toxin::SOUND]
+        .into_iter()
+        .filter(|bank| unsafe { bank.release_cached() })
+        .count()
+}
+
 // Both marker generation and dispatch use these rows. Primary precedes
 // secondary when the two contacts open at the same MOT sample.
 type Swing = (u16, u32, AttackChannel, u16);

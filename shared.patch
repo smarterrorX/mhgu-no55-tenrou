@@ -305,6 +305,19 @@ index c356c49e748847c57b66925d77fc7c0c12a73c2f..a6cc4f0db02f8aa33157b78ce7dda482
      #[test]
      fn mask_does_not_hide_rgb_in_mips() {
          let pixels = [200, 0, 0, 0, 0, 100, 0, 255];
+diff --git a/crates/mhgu-sdk/docs/combat.md b/crates/mhgu-sdk/docs/combat.md
+index fb201534835feb1aab2ee344e6bf6fd07722795f..e065663925326df551cd67888dda5562ee7e96be 100644
+--- a/crates/mhgu-sdk/docs/combat.md
++++ b/crates/mhgu-sdk/docs/combat.md
+@@ -82,6 +82,8 @@ GU 在任务中持续维护怪物管理器的 10 个槽。SDK 直接读取 `5CEB
+ 
+ 怪物插件可用 [`sound::Bank::play_monster_at`](../src/sound.rs) 提交私有 SRQR 请求。GU 用第 8 类怪物音源检查区域并复制声源的世界坐标。
+ 
++私有音效库可在最后一个使用者退出、资源管理器仍可用时，在游戏线程调用 [`Bank::release_cached`](../src/sound.rs)。先退出所有播放回调、释放调用方锁。返回 `true` 表示本次归还了缓存持有的一份引用，重复调用返回 `false`。GU 队列已持有的请求继续独立播放。下次 `preload` 或播放会重新请求资源，未调用时沿用原有缓存寿命。
++
+ ## 防御与受制
+ 
+ 独立风格可在注册后调用 `guard::own_private_guard_entry(style_id)`。本地猎人执行该风格登记的私有动作时，SDK 从 GU 命令表移除普通防御行，同时拦截控制器以外的防御切招。控制器仍可依招式派生回盾。防御受击槽按原有格挡结算授权。
 diff --git a/crates/mhgu-sdk/docs/monsters.md b/crates/mhgu-sdk/docs/monsters.md
 index 168e4f3c0a6e7375591fd71f64627aa0d7cd9a92..00857a780ad243fb1a8aa89212959a0ad0abd897 100644
 --- a/crates/mhgu-sdk/docs/monsters.md
@@ -619,6 +632,49 @@ index 0d493a3a6d4e7c72fa6270d1d83edae2db431d8b..a3cafc64d810e1dde06410b73fd17a96
          pub fn hit_power(&self) -> u16 {
              unsafe { *((self.hit + 56) as *const u16) }
          }
+diff --git a/crates/mhgu-sdk/src/resource.rs b/crates/mhgu-sdk/src/resource.rs
+index 1eed2d7fba3e53c7d776b1f4ae02734999549de9..184c4a3ca0f88c4e578d1e4b14aa5d4d47e22322 100644
+--- a/crates/mhgu-sdk/src/resource.rs
++++ b/crates/mhgu-sdk/src/resource.rs
+@@ -95,6 +95,17 @@ impl CachedResource {
+         unsafe { self.request(ASYNC) };
+     }
+ 
++    // Detach before returning the cache's reference. Native teardown can
++    // call back into the plugin, so it must run outside the Shared lock.
++    pub(crate) unsafe fn release_cached(&self) -> bool {
++        let ptr = self.pointer.with(core::mem::take);
++        if ptr == 0 {
++            return false;
++        }
++        unsafe { release(ptr) };
++        true
++    }
++
+     /// Keep lazy loading for callers that had no hunt preparation. A queued
+     /// resource is safe to consume only once the native worker marks it ready.
+     pub(crate) unsafe fn get(&self) -> Option<u32> {
+diff --git a/crates/mhgu-sdk/src/sound.rs b/crates/mhgu-sdk/src/sound.rs
+index 682ddf45b48f23787d44ab56af92ba94086aeaf3..923356f8df8bf53a51c9c442bb81c7973e247818 100644
+--- a/crates/mhgu-sdk/src/sound.rs
++++ b/crates/mhgu-sdk/src/sound.rs
+@@ -65,6 +65,16 @@ impl Bank {
+         unsafe { self.resource.preload() };
+     }
+ 
++    /// Return the bank's load reference, if any. Already queued cues keep
++    /// their own references. The next preload or play loads the bank again.
++    ///
++    /// # Safety
++    /// Call on the game thread with the GU resource manager still live,
++    /// after the last user of this bank exits and outside its callbacks.
++    pub unsafe fn release_cached(&self) -> bool {
++        unsafe { self.resource.release_cached() }
++    }
++
+     /// Queue a cue owned by a live hunter at the hunter's current model root position.
+     pub fn play_hunter(&self, hunter: Hunter<'_>, id: u8) {
+         self.play_hunter_at(hunter, id, hunter.character().position());
 diff --git a/docs/validation.md b/docs/validation.md
 index 9e945c9c14bcc0289ebeca99bb763218b4e73405..3359f0ead4987abcc02567f37e71da3659b78dad 100644
 --- a/docs/validation.md

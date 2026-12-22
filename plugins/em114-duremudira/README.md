@@ -43,7 +43,7 @@ python3 tools/tests/verify_packed_release.py --include-duremudira --include-fron
 
 开发者可单独构建两个插件。天廊与古迹共用地图插件，环境音跟随地图。怪物、任务和专属战斗曲在怪物包中。原表与经典模式门外蓝箱为空，加强模式每位猎人最多领取六瓶特效药。试用版的升级和组队步骤见[玩家说明](PLAY.md)。
 
-### 单独分发 11.1.2 SDK
+### 单独分发 11.1.3
 
 [0.23.5 及旧版验收记录](docs/validation.md)
 
@@ -78,7 +78,7 @@ python3 plugins/em114-duremudira/bundle.py target/no55
 
 ## 安装兼容
 
-玩家使用 [11.1.2 SDK 试玩包说明](PLAY.md)。一起安装 Adam 第 4 包和 MHXR Monsters 第 2 包时，先加载全部 Adam 组件，再加载 `mhxr-monsters`。保留现有 Newtype、SDK 和武器配套的相对次序。旧包与其他模组的事件冲突有不同的日志特征，见[技能验证](docs/status.md#adam-事件兼容)。
+玩家使用 [11.1.3 试玩包说明](PLAY.md)。一起安装 Adam 第 4 包和 MHXR Monsters 第 2 包时，先加载全部 Adam 组件，再加载 `mhxr-monsters`。保留现有 Newtype、SDK 和武器配套的相对次序。旧包与其他模组的事件冲突有不同的日志特征，见[技能验证](docs/status.md#adam-事件兼容)。
 
 ## 游戏内复测
 
@@ -95,6 +95,8 @@ GU 的 `0xCBA54` 把剩余耐久低 12 位与硬直次数装入同一字段，`0
 使用上游 #14 的 `particle::BankSource`。怪物转换器生成常量和 `EffectUnique` 资源槽。请用本分支重新生成 `target/assets/bindings.rs`，避免复用旧的静态粒子库。提交特效时，SDK 在取得原生句柄后归还本次查询的临时引用。原生活动粒子按各自的生命周期结束。雷番没有额外的常驻 PEL 缓存，也不会主动释放 SDK 或其他插件的资源。
 
 对象销毁时先解除本体的地面阴影、子特效时钟和跟随单元。最后一个登记对象退出才记录 `[em114-return] bank=source`。其中 `stopped` 是本次要求停止的单元数，`tracked` 和 `pulses` 是本插件剩余记录数。两项归零只能确认这两张表已清空。回城后还要检查 GU 资源表和人物、武器、随从及场景的实际显示。
+
+最后一个雷番退出时，在游戏线程归还本插件持有的两个怪物音效库和按需使用的坏毒音效库。日志 `srqr` 表示实际归还的缓存引用数，通常为 2，坏毒喷雾播放后可为 3。它不代表 GU 队列已播完或释放了多少槽位。再战时检查开场吼声、激光声与对应的 `[em114-sound]` 记录。声音事件日志不能单独证明玩家已听见。战斗曲由原生 BGM 服务管理。此处仅需重新构建内容插件，使用[音效库接口](../../crates/mhgu-sdk/docs/combat.md)无需替换共享运行时。
 
 ## 战斗开销
 

@@ -31,6 +31,19 @@ git -C ../no55-review write-tree
 3. 单独任务索引只有在导出的 `quest-index/` 中才含完整 Forge 模板。在该目录按照其 README 构建与测试。该模块未写入 `No55.patch`，有需要时另行审查。
 4. 检查安装包相对路径。禁止把游戏数据、个人日志、测试角色和本地兼容层带进源码增量。游戏运行时使用的共享组件版本须由全队再确认。
 
+## 最小主机测试
+
+需要本地 Rust 稳定版编译器和上面的 `NO55_SELECTOR_RS`。以下命令从维护仓库根目录运行，输出在先前导出的 `no55-build` 目录中。
+
+```powershell
+rustc --edition=2024 --test plugins/em114-duremudira/src/ai.rs -o ../no55-build/test-ai.exe
+& ../no55-build/test-ai.exe
+rustc --edition=2024 --test ../no55-build/quest-index/tests/filter.rs -o ../no55-build/test-index.exe
+& ../no55-build/test-index.exe
+```
+
+测试中不设置 `GU_INDEX_TEST_DIR` 时，索引仅检查合成输入。需要核对真实预载资源时，按任务索引 README 指向本地 GU 原始任务索引。
+
 ## 日常维护
 
 推荐在完整剑王工作树开发。保留 `HEAD` 为上游固定提交，把目标改动放在该目录的工作区。待本轮验收完成后，返回本仓库，用 `--refresh` 收录源码。脚本读取完整工作区中白名单路径，验证正常后更新本地维护库，保留手动提交步骤。
