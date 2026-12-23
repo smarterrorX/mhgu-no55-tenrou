@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT.parents[1] / "tools"))
 from frontier_quest import members
 from package_release import DUREMUDIRA, FRONTIER_MAPS, MAPS_FOLDER, MONSTERS_FOLDER
 
-VERSION = "11.2.0-LTS1"
+VERSION = "11.2.1-JW1"
 INDEX = "No55-QuestIndex/romfs/nativeNX/plugins/quest_index.nro"
 INDEX_SHA256 = "c5b7c379862aa26b76eb991719c80aecc10f0b663dceb96cc109a00c9be1789b"
 BASE = "romfs/nativeNX/"

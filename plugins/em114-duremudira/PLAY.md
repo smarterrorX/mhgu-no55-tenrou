@@ -1,4 +1,4 @@
-# 雷番与天廊 · 11.2.0 LTS 1
+# 雷番与天廊 · 11.2.1 JW1
 
 **极傲皇冰龙 No.55　｜　GU 1.4　｜　MHGURecomp 0.23.5**
 
@@ -6,7 +6,7 @@
 
 1. 先装好能正常运行的 Forge 和配套剑王 SDK。Adam、Newtype 和 XR 都是可选模组。联机前，全队核对游戏、SDK、雷番、装备、技能和影响伤害的设置。
 2. 退出游戏，备份现有模组和存档。把 ZIP 中的 `mods` 合并到游戏根目录。只替换压缩包内同路径文件，不要删除其他怪物或整个共享文件夹。常规分目录独立版可以覆盖更新。
-3. 启动后到飞行酒馆接集会所下位 ★3「远古的天穹之塔」。开局可在日志找到 `build=11.2.0-lts1`。请勿混用旧版。多人游玩优先使用无装备错误的已验证组合。
+3. 启动后到飞行酒馆接集会所下位 ★3「远古的天穹之塔」。开局可在日志找到 `build=11.2.1-jw1`。请勿混用旧版。多人游玩优先使用无装备错误的已验证组合。
 
 包内只有三个目录。`2-frontier-monsters` 提供雷番与任务，`3-frontier-maps` 提供天廊，`No55-QuestIndex` 减少酒馆预载的其他语言任务文本。后者在切换游戏文字语言后需重启。若已有其他任务索引筛选器或需同时显示多国语言，退出游戏后可单独移出 `No55-QuestIndex` 测试，资源占用可能增加。
 
@@ -17,7 +17,13 @@
 - 早期 `8-Duremudira-No55` 和包含 m71 的旧合并地图会重复注册。已有独立版保留原目录，旧合并版按原作者说明恢复对应的地图插件。不要移除其他地图需要的 `frontier_maps.nro`。
 - 回退时退出游戏，按本包清单从备份还原同名文件。自行修改过的文件请先留好副本。
 
-## 本版修复
+## 11.2.1 剑王新版适配
+
+- 本包以剑王 202612231731 整包和 mhgu-mods 的 bb7437a2 源码为基准。先确认模式菜单、武器与配装正常，再接任务。新旧运行时、装备清单和控制器不要交叉覆盖。
+- 先单独验证剑王整套与雷番。Adam 拓展武器的穿龙棍、磁斩锤插件与剑王有同名路径，加载顺序会改变实际启用的控制器。旧档有扩展装备时，停用组件前请完整备份，使用独立测试角色验证，不要在显示 Missing 时保存。本包不带 SDK、Adam、装备桥接或去重清单。
+- 这次更新冰甲局部几何、法线与中距离贴图，保留骨架及所有攻击判定数据。怪物与猎人音效采用上游新的分组和并发限制。天廊仍单独加载。
+
+## 保留的 11.2.0 修复
 
 - 远程交接时，前一轮已完整结算且旧序号超出接收窗口，新箭改用最新核实的状态。多人报告的部位倍率按有效接收次序选取，重复包不改变顺序。补算前复核部位倍率，预计会触发破位则保留原生结果。
 - 最后一个雷番退出时，归还本插件持有的加强吼震动作缓存引用。保留猎人模型仍在使用的动作。回城日志 `tracked=0 pulses=0` 表示两张特效跟踪表已清空，`srqr` 和 `lmt` 分别记录本次归还的音效与动作引用数。经典和原表通常为 `lmt=0`。日志不代表画面已加载完毕。
@@ -50,3 +56,38 @@
 ## 反馈
 
 回城后移动视角查看人物、随从、武器和建筑，进准备区后再回酒馆。发现黑屏、人物缺失、掉帧或伤害不同步时，请在下次启动前另存各端同场的 log.txt，记录星级、模式、武器、体力倍率、发生时间与掉线席位。对外发日志前请移除个人信息。
+
+## 上游源码声明
+
+本包使用 [super-wzk/mhgu-mods](https://github.com/super-wzk/mhgu-mods/tree/bb7437a2d53996c14dd3019b97c16293096cff9a) 的代码。以下声明保留上游原文，游戏资产另计。
+
+MIT License
+
+Copyright (c) 2026 super-wzk and mhgu-mods contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+Scope
+
+This license covers the project's original code and documentation. It excludes
+all game assets, including extracted, converted, or embedded game assets.
+Rights to those assets remain with CAPCOM and their respective owners.
+Third-party materials retain their original copyright notices and licenses.

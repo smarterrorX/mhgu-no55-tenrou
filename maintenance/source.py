@@ -134,6 +134,8 @@ def scope():
 def expected(spec):
     files = {"README.md", "PUBLISHING.md", "MAINTENANCE.md", "CHANGELOG.md", "scope.json",
              "release.json", "shared.patch", ".gitignore", ".gitattributes", "maintenance/source.py"}
+    files.update("maintenance/equipment/" + name for name in (
+        "preflight.py", "contracts.json", "archive_layers.py", "test_preflight.py"))
     return files | set(spec["added"]) | {QUEST + k for k in spec["quest"]}
 
 

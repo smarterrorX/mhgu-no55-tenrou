@@ -1,9 +1,9 @@
 {
-  "version": "11.2.0-lts1",
-  "base": "f5687c12a9bc7765e12ffc32f8d2f1368b04cde6",
-  "tree": "a3497066a086b1c10ca5051dc3f5ebb1368902cf",
-  "patch_sha256": "a2b990e3595f6b0e0985154b8a315ec00bdac528621ce35ed0b4679a5e08641a",
-  "added": 105,
+  "version": "11.2.1-jw1",
+  "base": "bb7437a2d53996c14dd3019b97c16293096cff9a",
+  "tree": "8d0409113998d9fa7a89864340a20cabb548be9d",
+  "patch_sha256": "9223517c3b3377c2a2205b3a14d7af9e8ddbee6e5472f8f49faeeb39454ba6b4",
+  "added": 107,
   "modified": 39,
   "quest": {
     ".cargo/config.toml": "e76749cd117e939ce47faef2cfb6dac166652116ee7657370148c45248e372c2",

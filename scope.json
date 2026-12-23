@@ -1,6 +1,6 @@
 {
   "upstream": "https://github.com/super-wzk/mhgu-mods",
-  "base": "f5687c12a9bc7765e12ffc32f8d2f1368b04cde6",
+  "base": "bb7437a2d53996c14dd3019b97c16293096cff9a",
   "template": "plugins/em057_11-howling-zinogre",
   "reuse": [
     ".cargo/config.toml",
@@ -66,10 +66,12 @@
     "plugins/em114-duremudira/README.md",
     "plugins/em114-duremudira/assets/Cargo.lock",
     "plugins/em114-duremudira/assets/Cargo.toml",
+    "plugins/em114-duremudira/assets/mesh.py",
     "plugins/em114-duremudira/assets/src/children.rs",
     "plugins/em114-duremudira/assets/src/main.rs",
     "plugins/em114-duremudira/assets/src/studio.rs",
     "plugins/em114-duremudira/assets/studio.py",
+    "plugins/em114-duremudira/assets/texture.py",
     "plugins/em114-duremudira/bundle.py",
     "plugins/em114-duremudira/docs/ai.md",
     "plugins/em114-duremudira/docs/combat.md",

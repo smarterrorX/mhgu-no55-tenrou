@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import sys
 from struct import pack, unpack_from
-from tenrou import ROOT, TIERS, check_rates, coefficient, difficulty_table, members, packaged_quest, parser, u16, u32
+from tenrou import ROOT, TIERS, check_rates, coefficient, difficulty_table, members, packaged_quest, parser, sound_rows, u16, u32
 
 
 sys.path.insert(0, str(ROOT / "tools/tests"))
@@ -165,6 +165,23 @@ def skin_colors(textures, studio):
         scale = 2 if studio and index < 30 and index % 3 != 2 else 1
         return rgba8(textures[rf"enemy\em114\em114_00\tex\em114_00_{index:02}"], x*scale, y*scale)
 
+    # Hash only the 18 authored data planes (all mip levels). Mixing LTS1
+    # and the new version or altering only one normal map fails this check.
+    refined = False
+    if studio:
+        digest = sha256()
+        for i in range(27):
+            if i % 3 != 2:
+                digest.update(textures[rf"enemy\em114\em114_00\tex\em114_00_{i:02}"])
+        refined = digest.hexdigest() == "164e3390fa91f5b51c63c625f4ee4af7d5cd9648c84102ca76ebe3af8fd3c00b"
+        assert refined or digest.hexdigest() == "ef67f41a1c394390ba033ea389b0c133c9c2ef4c6a3cb9940f73479cddd08089"
+    projected = {
+        (0, 50, 50): (105, 95, 110, 255),
+        (0, 25, 5): (135, 136, 167, 255),
+        (24, 164, 424): (72, 100, 160, 255),
+        (24, 185, 488): (117, 140, 160, 255),
+    }
+
     # Decoded HD material and bounded 2x resampling. Anchors cover scales,
     # highlights, specular masks, claws, crystal cutouts, eyes and glow.
     # No frame from filtered footage participates in this comparison.
@@ -184,6 +201,8 @@ def skin_colors(textures, studio):
         if studio and index < 27 and index % 3 == 0:
             gain = 768 - max(expected[:3])
             expected = tuple((c * gain + 384) // 768 for c in expected[:3]) + expected[3:]
+        if refined:
+            expected = projected.get((index, x, y), expected)
         assert pixel(index, x, y) == expected, (index, x, y)
     assert pixel(2, 283, 96) == (255, 255, 255, 255)
     assert pixel(30, 435, 134) == (137, 115, 221, 255)
@@ -232,8 +251,15 @@ def hd_surface(model, mrl, textures):
                     x, y = y, x
                 primitive_order.update(pack("<4H", i, x, y, z))
                 triangles += 1
-    studio = u32(model, 12) == 27666
-    if studio:
+    vertex_count = u32(model, 12)
+    studio = vertex_count in (27666, 27990)
+    if vertex_count == 27990:
+        expected = [9945, 6485, 4058, 498, 2510, 926, 2658, 93, 817]
+        assert (triangles, u32(model, 16), restarts) == (32568, 112610, 26680)
+        assert primitive_order.hexdigest() == "3b9d6c98067298cefa841157a25cfe7fa79b3c33255ec8ab671593a1fe12f7d9"
+        counts = {127: 13729, 129: 14261}
+        orientation = "ca3853530a1b73760beeb1a929af11b105c6d701333e0ac49f557cac5519e7f3"
+    elif studio:
         expected = [9795, 6384, 3985, 498, 2510, 926, 2658, 93, 817]
         assert (triangles, u32(model, 16), restarts) == (31920, 110030, 26036)
         assert primitive_order.hexdigest() == "19d339d5bd3d04ef36aad56c929f3260df1cad83208ccf4d8352b4146771ea3e"
@@ -335,7 +361,7 @@ def geometry(data):
     assert all(t[:4] == b"TEX\0" for t in textures.values())
     model = models[r"enemy\em114\em114_00\mod\em114_00"]
     bones, draws, nmat, vertices = unpack_from("<HHHI", model, 6)
-    assert (bones, draws, nmat) == (51, 33, 33) and vertices in (20549, 27666)
+    assert (bones, draws, nmat) == (51, 33, 33) and vertices in (20549, 27666, 27990)
     hd_surface(model, materials[r"enemy\em114\em114_00\mod\em114_00"], textures)
     bind_pose(model, bones)
     for name, mat in materials.items():
@@ -470,7 +496,7 @@ def sounds(data):
     for bank, expected, cues in (("base", 61, 100), ("plus", 16, 100), ("hunter", 1, 1)):
         path = rf"sound\se\em\em114_00\{bank}"
         sbk, srq = data[0x15D782FB][path], data[0x1BCC4966][path]
-        assert sbk[:4] == b"SBKR" and srq[:4] == b"SRQR" and u32(sbk, 12) == u32(srq, 8) == cues
+        assert sbk[:4] == b"SBKR" and u32(sbk, 12) == len(sound_rows(bank, srq)) == cues
         items = {m.decode("ascii") for m in re.findall(rb"sound\\[a-zA-Z0-9_\\]+", sbk)}
         assert len(items) == expected and all(n.startswith(path + "\\") for n in items)
         if bank == "hunter":

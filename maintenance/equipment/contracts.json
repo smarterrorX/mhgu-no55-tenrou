@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "runtimes": {
+    "1e3e57ea573fecddd482937009b2454be383ae7f0e0d94ab20aa68612c872ccf": {
+      "label": "mhgu边境 202612231731",
+      "extended_fields": [
+        "upgrade_points"
+      ]
+    },
+    "0b070fde20bb8395764909390a5f7cb16f3925bfebaa0eb6a2927eb342c3140b": {
+      "label": "mhgu边境 202612231439",
+      "extended_fields": [
+        "upgrade_points"
+      ]
+    },
+    "428e3dd725ca3803ed33213971f5c5c88a6162ef5501b7dc2903d585eecd0b21": {
+      "label": "local bb7437a2",
+      "extended_fields": [
+        "upgrade_points"
+      ]
+    }
+  }
+}

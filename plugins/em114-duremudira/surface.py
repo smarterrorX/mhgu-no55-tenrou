@@ -1,7 +1,12 @@
-"""Specular response for the PC HD body only. Does not touch albedo or texture maps."""
+"""Finish the lit HD body. The optional Blender pass never edits motion or combat records."""
+
+import os
+from pathlib import Path
+import subprocess
+import tempfile
 from struct import pack_into, unpack_from
 
-from frontier_quest import archive
+from frontier_quest import archive, members
 
 
 def coat(data):
@@ -42,3 +47,51 @@ def finish_body(path):
     if len(found) != 1:
         raise ValueError("Expected exactly one No.55 body MRL")
     path.write_bytes(data)
+
+
+def build_hd(package):
+    """Keep source atlases and the second authoring pass private to this build."""
+    blender = os.getenv("DUREMUDIRA_BLENDER")
+    if not blender:
+        return package(finish_body)
+    with tempfile.TemporaryDirectory(prefix="no55-") as directory:
+        old = os.environ.get("DUREMUDIRA_REFERENCE")
+        os.environ["DUREMUDIRA_REFERENCE"] = directory
+        try:
+            return package(lambda path: detail(path, Path(directory), blender))
+        finally:
+            if old is None:
+                del os.environ["DUREMUDIRA_REFERENCE"]
+            else:
+                os.environ["DUREMUDIRA_REFERENCE"] = old
+
+
+def detail(path, root, blender):
+    finish_body(path)
+    body = (r"enemy\em114\em114_00\mod\em114_00", 0x58A15856)
+    files = {body: root / "body.mod"}
+    files.update({
+        (rf"enemy\em114\em114_00\tex\em114_00_{i:02}", 0x241F5DEB): root / f"{i:02}.tex"
+        for i in range(27) if i % 3 != 2
+    })
+    pending = files.copy()
+    for name, kind, _, _, unpack in members(path.read_bytes()):
+        part = pending.pop((name, kind), None)
+        if part:
+            part.write_bytes(unpack())
+    if pending:
+        raise ValueError("Missing HD member")
+    environment = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    environment.pop("PYTHONHOME", None)
+    environment.pop("PYTHONPATH", None)
+    subprocess.run([blender, "--background", "--factory-startup", "--disable-autoexec",
+                    "--threads", "2", "--python-exit-code", "1", "--python",
+                    Path(__file__).resolve().parent / "assets/mesh.py", "--", root],
+                   env=environment, check=True)
+
+    def replace(name, kind, unpack):
+        part = files.get((name, kind))
+        if part:
+            return name, part.with_suffix(".refined").read_bytes()
+
+    path.write_bytes(archive(path, replace, level=8))

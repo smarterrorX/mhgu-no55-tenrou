@@ -12,7 +12,7 @@ from struct import pack, unpack_from
 import sys
 import wave
 
-from tenrou import PLUGIN, members, parser, u16, u32
+from tenrou import PLUGIN, members, parser, sound_rows, u32
 
 
 def pcm(blob):
@@ -45,7 +45,7 @@ def requests(data, bank):
     path = rf"sound\se\em\em114_00\{bank}"
     sb, sr = data[path, 0x15D782FB], data[path, 0x1BCC4966]
     assert sb[:4] == b"SBKR" and sr[:4] == b"SRQR"
-    assert u32(sb, 12) == u32(sr, 8) == 100
+    assert u32(sb, 12) == 100
     offset = 32
     notes = {}
     for i in range(1, 101):
@@ -56,12 +56,7 @@ def requests(data, bank):
         notes[i] = name, sb[offset + 9], unpack_from("<h", sb, offset + 16)[0]
         offset += 80
     assert offset == len(sb)
-    table = {}
-    for offset in range(52, u32(sr, 32), 132):
-        cue = u16(sr, offset) - 4096
-        assert cue not in table and 0 <= cue < 100
-        table[cue] = notes[sr[offset + 2]]
-    return table
+    return {cue: notes[row[2]] for cue, row in sound_rows(bank, sr).items()}
 
 
 def timeline(bindings, lmt, banks):

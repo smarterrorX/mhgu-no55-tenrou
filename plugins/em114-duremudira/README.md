@@ -13,7 +13,7 @@
 
 ## 构建与验收
 
-`MHFZ_SDT` 指向本地解压的 `mhfsdt` 二进制表。从仓库根目录运行，按[构建说明](../../docs/build.md)准备 Forge、资源目录与本地 ELF。怪物的 `--vita` 默认为 `mhfz/eboot.bin.elf`，原生回放使用 `mhgu/main.elf` 和 Unicorn 2。雷番另从 PC 的 `sound/common01.snd` 读取第 35 号请求，见[毒雾声](docs/toxin.md#毒雾声)。生成资源留在各插件的 `dist` 与 `target`。
+`MHFZ_SDT` 指向本地解压的 `mhfsdt` 二进制表。从仓库根目录运行，按[构建说明](../../docs/build.md)准备 Forge、资源目录与本地 ELF。怪物的 `--vita` 默认为 `research/mhfz/eboot.bin.elf`，原生回放使用 `research/mhgu/main.elf` 和 Unicorn 2。雷番另从 PC 的 `sound/common01.snd` 读取第 35 号请求，见[毒雾声](docs/toxin.md#毒雾声)。生成资源留在各插件的 `dist` 与 `target`。
 
 ```sh
 python3 plugins/mhgu-sdk-runtime/package.py
@@ -43,7 +43,7 @@ python3 tools/tests/verify_packed_release.py --include-duremudira --include-fron
 
 开发者可单独构建两个插件。天廊与古迹共用地图插件，环境音跟随地图。怪物、任务和专属战斗曲在怪物包中。原表与经典模式门外蓝箱为空，加强模式每位猎人最多领取六瓶特效药。试用版的升级和组队步骤见[玩家说明](PLAY.md)。
 
-### 单独分发 11.2.0 LTS 1
+### 单独分发 11.2.1 JW1
 
 [0.23.5 及旧版验收记录](docs/validation.md)
 
@@ -80,7 +80,7 @@ python3 plugins/em114-duremudira/bundle.py target/no55
 
 ## 安装兼容
 
-玩家使用 [11.2.0 安装及联机说明](PLAY.md)。一起安装 Adam 第 4 包和 MHXR Monsters 第 2 包时，先加载全部 Adam 组件，再加载 `mhxr-monsters`。保留现有 Newtype、SDK 和武器配套的相对次序。加载顺序无法补齐缺失的装备接口，也无法消除不同路径的同号武器定义。旧包与其他模组的事件冲突有不同的日志特征，见[技能验证](docs/status.md#adam-事件兼容)。
+玩家使用 [11.2.1 安装及联机说明](PLAY.md)。以剑王 202612231731 整包为基线。现有 Adam 拓展武器会覆盖穿龙棍和磁斩锤控制器与清单，当前运行时还会拒绝扩展字段。旧装备菜单与新版 EquipmentManager 分属不同接口。不要通过调换顺序、清空武器表或改写旧档跳过校验。旧版 Adam 事件情况另见[技能验证](docs/status.md#adam-事件兼容)。
 
 ## 游戏内复测
 

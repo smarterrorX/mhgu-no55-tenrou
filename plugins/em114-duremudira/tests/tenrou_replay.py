@@ -13,7 +13,7 @@ from monster_replay import decode_boss, load_defense
 
 def replay_parser(description, *paths):
     cli = parser(description, *paths)
-    cli.add_argument("--elf", type=Path, default=ROOT / "mhgu/main.elf", help="GU 1.4 main.elf")
+    cli.add_argument("--elf", type=Path, default=ROOT / "research/mhgu/main.elf", help="GU 1.4 main.elf")
     return cli
 
 

@@ -49,6 +49,34 @@ def u16(data, offset):
     return unpack_from("<H", data, offset)[0]
 
 
+def sound_rows(bank, srq):
+    """Validate the two GU scopes that share a plus-bank voice, without
+    counting the tagged requests a second time on the MOT event clock."""
+    assert srq[:8] == b"SRQR\x05\0\0\0"
+    count = u32(srq, 8)
+    assert u32(srq, 32) == 52 + count * 132
+    rows = {u16(srq, at) - 4096: srq[at:at + 132] for at in range(52, u32(srq, 32), 132)}
+    initial = {35} if bank == "hunter" else set(range(100))
+    aliases = {n + 256 for n in initial} if bank == "plus" else set()
+    assert len(rows) == count and rows.keys() == initial | aliases
+    for cue, row in rows.items():
+        scope = unpack_from("<Bx3h", row, 12)
+        assert u32(row, 8) == 1 and row[21] == 1 and len(row) == 132
+        if bank == "hunter":
+            assert scope == (1, 0x4601, 2, -1) and (row[20], row[24]) == (20, 24)
+            continue
+        n = cue % 256
+        assert row[2] == n + 1
+        assert (row[20], row[24]) == (50 if n < 67 else 55, 22 if n < 70 else 1)
+        if bank == "plus" and cue in initial:
+            assert scope == (1, 0x4606, 0, 0)
+            tagged = rows[n + 256]
+            assert row[2:12] == tagged[2:12] and row[20:] == tagged[20:]
+        else:
+            assert scope == (2, 0x4606, 167, 30 if n >= 70 else 0)
+    return {n: rows[n] for n in sorted(initial)}
+
+
 def read_member(arc, path, kind=None):
     # The shared ARC reader also checks bounds and expanded sizes. Require a unique match.
     [data] = [load() for name, k, _, _, load in members(arc.read_bytes())

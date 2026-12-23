@@ -174,7 +174,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sdt", type=Path, help="Expanded mhfsdt.bin")
     parser.add_argument("--native", type=Path, required=True, help="Packaged romfs/nativeNX")
-    parser.add_argument("--elf", type=Path, default=ROOT / "mhgu/main.elf")
+    parser.add_argument("--elf", type=Path, default=ROOT / "research/mhgu/main.elf")
     parser.add_argument("--csv", type=Path, help="Optional row-by-row timing report")
     parser.add_argument("--cadences", type=Path, help="Per-rate engine countdowns in GU time")
     parser.add_argument("--sdk", type=Path, help="Run with this SDK and the packaged em114 plugin")

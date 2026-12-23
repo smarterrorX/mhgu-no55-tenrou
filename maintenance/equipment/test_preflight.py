@@ -1,0 +1,76 @@
+"""Synthetic path and feature checks, running only under a local temporary directory."""
+from pathlib import Path
+import json
+import tempfile
+import unittest
+from preflight import audit, digest, order
+from archive_layers import compare
+
+ROOT=Path(__file__).resolve().parent
+
+
+class Tests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory(dir=ROOT)
+        self.addCleanup(self.temp.cleanup)
+        self.mods=Path(self.temp.name)
+        self.order=self.mods/'load_order.txt'
+        self.base=self.mods/'0-sdk/romfs/nativeNX'
+        self.layer=self.mods/'1-武器/romfs/nativeNX'
+        self.replace=self.mods/'2-extra/romfs/nativeNX'
+        for p in [self.base,self.layer,self.replace]:
+            (p/'plugins').mkdir(parents=True)
+        runtime=self.base/'plugins/mhgu-sdk.nro'
+        runtime.write_bytes(b'mhgu::EquipmentManagerV1\0mhgu::EquipmentEffectV1\0')
+        self.rules={'schema':1,'runtimes':{digest(runtime):{'label':'fixture','extended_fields':['upgrade_points']}}}
+        self.file=Path('table/equipment/weapon/w17/tonfa.json')
+        self.weapon(self.layer,8)
+    def weapon(self,path,n,field=None):
+        item={'id':4353, 'levels':[{'upgrade_points':[1,2]}]*n}
+        if field: item[field]=1
+        (path/self.file).parent.mkdir(parents=True,exist_ok=True)
+        (path/self.file).write_text(json.dumps({'weapon':17,'equipments':[item]}),encoding='utf-8')
+        (path/'plugins/tonfa.nro').write_bytes(b'mhgu::EquipmentEffectV1\0')
+    def test_defaults(self):
+        (self.mods/'_disabled').mkdir()
+        self.assertIn('_disabled',order(self.mods)[1]['disabled'])
+        self.assertEqual(audit(self.mods,self.rules)['verdict'],'no_known_conflict')
+    def test_menu_gbk(self):
+        self.order.write_bytes('# Written by the Mods tab\n# off: 1-武器\n0-sdk\n'.encode('gb18030'))
+        result=order(self.mods)[1]
+        self.assertEqual(result['disabled'],['1-武器'])
+        self.assertEqual(result['appended'],['2-extra'])
+    def test_manual(self):
+        self.order.write_text('0-sdk\n1-武器\n0-sdk\n',encoding='utf-8')
+        self.assertEqual(order(self.mods)[1]['active'],['0-sdk','1-武器'])
+    def test_overlaid_manifest(self):
+        self.weapon(self.replace,5,'legacy_levels')
+        r=audit(self.mods,self.rules)
+        self.assertEqual(r['verdict'],'blocked')
+        self.assertEqual(r['active_plugins']['tonfa.nro']['mod'],'2-extra')
+        self.assertTrue(any('8 to 5' in v for v in r['review']))
+        self.assertFalse(r['declared_duplicates'])
+        self.rules['runtimes'][next(iter(self.rules['runtimes']))]['extended_fields'].append('legacy_levels')
+        self.assertEqual(audit(self.mods,self.rules)['verdict'],'review')
+    def test_other_field(self):
+        self.weapon(self.layer,8,'final_upgrade_price')
+        self.assertEqual(audit(self.mods,self.rules)['verdict'],'blocked')
+    def test_unknown(self):
+        self.assertEqual(audit(self.mods,{'schema':1})['verdict'],'review')
+    def test_menu_vs_manager(self):
+        (self.layer/'plugins/equipment_newtype.nro').write_bytes(b'mhgu::EquipmentMenuV1\0')
+        self.assertIn('EquipmentMenuV1',audit(self.mods,self.rules)['review'][0])
+    def test_no55(self):
+        self.assertEqual(audit(self.mods,self.rules,require_no55=True)['verdict'],'blocked')
+        for x in ('em114_duremudira.nro','frontier_tenrou.nro'):
+            (self.layer/'plugins'/x).write_bytes(b'')
+        self.assertEqual(audit(self.mods,self.rules,require_no55=True)['verdict'],'no_known_conflict')
+    def test_archives(self):
+        stats,actual=compare([('game',(8,{1:'a',2:'b'})),('first',(8,{2:'c'})),('last',(8,{2:'b',3:'d'}))])
+        self.assertEqual(stats['entries'],3)
+        self.assertEqual(actual[2],('c','first'))
+        self.assertEqual(actual[3],('d','last'))
+
+
+if __name__=='__main__':
+    unittest.main()

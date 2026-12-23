@@ -292,6 +292,6 @@ if __name__ == "__main__":
         raise SystemExit("Assertions must be enabled")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emd", type=Path, help="unpacked mhfemd")
-    parser.add_argument("--vita", type=Path, default=ROOT / "mhfz/eboot.bin.elf")
+    parser.add_argument("--vita", type=Path, default=ROOT / "research/mhfz/eboot.bin.elf")
     args = parser.parse_args()
     verify(args.vita.read_bytes(), args.emd.read_bytes())

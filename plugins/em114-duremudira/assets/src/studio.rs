@@ -31,6 +31,13 @@ pub(super) fn finish(
     // Export decoded HD texels before resizing. Keep hue and luminance
     // in the source domain, including on the shared cutout/glow atlas.
     for (id, img) in images.iter().enumerate() {
+        // Only the package builder consumes the original HD sample grid.
+        if id < 27
+            && id % 3 != 2
+            && let Some(out) = env::var_os("DUREMUDIRA_REFERENCE")
+        {
+            fs::write(PathBuf::from(out).join(format!("{id:02}.rgba")), &img.rgba)?;
+        }
         let file = fs::File::create(root.join(format!("base_{id:02}.png")))?;
         let mut png = png::Encoder::new(BufWriter::new(file), img.width, img.height);
         png.set_color(png::ColorType::Rgba);

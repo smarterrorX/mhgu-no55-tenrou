@@ -24,6 +24,21 @@ git -C ../no55-review write-tree
 
 纯源码验证和审查补丁无需游戏数据。实际构建前在同一终端按首页说明选择 `--emd`，并将 `NO55_SELECTOR_RS` 设为生成文件的绝对路径。它仅传给本地编译器和验收脚本。命令行指定的 `--emd` 是已经解包的 `mhfemd`，不能用未展开的压缩包代替。向上游准备 PR 时，必须同步提供本地生成方法并与维护者确定生成入口，避免提交原始表或私人数据。其余地图、怪物模型、纹理、音频、动作、命中和派生绑定由原有工具按插件 README 从本地游戏输入生成。
 
+## 11.2.1 的构建核对
+
+本版以剑王 bb7437a2 为基准。发行 ZIP 摘要为 `cb2d6fac519907cb9c51212b56c52ba09f8e81279747f3d28aa008e45a15fd6d`。实测后只在 No55.md 增补上游许可说明，反查其他 67 份运行文件完全一致。实机与离线范围见[核验记录](plugins/em114-duremudira/docs/validation.md)。重建时指定 DUREMUDIRA_BLENDER、原版 PC 数据和本机派生表。将原生 ELF 放入 research/mhgu 和 research/mhfz，勿提交。网格细化和贴图处理在运行 Blender 的构建机执行，仅进入打包产物，不在游戏内重复计算。
+
+### 装备兼容预检
+
+开发机使用 Python 3.12 或更高版本。该工具独立于怪物插件，仅读取本机模组并解析设备上实际的覆盖关系。不要把输出附进公开提交。
+
+```powershell
+py -3.12 -B maintenance/equipment/test_preflight.py
+py -3.12 -B maintenance/equipment/preflight.py $Mods --reference $FrontierPackage --require-no55
+```
+
+$Mods 指向待检查的 mods 目录，$FrontierPackage 直接包含剑王七个内容目录。返回值 0 表示未找到已知冲突，1 表示还需复核，2 表示发现阻断项，3 表示检查本身未完成。已核实的运行时摘要和扩展字段保存在 [contracts.json](maintenance/equipment/contracts.json)。可用 --contracts 指定后续 Adam 版本的独立审查结果。新增记录前须用该版实际运行时、控制器、清单及测试角色复核。预检不执行模组、不读档，不能代替游戏内的强化和配装核验。装备兼容实验不进入上游内容补丁或玩家 ZIP。
+
 ## 11.2.0 的构建核对
 
 发行 ZIP 的 SHA-256 为 `27eafc1f2d4ac806dffb515f91795644382217b2e00bc62a6225ee4c2e762fb3`，仅用于核对这次实测的独立包。68 个路径中，怪物插件和玩家说明有改动。其余文件沿用 11.1.4 独立版。使用已核验的输入重新打包可得到相同的 ZIP。版本记录中的补丁摘要用于核对源码，和玩家包分开计算。
@@ -61,7 +76,7 @@ rustc --edition=2024 --test ../no55-build/quest-index/tests/filter.rs -o ../no55
 推荐在完整剑王工作树开发。保留 `HEAD` 为上游固定提交，把目标改动放在该目录的工作区。待本轮验收完成后，返回本仓库，用 `--refresh` 收录源码。脚本读取完整工作区中白名单路径，验证正常后更新本地维护库，保留手动提交步骤。
 
 ```powershell
-py -3.12 -B maintenance/source.py ../no55-review --refresh 11.1.4
+py -3.12 -B maintenance/source.py ../no55-review --refresh 11.2.1-jw1
 py -3.12 -B maintenance/source.py ../mhgu-mods
 git status --short
 git diff --stat
@@ -74,5 +89,5 @@ git diff --check
 
 - 在剑王历史所在仓库确认上游远端和分支，再执行 `git fetch upstream main`。远端名以本地配置为准。
 - 把原有雷番改动作为独立提交保留下来，从新的上游提交创建另一份工作树，将雷番提交逐个用 `git cherry-pick --no-commit` 移植。解决冲突并复查新 SDK、内容编号、来源和资源生命周期。不要直接把两个无共同祖先的仓库合并。
-- 完成回归后，用 `py -3.12 -B maintenance/source.py ../no55-next --refresh 11.1.4 --base <完整上游提交号>` 更新本地源仓库。基准必须等于指定工作树的 HEAD。再次导出，在另一份干净上游工作树应用，比较完整树和检查结果。
+- 完成回归后，用 `py -3.12 -B maintenance/source.py ../no55-next --refresh 11.2.1-jw1 --base <完整上游提交号>` 更新本地源仓库。基准必须等于指定工作树的 HEAD。再次导出，在另一份干净上游工作树应用，比较完整树和检查结果。
 - PR 预演在剑王历史的工作树内进行，运行 `git diff --cached` 查看全部改动。把公共接口、转换工具和怪物内容分开说明。整理测试证据时去掉设备名、角色名、绝对路径和存档。未决定提交前，停在本地审查步骤，无需点击网页上的创建请求按钮。

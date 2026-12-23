@@ -411,7 +411,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--native", type=Path, default=PLUGIN / "dist/frontier-maps/romfs/nativeNX")
     parser.add_argument("--replay", action="store_true", help="also run ARM32 checks with Unicorn")
-    parser.add_argument("--elf", type=Path, default=REPO / "mhgu/main.elf")
+    parser.add_argument("--elf", type=Path, default=REPO / "research/mhgu/main.elf")
     parser.add_argument("--sdk", type=Path, help="override the locally built mhgu-sdk.nro")
     args = parser.parse_args()
     if not __debug__:
