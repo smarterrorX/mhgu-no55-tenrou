@@ -42,6 +42,8 @@ py -3.12 -B maintenance/equipment/legacy_levels.py $InputMods $Output
 2. 新生成的 No55-Equipment-Compat 放在加载顺序中 Adam-新增武器合集 之后，后者放在 Adam-1-边境武器配套 之后。保留剑王 SDK 和基础武器层。运行下文预检，逐项核对 review。若表或插件更新，应重新审核并复测。
 3. 回退时一并还原加载顺序、原始大包和适配目录。只移走适配目录会丢失分卷。原始大包启用时曾复现四人读图崩溃。请勿将本地产物及玩家数据加入维护库。
 
+[本轮实测和边界](plugins/em114-duremudira/docs/validation.md)分别记录四人控怪权交接、四种重武器同时装载和最终四长枪通关。跨机、建房者断网和其他队伍组合还需验证。
+
 ## 11.2.2 的构建核对
 
 发行 ZIP 的 SHA-256 为 `ac23d15dc5f28f463e212132e4926dc31623e68bbb9344ffcb9809bc9ae1febc`。剑王基准仍为 bb7437a2。重建雷番插件和三档任务，保留上一版天廊、怪物主体 ARC 和独立索引。所有 68 条路径与 11.2.1 相同。不能只替换 NRO 或独立 EXT，零报酬的力尽初始化要求插件与任务一致。见[任务核对](plugins/em114-duremudira/docs/quest.md)。
