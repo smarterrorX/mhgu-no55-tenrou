@@ -27,15 +27,15 @@ STORIES = {
     ),
 }
 
-# Retain the localized objective and the native cart/timeout rules in all seven languages.
+# Mirror the five-faint rule in the EXT and in all seven languages.
 LOCALES = {
-    "chS": ("极傲皇冰龙", "讨伐一头极傲皇冰龙", "力尽三次\r\n时间耗尽"),
-    "chT": ("極傲皇冰龍", "討伐一頭極傲皇冰龍", "力盡三次\r\n時間耗盡"),
-    "eng": ("Arrogant Duremudira", "Slay an Arrogant Duremudira", "Faint 3 times\r\nTime expires"),
-    "fre": ("Duremudira arrogant", "Terrasser un Duremudira arrogant", "S'évanouir 3 fois\r\nTemps écoulé"),
-    "ger": ("Stolzer Duremudira", "Erlege einen stolzen Duremudira", "3-mal ohnmächtig werden\r\nZeit abgelaufen"),
-    "ita": ("Duremudira superbo", "Uccidi un Duremudira superbo", "Svenire 3 volte\r\nTempo scaduto"),
-    "spa": ("Duremudira arrogante", "Abate a un Duremudira arrogante", "Desmayarse 3 veces\r\nTiempo agotado"),
+    "chS": ("极傲皇冰龙", "讨伐一头极傲皇冰龙", "力尽五次\r\n时间耗尽"),
+    "chT": ("極傲皇冰龍", "討伐一頭極傲皇冰龍", "力盡五次\r\n時間耗盡"),
+    "eng": ("Arrogant Duremudira", "Slay an Arrogant Duremudira", "Faint 5 times\r\nTime expires"),
+    "fre": ("Duremudira arrogant", "Terrasser un Duremudira arrogant", "S'évanouir 5 fois\r\nTemps écoulé"),
+    "ger": ("Stolzer Duremudira", "Erlege einen stolzen Duremudira", "5-mal ohnmächtig werden\r\nZeit abgelaufen"),
+    "ita": ("Duremudira superbo", "Uccidi un Duremudira superbo", "Svenire 5 volte\r\nTempo scaduto"),
+    "spa": ("Duremudira arrogante", "Abate a un Duremudira arrogante", "Desmayarse 5 veces\r\nTiempo agotado"),
 }
 
 
@@ -96,6 +96,7 @@ def prepare_one(native, quest):
     updated = bytearray(original)
     if original[23] != 3 or struct.unpack_from("<I", original, 49)[0] != FEES[source]:
         raise ValueError("unexpected cart limit or contract fee")
+    updated[23] = 5  # Team-wide limit before GU applies Felyne Insurance.
     updated[53:85] = bytes(32)  # retain the fee, clear all payouts
     updated[105:109] = bytes((*after, 0))  # no random HP/attack offsets
     struct.pack_into("<HB", updated, 109, 100, 0)

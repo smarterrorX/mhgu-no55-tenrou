@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter, defaultdict
 from functools import lru_cache
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -14,7 +15,8 @@ CHECK = {'mhgu::EquipmentEffectV1', 'mhgu::EquipmentManagerV1', 'mhgu::Equipment
 CHECK |= {'mhgu::MonsterCombatV2','mhgu::MonsterBehaviorV3'}
 FEATURES = {'legacy_levels', 'final_upgrade_price', 'upgrade_points'}
 NRO = {'mhgu-sdk.nro', 'frontier_equipment.nro', 'equipment_newtype.nro', 'nt_gear_session.nro',
-       'em114_duremudira.nro', 'frontier_tenrou.nro', 'quest_index.nro', 'tonfa.nro', 'magnet_spike.nro'}
+       'em114_duremudira.nro', 'frontier_tenrou.nro', 'quest_index.nro', 'tonfa.nro', 'magnet_spike.nro',
+       'adam-weapon-hooks.nro'}
 W_NAMES = ('tonfa', 'magnet_spike')
 
 
@@ -55,7 +57,7 @@ def order(mods):
             continue
         if name in names:
             (disabled if off else active).append(names.pop(name))
-        elif name not in missing and name not in {p.name for p in paths}:
+        elif not off and name not in missing and name not in {p.name for p in paths}:
             missing.append(name)
     for name, path in names.items():
         if auto or (not listing.is_file() and not name.startswith('_')):
@@ -129,6 +131,9 @@ def audit(mods, contracts, reference=None, require_no55=False):
                                    'nativenx/arc/frontier/', 'nativenx/gui/frontier_')):
                     table[key].append((mod.name, p))
     shadow, plugins, syms, problems, review = {}, {}, {}, [], []
+    for name in listing['listed_but_absent']:
+        if 'weapon' in name.lower() or '武器' in name:
+            review.append('Enabled weapon folder missing: '+name)
     for key, layers in sorted(table.items()):
         if len(layers) > 1:
             rows = [dict(mod=name, path=p.relative_to(mods).as_posix(), sha256=sha(p)) for name,p in layers]
@@ -218,16 +223,42 @@ def audit(mods, contracts, reference=None, require_no55=False):
                 verdict='blocked' if problems else 'review' if review else 'no_known_conflict')
 
 
+# Runtime observations stay separate from the installed snapshot. A log may
+# come from a different machine or an older build. Never echo player data.
+EVENTS = {
+    'unsupported_adam_controller': b'adam weapon hooks: no supported stock controller found',
+    'missing_session': b'equipment session unavailable',
+    'manifest_error': b'failed parsing equipment manifest',
+    'rejected_native': b'rejected native weapon',
+}
+
+
+def log_summary(path):
+    counts = Counter()
+    opener = gzip.open if path.suffix.lower() == '.gz' else open
+    with opener(path, 'rb') as stream:
+        for line in stream:
+            lower = line.lower()
+            if b'[forge]' in lower:
+                for name, marker in EVENTS.items():
+                    if marker in lower:
+                        counts[name] += 1
+    return dict(counts)
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('mods',type=Path,help='Directory containing mod folders and optional load_order.txt')
     p.add_argument('--reference',type=Path,help='Compare installed files to an extracted reference release')
     p.add_argument('--require-no55',action='store_true',help='Require both active monster and map plugins')
     p.add_argument('--contracts',type=Path,default=Path(__file__).with_name('contracts.json'))
+    p.add_argument('--log', type=Path, help='Optional Recomp log or .gz, summarized separately from installed files')
     args=p.parse_args()
     try:
         result=audit(args.mods,json.loads(args.contracts.read_bytes()),args.reference,args.require_no55)
-    except (OSError,ValueError,KeyError,TypeError,AttributeError) as exc:
+        if args.log:
+            result['observed_log'] = log_summary(args.log)
+    except (OSError,EOFError,ValueError,KeyError,TypeError,AttributeError) as exc:
         p.exit(3,f'Preflight failed: {exc}\n')
     print(json.dumps(result,ensure_ascii=False,indent=2))
     return {'blocked':2,'review':1,'no_known_conflict':0}[result['verdict']]

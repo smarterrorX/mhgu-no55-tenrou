@@ -43,7 +43,8 @@ def check_carts(g, number):
     """Exercise retail startup, faint processing and the actual zenny credit."""
     c = g.cpu
     desc = g.get(QUEST + 164)
-    assert c.mem_read(desc + 19, 1) == b"\x03" and not g.get(desc + 56)
+    limit = c.mem_read(desc + 19, 1)[0]
+    assert limit == 5 and not g.get(desc + 56)
     assert g.get(desc + 8) == number
     scene = g.get(0x188CA48)
     selector = g.get(0x188AE38)
@@ -75,6 +76,7 @@ def check_carts(g, number):
         c.mem_write(scene + 161, b"\x00")
         g.put(QUEST + 224, ident)
         g.put(desc + 8, ident)
+        c.mem_write(desc + 19, bytes((limit if ident == number else 3,)))
         g.put(desc + 56, pay)
         c.mem_write(QUEST + 80, bytes(16))
         c.mem_write(QUEST + 5728, bytes(16))
@@ -109,16 +111,17 @@ def check_carts(g, number):
 
     for count in range(1, 5):
         start(count)
-        assert g.get(QUEST + 196) == 1 and c.mem_read(QUEST + 5737, 1)[0] == 3
-        for i in range(3):
-            assert g.get(QUEST + 192) == 3 - i and g.run(REWARD, QUEST) == 0
-            assert g.run(0x3AE260, QUEST) == int(i == 2)
+        assert g.get(QUEST + 196) == 1 and c.mem_read(QUEST + 5737, 1)[0] == limit
+        for remaining in range(limit, 0, -1):
+            i = limit - remaining
+            assert g.get(QUEST + 192) == remaining and g.run(REWARD, QUEST) == 0
+            assert g.run(0x3AE260, QUEST) == int(remaining == 1)
             credit(0)
             # Offline local event or online receipt from a party slot.
             g.run(0x3A9BB8, QUEST, int(online), (i + 1) % count)
             assert c.mem_read(QUEST + 5738, 1)[0] == i + 1
-            assert g.get(QUEST + 192) == 2 - i
-            if i < 2:
+            assert g.get(QUEST + 192) == remaining - 1
+            if remaining > 1:
                 assert g.get(QUEST + 76) == 4 and g.get(QUEST + 80) == 2
                 assert not c.mem_read(scene + 161, 1)[0]
         if online:
@@ -126,10 +129,13 @@ def check_carts(g, number):
         else:
             assert g.get(QUEST + 80) & 255 == 5
     start(2)
-    for left in (3, 2):
+    for left in range(limit, -1, -1):
         g.run(0x3A9BB8, QUEST, 2, 1)
         assert g.get(QUEST + 192) == left  # insurance only saves the first
-    print("Native 1-4 hunter faint budget, insurance, failure, zero zenny and paid controls passed.")
+        if left:
+            assert g.get(QUEST + 76) == 4 and g.get(QUEST + 80) == 2
+    assert g.get(QUEST + 76) == 5 and g.get(QUEST + 140) & 255 == 5
+    print("Native 1-4 hunter five-faint budget, insurance, failure, zero zenny and paid controls passed.")
 
 
 def replay(args, number):

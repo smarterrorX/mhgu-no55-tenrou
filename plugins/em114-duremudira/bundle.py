@@ -9,10 +9,11 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parents[1] / "tools"))
-from frontier_quest import members
+from frontier_quest import members, quest_messages
+from quest import titles
 from package_release import DUREMUDIRA, FRONTIER_MAPS, MAPS_FOLDER, MONSTERS_FOLDER
 
-VERSION = "11.2.1-JW1"
+VERSION = "11.2.2-JW2"
 INDEX = "No55-QuestIndex/romfs/nativeNX/plugins/quest_index.nro"
 INDEX_SHA256 = "c5b7c379862aa26b76eb991719c80aecc10f0b663dceb96cc109a00c9be1789b"
 BASE = "romfs/nativeNX/"
@@ -32,6 +33,27 @@ def check_motion_clock(plugin, archive):
         offset, = unpack_from("<I", pose, 8 + 4 * clip)
         if not offset or unpack_from("<I", pose, offset + 8)[0] != samples:
             raise ValueError(f"Rebuild the No.55 monster ARC (unexpected MOT {clip} length)")
+
+
+def check_quest(overlay, number, attack, defense):
+    # The zero-payout hook relies on the same faint limit in both data paths.
+    arc = overlay[f"loc/arc/quest/q{number}.arc"]
+    packed = {key.replace("\\", "/"): read for key, _, _, _, read in members(arc.read_bytes())}
+
+    def matching(key, suffix):
+        path = f"{key}.{suffix}"
+        data = overlay[path].read_bytes() if path in overlay else None
+        if key not in packed or data != packed[key]():
+            raise ValueError(f"Stale or missing quest resource: {path}")
+        return data
+
+    ext = matching(f"loc/quest/questData/questData_{number}", "ext")
+    if ext[22:24] != bytes((50, 5)) or ext[105:109] != bytes((30, attack, defense, 0)):
+        raise ValueError(f"Rebuild quest {number}")
+    for lang, text in titles(number).items():
+        message = matching(f"{lang}/quest/questData/questData_{number}_{lang}", "gmd")
+        if quest_messages(message)[1][5] != text[5]:
+            raise ValueError(f"Rebuild quest {number} failure text ({lang})")
 
 
 def collect(trees):
@@ -58,9 +80,7 @@ def collect(trees):
             if overlay["table/item/duremudira.json"].read_bytes() != (ROOT / "materials.json").read_bytes():
                 raise ValueError("Rebuild the item manifest")
             for quest, attack, defense in ((11010015, 96, 89), (11010016, 120, 116), (11010017, 139, 126)):
-                ext = overlay[f"loc/quest/questData/questData_{quest}.ext"]
-                if ext.read_bytes()[105:109] != bytes([30, attack, defense, 0]):
-                    raise ValueError(f"Rebuild quest {quest}")
+                check_quest(overlay, quest, attack, defense)
             if "sound/bgm/em/bgm_em114_00.stqr" not in overlay or "sound/bgm/em/wav/bgm_em114_00_p1.opus" not in overlay:
                 raise ValueError("Missing private battle music")
         elif ("loc/arc/stage/map_com/m71.arc" not in overlay or b"Sky Corridor" not in data

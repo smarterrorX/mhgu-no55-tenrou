@@ -45,7 +45,7 @@ def inspect(native, base_hp, nan, entry, tier):
     assert struct.unpack_from("<HH", ext, 32) == (114, 1)
     assert ext[40:46] == bytes(6) and ext[214:219] == bytes(5)
     assert (ext[18], ext[48]) == (star, tier.bank) and ext[53:85] == bytes(32)
-    assert ext[23] == 3 and u32(ext, 49) == {3: 1200, 7: 1600, 14: 2900}[star]
+    assert ext[23] == 5 and u32(ext, 49) == {3: 1200, 7: 1600, 14: 2900}[star]
     assert struct.unpack_from("<HB", ext, 109) == (100, 0)
     assert (u32(ext, 12) % 1_000_000) // 10_000 == 1
     check_rates(ext, tier, nan, base_hp)
@@ -68,6 +68,7 @@ def inspect(native, base_hp, nan, entry, tier):
         data = loose(rf"{lang}\quest\questData\questData_{label}", ".gmd")
         _, fields = quest_messages(data)
         assert fields[5] == titles(number)[lang][5]
+        assert ("五" if lang in ("chS", "chT") else "5") in fields[5].splitlines()[0]
         assert (fields[0], fields[4], fields[2]) == titles(number)[lang][:3]
     return resources
 
@@ -90,7 +91,7 @@ def main():
         prepare_quests(native, quests)
         emit(native, MANIFEST, manifest)
         expected = validate(native, config, base_hp, nan)
-        print("Built three Tenrou quests. Checked unlocks, time, map, NAN, empty supplies, no payouts, all REMs and 7 locales.")
+        print("Built three Tenrou quests. Checked unlocks, time, five faints, map, NAN, empty supplies, no payouts, all REMs and 7 locales.")
     if args.native:
         assert validate(args.native, config, base_hp, nan) == expected
         tex = args.native / "GUI/frontier/species/em114_00.tex"

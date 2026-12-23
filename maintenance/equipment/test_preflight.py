@@ -1,9 +1,10 @@
 """Synthetic path and feature checks, running only under a local temporary directory."""
 from pathlib import Path
 import json
+import gzip
 import tempfile
 import unittest
-from preflight import audit, digest, order
+from preflight import audit, digest, order, log_summary
 from archive_layers import compare
 
 ROOT=Path(__file__).resolve().parent
@@ -40,6 +41,23 @@ class Tests(unittest.TestCase):
         result=order(self.mods)[1]
         self.assertEqual(result['disabled'],['1-武器'])
         self.assertEqual(result['appended'],['2-extra'])
+    def test_absent_weapon(self):
+        self.order.write_text('# Written by the Mods tab\n# off: Adam-新增武器合集\n4-xr-weapons\n',encoding='utf8')
+        result=audit(self.mods,self.rules)
+        self.assertEqual(result['order']['listed_but_absent'],['4-xr-weapons'])
+        self.assertEqual(result['review'],['Enabled weapon folder missing: 4-xr-weapons'])
+
+    def test_log_summary(self):
+        sample = (b'[chat] equipment session unavailable\n'
+                  b'[forge] [ERROR] equipment-newtype: equipment session unavailable\n'
+                  b'[forge] [WARN] Failed parsing equipment manifest weapon/w16/test.json\n'
+                  b'[forge] [WARN] Adam weapon hooks: no supported stock controller found\n')
+        for name,raw in [('test.log',sample),('test.gz',gzip.compress(sample))]:
+            path=self.mods/name
+            path.write_bytes(raw)
+            self.assertEqual(log_summary(path),{'missing_session':1,'manifest_error':1,'unsupported_adam_controller':1})
+            self.assertEqual(audit(self.mods,self.rules)['verdict'],'no_known_conflict')
+
     def test_manual(self):
         self.order.write_text('0-sdk\n1-武器\n0-sdk\n',encoding='utf-8')
         self.assertEqual(order(self.mods)[1]['active'],['0-sdk','1-武器'])

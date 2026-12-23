@@ -8,6 +8,7 @@ use mhgu_sdk::{hunter::Hunter, stage, weapon::style::movement};
 pub const LOW_QUEST: u32 = 11_010_015;
 pub const HIGH_QUEST: u32 = 11_010_016;
 const QUESTS: [u32; 3] = [LOW_QUEST, HIGH_QUEST, 11_010_017];
+const FAINT_LIMIT: u8 = 5;
 const GATE: f32 = 4200.;
 static TOXIN_HINT: AtomicU32 = AtomicU32::new(0);
 
@@ -36,7 +37,9 @@ unsafe fn tenrou(quest: u32) -> Option<u32> {
 // zenny it discards the EXT limit and 3A9934 / 3AE260 fail on the first cart.
 unsafe fn zero_pay_hunt(quest: u32) -> bool {
     unsafe {
-        tenrou(quest).is_some_and(|desc| read::<u8>(desc, 19) == 3 && read::<u32>(desc, 56) == 0)
+        tenrou(quest).is_some_and(|desc| {
+            read::<u8>(desc, 19) == FAINT_LIMIT && read::<u32>(desc, 56) == 0
+        })
     }
 }
 
@@ -50,16 +53,16 @@ unsafe fn start(quest: u32) -> u32 {
         // Initialize once. GU still owns local and remote faint processing,
         // insurance, per-player counts and the final quest failure.
         unsafe {
-            ((quest + 192) as *mut u32).write_unaligned(3);
+            ((quest + 192) as *mut u32).write_unaligned(u32::from(FAINT_LIMIT));
             ((quest + 196) as *mut u32).write_unaligned(1);
-            ((quest + 5737) as *mut u8).write(3);
+            ((quest + 5737) as *mut u8).write(FAINT_LIMIT);
         }
     }
     result
 }
 
 // The status screen and result tally (38A950) read this getter. Never pay
-// out the internal units, even if everyone returns with all three intact.
+// out the internal units, even if nobody fainted.
 #[forge::hook(offset = 0x3a9e38)]
 unsafe fn reward(quest: u32) -> u32 {
     if unsafe { zero_pay_hunt(quest) } {
