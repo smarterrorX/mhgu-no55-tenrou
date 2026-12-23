@@ -28,7 +28,25 @@ git -C ../no55-review write-tree
 
 发行包 SHA-256 为 `ced8fb8faee5bc12f1b41e046c8987214b2be189060bb9671f35478f01852828`。本次基于上游 `bb7437a2`。装备适配单独维护，不向剑王核心、Forge 或武器控制器加钩子。仅安装剑王整包和雷番时，跳过装备工具。
 
-### 本地重建
+### 装备助手 1.0.0
+
+玩家使用 Windows x64 的 `No55-Setup.exe`。选择含 `mhgurecomp.exe` 的目录，一键安装后通过桌面快捷方式或游戏根目录的 `No55-Play.exe` 启动。直接运行原程序不会触发检查。无需在玩家电脑安装开发环境。仅检查本地更新，不联网下载或分发游戏、剑王、Adam 的文件。
+
+- 依赖已启用的 Forge、剑王 SDK 和边境武器、Adam SDK、武器公共组件、边境武器配套、Adam 新增武器合集。按当前加载顺序检查实际覆盖。开关冲突须先由玩家处理。
+- 首次按已核验的模板生成八个文件。重新覆盖原归档也会重新检查。只接受允许范围内的武器数值、同模板新编号及同布局纹理。关键二进制改版、旧装备身份或派生变化不能自动放行。更新审核需同时检查 `equipment_setup.CHECKED`、`installer_order.BINDINGS` 和 `adapt` 的结构摘要，先用新输入跑隔离回归再发版。
+- 存档只读。更改模组前将有效存档备份到游戏目录下 `No55-backups/Equipment-v1/runs`。重用的原始文件按摘要放入 `objects`，不要只保存 active.json。撤销仅回退受管模组文件和加载列表，遇到装备降级、缺失、外部修改等会拒绝。中断后再次安装会先尝试恢复。没有自动回写存档的功能。
+- 主模组补丁与装备助手分离。以下命令仅给维护人员。构建使用完整 CPython 3.12 x64、Tcl/Tk、独立环境和 PyInstaller 6.22.3。发布输出放仓库外，包含运行库许可。用 `NO55_TEST_MODS` 指向隔离副本的 mods，`NO55_TEST_ARC` 指向完整原始 Adam 磁斩锤归档，以执行含原始输入的测试。
+
+```powershell
+py -3.12 -m venv ../equipment-env
+& ../equipment-env/Scripts/python.exe -m pip install pyinstaller==6.22.3
+& ../equipment-env/Scripts/python.exe -B -m unittest discover -s maintenance/equipment
+& ../equipment-env/Scripts/python.exe -B maintenance/equipment/build_portable.py ../equipment-dist
+```
+
+打包后用独立副本测试只读检查、首次安装、重复运行、同结构升级、危险更新、回退和恢复。程序支持 `--mode check`、`--mode install`、`--mode undo`，均须附 `--game` 和游戏目录之外的新 `--report` JSON 路径。该测试入口不创建桌面快捷方式，不启动游戏。报告仅留本地。使用含真实存档的副本时，结束后核对原始摘要并清理副本。
+
+### 本地重建（旧版手动工具）
 
 仅适用于同时使用 202612231731、Adam 3.3.0 武器配套和已核对的新增武器合集的环境。需要 Python 3.12 标准库。输入为完整原始模组目录的副本，输出为 mods 之外的新目录。在已经分卷的机器上应从完整原包重建输入副本。不要把大归档放回游戏的生效路径来运行工具。
 

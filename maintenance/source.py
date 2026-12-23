@@ -136,7 +136,9 @@ def expected(spec):
              "release.json", "shared.patch", ".gitignore", ".gitattributes", "maintenance/source.py"}
     files.update("maintenance/equipment/" + name for name in (
         "preflight.py", "contracts.json", "archive_layers.py", "legacy_levels.py", "weapon_archives.py", "stage_equipment.pyw",
-        "test_preflight.py"))
+        "test_preflight.py", "adapt.py", "equipment_app.py", "equipment_setup.py", "equipment_store.py",
+        "equipment_windows.py", "installer_order.py", "save_guard.py", "build_portable.py",
+        "test_adapt.py", "test_equipment_store.py", "test_installer_order.py", "test_save_guard.py"))
     return files | set(spec["added"]) | {QUEST + k for k in spec["quest"]}
 
 
