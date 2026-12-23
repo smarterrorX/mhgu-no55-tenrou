@@ -422,6 +422,124 @@ fn independent_shooter_survives_direct_controller_exit_once() {
 }
 
 #[test]
+fn last_unpaid_rate_follows_acceptance_order_not_seat_number() {
+    let special = PartEffect::new(1.25f32.to_bits(), 0).unwrap();
+    for local_first in [true, false] {
+        let (mut rx, mut paid) = room();
+        let (mut wing, _) = room();
+        let (mut head, _) = room();
+        wing.local_hit(2, 15, 6, 8, special);
+        head.local_hit(3, 15, 0, 10, PartEffect::NORMAL);
+        let proof = wing.shot(2, 0x9f).unwrap();
+        if local_first {
+            rx.local_hit(0, 15, 3, 4, PartEffect::NORMAL);
+        }
+        assert!(rx.observe_shot(0, 15, 2, 0x9f, proof));
+        if !local_first {
+            rx.local_hit(0, 15, 3, 4, PartEffect::NORMAL);
+        }
+        assert!(rx.observe_shot(0, 15, 3, 0xdf, head.shot(3, 0xdf).unwrap()));
+        assert!(!rx.observe_shot(0, 15, 2, 0x9f, proof));
+        paid.hp -= 10;
+        paid.parts[0] -= 10;
+        rx.transfer((Some(0), true), 13, paid, 1.);
+        let effect = if local_first {
+            special
+        } else {
+            PartEffect::NORMAL
+        };
+        assert_eq!(
+            rx.take_hits(),
+            Some((0, paid, [0, 0, 0, 4, 0, 0, 8], effect))
+        );
+        assert!(rx.take_hits().is_none());
+    }
+}
+
+#[test]
+fn new_arrow_after_a_paid_volley_uses_the_fresh_receipt() {
+    let (mut tx, mut paid) = room();
+    let (mut rx, _) = room();
+    let mut owner = PartStream {
+        serial: 1,
+        ..scaled(33000)
+    };
+    tx.local_hit(2, 15, 0, 6, PartEffect::NORMAL);
+    let first = tx.shot(2, 0x9f).unwrap();
+    assert!(rx.observe_shot(0, 15, 2, 0x9f, first));
+    paid.hp -= 6;
+    paid.parts[0] -= 6;
+    for _ in 0..3 {
+        let pair = packets(&mut owner, paid);
+        for peer in [&mut tx, &mut rx] {
+            for msg in pair {
+                peer.receive(1, msg);
+            }
+            peer.diagnostic().unwrap();
+            peer.transfer((Some(1), false), 15, paid, 2.);
+            peer.inherit((Some(1), false), paid, 2.);
+        }
+    }
+    tx.local_hit(2, 15, 5, 9, PartEffect::NORMAL);
+    let last = tx.shot(2, 0x9f).unwrap();
+    assert!(rx.observe_shot(0, 15, 2, 0x9f, last));
+    assert!(!rx.observe_shot(0, 15, 2, 0x9f, first));
+    rx.transfer((Some(0), true), 13, paid, 1.);
+    assert_eq!(
+        rx.take_hits(),
+        Some((0, paid, [0, 0, 0, 0, 0, 9, 0], PartEffect::NORMAL))
+    );
+    assert!(rx.take_hits().is_none());
+}
+
+#[test]
+fn paid_arrow_retains_its_own_rate_when_the_next_one_changes_it() {
+    let (mut tx, mut paid) = room();
+    let mut owner = PartStream {
+        serial: 1,
+        ..scaled(33000)
+    };
+    tx.local_hit(2, 15, 0, 6, PartEffect::new(1.5f32.to_bits(), 0).unwrap());
+    for debit in [Some((0, 6, 9)), Some((5, 4, 4)), None, None] {
+        if let Some((i, hp, wear)) = debit {
+            paid.hp -= hp;
+            paid.parts[i] -= wear;
+        }
+        for msg in packets(&mut owner, paid) {
+            tx.receive(1, msg);
+        }
+        tx.diagnostic().unwrap();
+        tx.transfer((Some(1), false), 15, paid, 2.);
+        tx.inherit((Some(1), false), paid, 2.);
+        if owner.serial == 2 {
+            tx.local_hit(2, 15, 5, 4, PartEffect::NORMAL);
+        }
+    }
+    tx.local_hit(2, 15, 3, 8, PartEffect::NORMAL);
+    let shot = tx.shot(2, 0x9f).unwrap();
+    assert_eq!(shot.hp, paid.hp);
+    assert_eq!(shot.detail(), (owner.serial, [0, 0, 0, 8, 0, 0, 0]));
+}
+
+#[test]
+fn scaled_recovery_must_not_cross_the_break_threshold() {
+    for (durability, allowed) in [(8, false), (9, false), (10, true)] {
+        let mut rx = PartStream::default();
+        let mut current = INITIAL;
+        current.parts[0] = durability;
+        for msg in packets(&mut PartStream::default(), current) {
+            rx.receive(1, msg);
+        }
+        rx.inherit((Some(1), false), current, 1.);
+        let effect = PartEffect::new(1.5f32.to_bits(), 0).unwrap();
+        rx.local_hit(0, 15, 0, 6, effect);
+        rx.transfer((Some(0), true), 13, current, 1.);
+        assert_eq!(rx.take_hits().is_some(), allowed);
+        assert!(rx.take_hits().is_none());
+    }
+}
+
+#[test]
 fn reject_unauthenticated_wrong_room_torn_or_already_paid_shots() {
     let (mut tx, _) = room();
     tx.local_hit(2, 15, 6, 1, PartEffect::NORMAL);

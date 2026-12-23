@@ -306,14 +306,16 @@ index c356c49e748847c57b66925d77fc7c0c12a73c2f..a6cc4f0db02f8aa33157b78ce7dda482
      fn mask_does_not_hide_rgb_in_mips() {
          let pixels = [200, 0, 0, 0, 0, 100, 0, 255];
 diff --git a/crates/mhgu-sdk/docs/combat.md b/crates/mhgu-sdk/docs/combat.md
-index fb201534835feb1aab2ee344e6bf6fd07722795f..e065663925326df551cd67888dda5562ee7e96be 100644
+index fb201534835feb1aab2ee344e6bf6fd07722795f..41972b36bbc196ccf134242b4fb055e495373e08 100644
 --- a/crates/mhgu-sdk/docs/combat.md
 +++ b/crates/mhgu-sdk/docs/combat.md
-@@ -82,6 +82,8 @@ GU 在任务中持续维护怪物管理器的 10 个槽。SDK 直接读取 `5CEB
+@@ -82,6 +82,10 @@ GU 在任务中持续维护怪物管理器的 10 个槽。SDK 直接读取 `5CEB
  
  怪物插件可用 [`sound::Bank::play_monster_at`](../src/sound.rs) 提交私有 SRQR 请求。GU 用第 8 类怪物音源检查区域并复制声源的世界坐标。
  
 +私有音效库可在最后一个使用者退出、资源管理器仍可用时，在游戏线程调用 [`Bank::release_cached`](../src/sound.rs)。先退出所有播放回调、释放调用方锁。返回 `true` 表示本次归还了缓存持有的一份引用，重复调用返回 `false`。GU 队列已持有的请求继续独立播放。下次 `preload` 或播放会重新请求资源，未调用时沿用原有缓存寿命。
++
++私有猎人动作库可在最后一个使用者退出时调用 [`MotionBanks::release_cached(group)`](../src/weapon/style/action/motion_bank.rs)。此方法在游戏线程归还该组缓存持有的单个引用。未知组和空槽返回 `false`。先结束通过 `group` 查询该组的回调并释放调用方的锁。GU 的 `957400` 为每个绑定槽另持引用，模型析构时由 GU 归还。插件不得清空其他模型的槽。未调用此方法的内容保持原缓存策略。
 +
  ## 防御与受制
  
@@ -633,7 +635,7 @@ index 0d493a3a6d4e7c72fa6270d1d83edae2db431d8b..a3cafc64d810e1dde06410b73fd17a96
              unsafe { *((self.hit + 56) as *const u16) }
          }
 diff --git a/crates/mhgu-sdk/src/resource.rs b/crates/mhgu-sdk/src/resource.rs
-index 1eed2d7fba3e53c7d776b1f4ae02734999549de9..184c4a3ca0f88c4e578d1e4b14aa5d4d47e22322 100644
+index 1eed2d7fba3e53c7d776b1f4ae02734999549de9..ad2e143081afd6551fbe6bba001b47cd803d6bc4 100644
 --- a/crates/mhgu-sdk/src/resource.rs
 +++ b/crates/mhgu-sdk/src/resource.rs
 @@ -95,6 +95,17 @@ impl CachedResource {
@@ -654,6 +656,15 @@ index 1eed2d7fba3e53c7d776b1f4ae02734999549de9..184c4a3ca0f88c4e578d1e4b14aa5d4d
      /// Keep lazy loading for callers that had no hunt preparation. A queued
      /// resource is safe to consume only once the native worker marks it ready.
      pub(crate) unsafe fn get(&self) -> Option<u32> {
+@@ -165,7 +176,7 @@ unsafe fn ready(resource: u32) -> Option<u32> {
+     (unsafe { flags(resource) } & (READY | FAILED_OR_CANCELED) == READY).then_some(resource)
+ }
+ 
+-unsafe fn release(resource: u32) {
++pub(crate) unsafe fn release(resource: u32) {
+     let release: unsafe extern "C" fn(u32) = unsafe { core::mem::transmute(entry(0x887660)) };
+     unsafe { release(resource) };
+ }
 diff --git a/crates/mhgu-sdk/src/sound.rs b/crates/mhgu-sdk/src/sound.rs
 index 682ddf45b48f23787d44ab56af92ba94086aeaf3..923356f8df8bf53a51c9c442bb81c7973e247818 100644
 --- a/crates/mhgu-sdk/src/sound.rs
@@ -675,6 +686,61 @@ index 682ddf45b48f23787d44ab56af92ba94086aeaf3..923356f8df8bf53a51c9c442bb81c797
      /// Queue a cue owned by a live hunter at the hunter's current model root position.
      pub fn play_hunter(&self, hunter: Hunter<'_>, id: u8) {
          self.play_hunter_at(hunter, id, hunter.character().position());
+diff --git a/crates/mhgu-sdk/src/weapon/style/action/motion_bank.rs b/crates/mhgu-sdk/src/weapon/style/action/motion_bank.rs
+index a6a8237f0185bdfbcd1453fb10e82101fe61a9a9..6c21c06a68ef0abc1e0d5bef9e58857b18793ec3 100644
+--- a/crates/mhgu-sdk/src/weapon/style/action/motion_bank.rs
++++ b/crates/mhgu-sdk/src/weapon/style/action/motion_bank.rs
+@@ -85,6 +85,24 @@ impl<const GROUPS: usize> MotionBanks<GROUPS> {
+         unsafe { self.resource(group, u32::from(slot)) };
+     }
+ 
++    /// Return only this cache's reference. GU 957400 retains each bound
++    /// model's own reference, which remains valid until GU unbinds it.
++    ///
++    /// # Safety
++    /// Run on the game thread after the final user stops calling group()
++    /// and before the resource manager shuts down.
++    pub unsafe fn release_cached(&self, group: usize) -> bool {
++        let Some(cache) = self.resources.get(group) else {
++            return false;
++        };
++        let resource = cache.swap(0, Ordering::AcqRel);
++        if resource == 0 {
++            return false;
++        }
++        unsafe { crate::resource::release(resource) };
++        true
++    }
++
+     /// Resolve the caller's group from a packed GU motion ID.
+     ///
+     /// # Safety
+@@ -117,22 +135,20 @@ impl<const GROUPS: usize> MotionBanks<GROUPS> {
+             }
+             let vtable = (manager as *const *const u32).read();
+             let load: unsafe extern "C" fn(u32, usize, *const core::ffi::c_char, u32) -> u32 =
+-                core::mem::transmute(vtable.add(12).read());
++                core::mem::transmute(vtable.add(12).read() as usize);
+             let resource = load(manager, crate::memory::entry(0x2125210), path.as_ptr(), 1);
+             if resource == 0 {
+                 return None;
+             }
+-            let release: unsafe extern "C" fn(u32) =
+-                core::mem::transmute(crate::memory::entry(0x887660));
+             if ((resource + 80) as *const u32).read() & 1 == 0 || !has_clip(resource, slot) {
+-                release(resource);
++                crate::resource::release(resource);
+                 return None;
+             }
+             Some(
+                 match cache.compare_exchange(0, resource, Ordering::AcqRel, Ordering::Acquire) {
+                     Ok(_) => resource,
+                     Err(winner) => {
+-                        release(resource);
++                        crate::resource::release(resource);
+                         winner
+                     }
+                 },
 diff --git a/docs/validation.md b/docs/validation.md
 index 9e945c9c14bcc0289ebeca99bb763218b4e73405..3359f0ead4987abcc02567f37e71da3659b78dad 100644
 --- a/docs/validation.md

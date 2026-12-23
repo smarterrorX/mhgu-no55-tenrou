@@ -15,6 +15,8 @@ const HIT_LIFE: f32 = 24.;
 // A second controller can still be catching up with the two initial
 // part states and four periodic states for a single burst.
 pub(super) const HISTORY: usize = 7;
+// Shooter reports accept the current receipt and its two predecessors.
+const SHOT_WINDOW: u16 = 3;
 const CHECKPOINT_LIFE: f32 = super::STATUS_INTERVAL + HIT_LIFE;
 
 // E6 retains its full HP, 16-bit part fingerprint and all seven counts.
@@ -258,8 +260,11 @@ impl PartEffect {
     fn explains(self, debit: u32, paid: u16) -> bool {
         // 97DDC rounds positive part damage. Avoid estimating conditional
         // bonuses on a break or a skill; only exact balances are usable.
-        let scaled = ((debit as f32 * f32::from_bits(self.rate) + 0.5) as u16).max(1);
-        u32::from(paid) == debit || (self.flags == 0 && paid == scaled)
+        u32::from(paid) == debit || (self.flags == 0 && paid == self.wear(debit as u16))
+    }
+
+    fn wear(self, amount: u16) -> u16 {
+        ((f32::from(amount) * f32::from_bits(self.rate) + 0.5) as u16).max(1)
     }
 
     // Each of the seven amounts is capped at 2000, leaving 5 spare bits.
@@ -361,6 +366,24 @@ impl Counter {
 }
 
 impl Claim {
+    // Rebase a new volley only when HP and every part independently
+    // account for the entire previous one. A partial debit needs its anchor.
+    fn paid_by(self, next: Record) -> bool {
+        let cost: u32 = self.amounts.into_iter().map(u32::from).sum();
+        self.base.hp.checked_sub(next.hp) == Some(cost)
+            && self.amounts.into_iter().enumerate().all(|(i, amount)| {
+                self.base.parts[i]
+                    .checked_sub(next.parts[i])
+                    .is_some_and(|paid| {
+                        if amount == 0 {
+                            paid == 0
+                        } else {
+                            self.effect.explains(u32::from(amount), paid)
+                        }
+                    })
+            })
+    }
+
     fn push(&mut self, part: u8, amount: u32, effect: PartEffect) -> Option<()> {
         let total = self.amounts.get_mut(usize::from(part))?;
         *total = total.checked_add(u16::try_from(amount).ok()?)?;
@@ -385,7 +408,7 @@ pub(super) struct LocalHits {
     roster: u8,
     elapsed: [f32; 4],
     claims: [Option<Claim>; 4],
-    last: u8,
+    newest: [u8; 4],
     ready: Option<(Record, Parts, PartEffect)>,
 }
 
@@ -404,6 +427,15 @@ fn valid_cost(amounts: Parts, base: Record) -> bool {
 }
 
 impl LocalHits {
+    // Four fixed seats, newest first. An ignored duplicate must not change
+    // the modifier of a batch if its most recent seat has been settled.
+    fn accepted(&mut self, slot: u8) {
+        self.elapsed[slot as usize] = 0.;
+        if let Some(i) = self.newest.iter().position(|&seat| seat == slot) {
+            self.newest[..=i].rotate_right(1);
+        }
+    }
+
     // GU can debit one of the reported hits on the first owner tick,
     // before any receipt from the new controller exists. Only accept one
     // whole claim on one part. The other shooters must be disjoint.
@@ -481,9 +513,8 @@ impl LocalHits {
         }
         // GU keeps the last contact's fields for a batch. A shot that
         // has already settled on another part must not supply them.
-        let last = usize::from(self.last);
-        let effect = (0..4).map(|i| (last + 4 - i) % 4).find_map(|i| {
-            let claim = self.claims[i]?;
+        let effect = self.newest.iter().find_map(|&slot| {
+            let claim = self.claims[slot as usize]?;
             claim
                 .amounts
                 .iter()
@@ -491,7 +522,12 @@ impl LocalHits {
                 .any(|(&a, b)| a != 0 && b != 0)
                 .then_some(claim.effect)
         })?;
-        valid_cost(total, next).then_some((total, effect))
+        // A low HP cost can still exhaust durability after native scaling.
+        let intact = total
+            .into_iter()
+            .zip(next.parts)
+            .all(|(amount, left)| amount == 0 || effect.wear(amount) < left);
+        (intact && valid_cost(total, next)).then_some((total, effect))
     }
 }
 
@@ -536,7 +572,7 @@ impl PartStream {
             roster,
             elapsed: [0.; 4],
             claims: [None; 4],
-            last: slot,
+            newest: [0, 1, 2, 3],
             ready: None,
         });
         (h.slot == slot && h.from == from && h.roster == roster && h.ready.is_none()).then_some(h)
@@ -607,8 +643,10 @@ impl PartStream {
         let entry = &mut h.claims[slot as usize];
         let mut claim = entry
             .filter(|c| {
+                let distance = serial.wrapping_sub(c.serial);
                 c.base == base
-                    || (serial.wrapping_sub(c.serial) < HISTORY as u16
+                    || (distance < HISTORY as u16
+                        && ((distance < SHOT_WINDOW && c.effect == effect) || !c.paid_by(base))
                         && c.base.unpaid(base, c.amounts, c.effect).is_some())
             })
             .unwrap_or(Claim {
@@ -621,8 +659,9 @@ impl PartStream {
             claim.serial = serial;
         }
         *entry = claim.push(part, amount, effect).map(|()| claim);
-        h.elapsed[slot as usize] = 0.;
-        h.last = slot;
+        if entry.is_some() {
+            h.accepted(slot);
+        }
     }
     pub fn shot(&self, slot: u8, route: u32) -> Option<Shot> {
         let h = self.local.as_ref()?;
@@ -657,12 +696,17 @@ impl PartStream {
             return false;
         };
         let delta = serial.wrapping_sub(shot.serial) as i16;
+        let window = if counter {
+            HISTORY as i16
+        } else {
+            SHOT_WINDOW as i16
+        };
         if peer >= 4
             || (!counter && peer == from)
             || (counter && route as u8 != ((peer << 6) | (from << 4) | roster))
             || peer == slot
             || roster & (1 << peer) == 0
-            || !(-1..if counter { HISTORY as i16 } else { 3 }).contains(&delta)
+            || !(-1..window).contains(&delta)
             || !self.current_checkpoint()
         {
             return false;
@@ -709,8 +753,7 @@ impl PartStream {
             amounts,
             effect,
         });
-        h.elapsed[peer as usize] = 0.;
-        h.last = peer;
+        h.accepted(peer);
         true
     }
     // Called before inherit consumes the outgoing receipt. Only an

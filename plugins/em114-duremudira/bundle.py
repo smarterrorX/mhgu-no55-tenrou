@@ -1,4 +1,4 @@
-"""Package just the two Frontier overlays in the upstream release layout."""
+"""Build the upstream two overlays or a game-root ZIP with the separate quest index."""
 import argparse
 from hashlib import sha256
 import json
@@ -12,7 +12,9 @@ sys.path.insert(0, str(ROOT.parents[1] / "tools"))
 from frontier_quest import members
 from package_release import DUREMUDIRA, FRONTIER_MAPS, MAPS_FOLDER, MONSTERS_FOLDER
 
-VERSION = "11.1.2-SDK"
+VERSION = "11.2.0-LTS1"
+INDEX = "No55-QuestIndex/romfs/nativeNX/plugins/quest_index.nro"
+INDEX_SHA256 = "c5b7c379862aa26b76eb991719c80aecc10f0b663dceb96cc109a00c9be1789b"
 BASE = "romfs/nativeNX/"
 TENROU = "frontier-tenrou"
 DIST = [ROOT / "dist" / DUREMUDIRA, ROOT.parent / FRONTIER_MAPS / "dist" / TENROU]
@@ -20,7 +22,7 @@ DIST = [ROOT / "dist" / DUREMUDIRA, ROOT.parent / FRONTIER_MAPS / "dist" / TENRO
 
 def check_motion_clock(plugin, archive):
     # MOT 100 uses eight samples per interval. A 4x clock would halve its speed.
-    if b"build=11.1.2-sdk" not in plugin or b"pose100=8" not in plugin:
+    if f"build={VERSION.lower()} ".encode() not in plugin or b"pose100=8" not in plugin:
         raise ValueError("Rebuild the No.55 plugin with the current MOT clock")
     if b"[em114-return] bank=source" not in plugin or b"released PEL cache" in plugin:
         raise ValueError("Rebuild the No.55 plugin using the upstream particle bank source")
@@ -76,19 +78,27 @@ def collect(trees):
     return files
 
 
-def package(output, trees=DIST):
+def package(output, trees=DIST, *, quest_index=None):
     files = collect(trees)
+    if quest_index is not None:
+        # Keep both hooks at their old path. Never merge entire mods trees.
+        if sha256(quest_index.read_bytes()).hexdigest() != INDEX_SHA256:
+            raise ValueError("Review the quest index build before updating the release hash")
+        files[INDEX] = quest_index
+        files = {f"mods/{name}": path for name, path in files.items()}
     output.mkdir(parents=True, exist_ok=True)
-    target = output / f"No55-Tenrou-v{VERSION}.zip"
+    prefix = "" if quest_index is not None else "v"
+    target = output / f"No55-Tenrou-{prefix}{VERSION}.zip"
     tmp = target.with_suffix(".zip.tmp")
     with ZipFile(tmp, "w") as z:
         for name, path in sorted(files.items()):
-            info = ZipInfo(name)
+            info = ZipInfo(name, (2026, 12, 23, 12, 0, 0))
             info.create_system = 0
-            info.external_attr = 0x20
-            z.writestr(info, path.read_bytes(), ZIP_DEFLATED, compresslevel=6)
+            z.writestr(info, path.read_bytes(), ZIP_DEFLATED, compresslevel=5)
     manifest = {}
     with ZipFile(tmp) as z:
+        if sorted(z.namelist()) != sorted(files) or z.testzip() is not None:
+            raise ValueError("Unexpected ZIP contents or invalid CRC")
         for name, path in sorted(files.items()):
             data = z.read(name)
             if data != path.read_bytes():
@@ -104,4 +114,6 @@ def package(output, trees=DIST):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    print(package(parser.parse_args().output))
+    parser.add_argument("--quest-index", type=Path, help="Use the reviewed index to build a game-root ZIP")
+    args = parser.parse_args()
+    print(package(args.output, quest_index=args.quest_index))

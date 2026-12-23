@@ -28,6 +28,7 @@
     "crates/mhgu-sdk/src/monster/hit.rs",
     "crates/mhgu-sdk/src/resource.rs",
     "crates/mhgu-sdk/src/sound.rs",
+    "crates/mhgu-sdk/src/weapon/style/action/motion_bank.rs",
     "docs/validation.md",
     "plugins/frontier-maps/README.md",
     "plugins/frontier-maps/build.rs",

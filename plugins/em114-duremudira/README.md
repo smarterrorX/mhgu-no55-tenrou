@@ -43,7 +43,7 @@ python3 tools/tests/verify_packed_release.py --include-duremudira --include-fron
 
 开发者可单独构建两个插件。天廊与古迹共用地图插件，环境音跟随地图。怪物、任务和专属战斗曲在怪物包中。原表与经典模式门外蓝箱为空，加强模式每位猎人最多领取六瓶特效药。试用版的升级和组队步骤见[玩家说明](PLAY.md)。
 
-### 单独分发 11.1.4
+### 单独分发 11.2.0 LTS 1
 
 [0.23.5 及旧版验收记录](docs/validation.md)
 
@@ -56,6 +56,8 @@ python3 plugins/frontier-maps/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT" --tenro
 python3 plugins/em114-duremudira/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT"
 python3 plugins/em114-duremudira/bundle.py target/no55
 ```
+
+默认输出保留上游两目录结构，适用于合入已有的 `mods`。如需生成可直接合并到游戏根目录的独立包，给最后一条命令附加 `--quest-index "$NO55_INDEX_NRO"`。参数指向单独审查过的任务索引 NRO。打包器校验其 SHA-256 和怪物版本、姿势采样、任务及地图范围。重编索引时需重新做语言、载入与回城验证再更新摘要。该组件仅安装到 `mods/No55-QuestIndex`，不要把它重新编入怪物或重复装载。发行包不附带共享 SDK、其他作者的装备插件和武器表。
 
 从 11.0.5 沿用的[姿势采样](src/pose.rs) 同时供构建器和运行时使用。改动它后需要重新构建怪物 ARC 和插件。两者连同场地按同一版本发布。封包工具检查选招记录和代表片段的 LMT 长度，拦截旧插件与新 ARC 或新插件与旧 ARC 混装。
 
@@ -78,7 +80,7 @@ python3 plugins/em114-duremudira/bundle.py target/no55
 
 ## 安装兼容
 
-玩家使用 [11.1.4 试玩包说明](PLAY.md)。一起安装 Adam 第 4 包和 MHXR Monsters 第 2 包时，先加载全部 Adam 组件，再加载 `mhxr-monsters`。保留现有 Newtype、SDK 和武器配套的相对次序。旧包与其他模组的事件冲突有不同的日志特征，见[技能验证](docs/status.md#adam-事件兼容)。
+玩家使用 [11.2.0 安装及联机说明](PLAY.md)。一起安装 Adam 第 4 包和 MHXR Monsters 第 2 包时，先加载全部 Adam 组件，再加载 `mhxr-monsters`。保留现有 Newtype、SDK 和武器配套的相对次序。加载顺序无法补齐缺失的装备接口，也无法消除不同路径的同号武器定义。旧包与其他模组的事件冲突有不同的日志特征，见[技能验证](docs/status.md#adam-事件兼容)。
 
 ## 游戏内复测
 
@@ -97,6 +99,8 @@ GU 的 `0xCBA54` 把剩余耐久低 12 位与硬直次数装入同一字段，`0
 对象销毁时先解除本体的地面阴影、子特效时钟和跟随单元。最后一个登记对象退出才记录 `[em114-return] bank=source`。其中 `stopped` 是本次要求停止的单元数，`tracked` 和 `pulses` 是本插件剩余记录数。两项归零只能确认这两张表已清空。回城后还要检查 GU 资源表和人物、武器、随从及场景的实际显示。
 
 最后一个雷番退出时，在游戏线程归还本插件持有的两个怪物音效库和按需使用的坏毒音效库。日志 `srqr` 表示实际归还的缓存引用数，通常为 2，坏毒喷雾播放后可为 3。它不代表 GU 队列已播完或释放了多少槽位。再战时检查开场吼声、激光声与对应的 `[em114-sound]` 记录。声音事件日志不能单独证明玩家已听见。战斗曲由原生 BGM 服务管理。此处仅需重新构建内容插件，使用[音效库接口](../../crates/mhgu-sdk/docs/combat.md)无需替换共享运行时。
+
+加强模式另预载一份猎人吼震动作。最后一只退出后在注册表锁外归还缓存。日志 `lmt=1` 表示已归还，`lmt=0` 表示没有持有缓存，经典和原表通常为 0。已绑定到猎人模型的引用由 GU 管理。第二局重新预载。只需重编怪物插件，既有共享运行时无需替换。
 
 ## 战斗开销
 

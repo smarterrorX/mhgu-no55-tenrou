@@ -20,6 +20,11 @@ pub fn preload() {
     unsafe { BANK.preload(0, 0) };
 }
 
+// Called by the final monster destructor, outside the actor registry lock.
+pub(super) fn release() -> bool {
+    unsafe { BANK.release_cached(0) }
+}
+
 fn play(actor: u32, slot: u8) -> bool {
     unsafe {
         let Some(clip) = BANK.encode(actor, 0, slot) else {
