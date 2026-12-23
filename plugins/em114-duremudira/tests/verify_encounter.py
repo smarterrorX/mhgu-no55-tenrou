@@ -298,6 +298,41 @@ def replay(args, number):
     position(local, 850., 0., -275.)
     g.run(UPDATE, QUEST)
     assert not g.run(IGNORE_PUSH, local)
+
+    # The local actor must faint, return to camp alive, then actually re-enter.
+    timer = local + 11072
+    assert g.get(timer) == 0
+    for existing in (0., 120.):
+        # A peer's faint and a normal area change are not a local cart.
+        g.put(peer + 5078, 0)
+        g.run(UPDATE, QUEST)
+        g.put(peer + 5078, 100)
+        byte(scene + 73, 0)
+        byte(local + 4180, 0)
+        g.run(UPDATE, QUEST)
+        byte(scene + 73, 1)
+        byte(local + 4180, 1)
+        g.run(UPDATE, QUEST)
+        assert g.get(timer) == 0
+        g.put(local + 5078, 0)
+        g.run(UPDATE, QUEST)
+        byte(scene + 73, 0)
+        byte(local + 4180, 0)
+        g.put(local + 5078, 100)
+        g.run(UPDATE, QUEST)
+        assert not g.get(timer)
+        byte(scene + 73, 1)
+        g.run(UPDATE, QUEST)
+        assert not g.get(timer)
+        byte(local + 4180, 1)
+        g.cpu.mem_write(timer, struct.pack("<f", existing))
+        g.run(UPDATE, QUEST)
+        assert struct.unpack("<f", g.cpu.mem_read(timer, 4))[0] == max(90., existing)
+        assert g.get(peer + 11072) == 0
+        g.put(timer, 0)
+        g.run(UPDATE, QUEST)
+        assert not g.get(timer)
+    print("Local cart re-entry grants once, never on first entry, peer faint, ordinary transition or area mismatch.")
     print("Item, Prowler, quest restriction, gate and remote actor checks passed.")
 
     controller = g.alloc(224)

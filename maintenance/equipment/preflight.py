@@ -9,6 +9,8 @@ from pathlib import Path
 import re
 import sys
 
+import legacy_levels
+
 SYMBOL = re.compile(rb'mhgu::[A-Z][A-Za-z0-9]+')
 CHECK = {'mhgu::EquipmentEffectV1', 'mhgu::EquipmentManagerV1', 'mhgu::EquipmentManagerStartupV1',
          'mhgu::StrikeWeightsV1', 'mhgu::HunterPartyV1', 'mhgu::EquipmentMenuV1', 'mhgu::EquipmentSessionV2'}
@@ -16,7 +18,7 @@ CHECK |= {'mhgu::MonsterCombatV2','mhgu::MonsterBehaviorV3'}
 FEATURES = {'legacy_levels', 'final_upgrade_price', 'upgrade_points'}
 NRO = {'mhgu-sdk.nro', 'frontier_equipment.nro', 'equipment_newtype.nro', 'nt_gear_session.nro',
        'em114_duremudira.nro', 'frontier_tenrou.nro', 'quest_index.nro', 'tonfa.nro', 'magnet_spike.nro',
-       'adam-weapon-hooks.nro'}
+       'adam-weapon-hooks.nro', 'accel_axe.nro'}
 W_NAMES = ('tonfa', 'magnet_spike')
 
 
@@ -128,7 +130,7 @@ def audit(mods, contracts, reference=None, require_no55=False):
             for p in walk(base):
                 key = p.relative_to(base).as_posix().lower()
                 if key.startswith(('nativenx/plugins/', 'nativenx/table/equipment/weapon/',
-                                   'nativenx/arc/frontier/', 'nativenx/gui/frontier_')):
+                                   'nativenx/arc/no55_ms/', 'nativenx/arc/frontier/', 'nativenx/gui/frontier_')):
                     table[key].append((mod.name, p))
     shadow, plugins, syms, problems, review = {}, {}, {}, [], []
     for name in listing['listed_but_absent']:
@@ -151,6 +153,15 @@ def audit(mods, contracts, reference=None, require_no55=False):
                 problems.append('Duplicate active plugin basename '+plugin)
             plugins[plugin] = dict(mod=name,path=p.relative_to(mods).as_posix(),sha256=sha(p))
             syms[plugin] = {x.decode() for x in SYMBOL.findall(p.read_bytes())}
+    # Keep this check independent of the optional addon. A later Adam update can
+    # restore the large archive even after an earlier repair was verified.
+    if 'em114_duremudira.nro' in plugins:
+        legacy_levels.check_combination(table, sha, problems)
+    if any(folder.name == legacy_levels.ADDON for folder in active):
+        try:
+            legacy_levels.verify(mods, table, plugins)
+        except (ValueError, OSError) as error:
+            problems.append(legacy_levels.ADDON+' requires review. '+str(error))
     key = plugins.get('mhgu-sdk.nro',{}).get('sha256')
     profile = contracts.get('runtimes',{}).get(key)
     if not key:

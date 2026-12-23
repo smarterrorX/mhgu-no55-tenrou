@@ -11,6 +11,8 @@
 | 攻击与全体防御率 | [任务倍率](docs/quest.md#攻防倍率) | 下位 6.10 / 0.68，上位 12.00 / 0.52，G 位 20.50 / 0.40 |
 | 图标 | 167 无独立任务图，借用同族 132 的图 | `10167`，仅影响任务贴图 |
 
+本机猎人首次入场并实际力尽、活着回到营地、再进战区时，通过剑王 SDK 将 GU 回避保护延长至至少 90 运行帧。只触发一次，不延长队友的保护，也不重置怪物动作。
+
 ## 构建与验收
 
 `MHFZ_SDT` 指向本地解压的 `mhfsdt` 二进制表。从仓库根目录运行，按[构建说明](../../docs/build.md)准备 Forge、资源目录与本地 ELF。怪物的 `--vita` 默认为 `research/mhfz/eboot.bin.elf`，原生回放使用 `research/mhgu/main.elf` 和 Unicorn 2。雷番另从 PC 的 `sound/common01.snd` 读取第 35 号请求，见[毒雾声](docs/toxin.md#毒雾声)。生成资源留在各插件的 `dist` 与 `target`。
@@ -43,7 +45,7 @@ python3 tools/tests/verify_packed_release.py --include-duremudira --include-fron
 
 开发者可单独构建两个插件。天廊与古迹共用地图插件，环境音跟随地图。怪物、任务和专属战斗曲在怪物包中。原表与经典模式门外蓝箱为空，加强模式每位猎人最多领取六瓶特效药。试用版的升级和组队步骤见[玩家说明](PLAY.md)。
 
-### 单独分发 11.2.2 JW2
+### 单独分发 11.2.3 JW3
 
 [0.23.5 及旧版验收记录](docs/validation.md)
 
@@ -80,7 +82,7 @@ python3 plugins/em114-duremudira/bundle.py target/no55
 
 ## 安装兼容
 
-玩家使用 [11.2.2 安装及联机说明](PLAY.md)。以剑王 202612231731 整包为基线。现有 Adam 拓展武器会覆盖穿龙棍和磁斩锤控制器与清单，当前运行时还会拒绝扩展字段。旧装备菜单与新版 EquipmentManager 分属不同接口。不要通过调换顺序、清空武器表或改写旧档跳过校验。旧版 Adam 事件情况另见[技能验证](docs/status.md#adam-事件兼容)。
+玩家使用 [11.2.3 安装及联机说明](PLAY.md)。以剑王 202612231731 整包为基线。现有 Adam 拓展武器会覆盖穿龙棍和磁斩锤控制器与清单，当前运行时还会拒绝扩展字段。旧装备菜单与新版 EquipmentManager 分属不同接口。不要通过调换顺序、清空武器表或改写旧档跳过校验。旧版 Adam 事件情况另见[技能验证](docs/status.md#adam-事件兼容)。
 
 ## 游戏内复测
 

@@ -10,6 +10,7 @@
 !/shared.patch
 !/release.json
 !/maintenance/*.py
+!/maintenance/equipment/stage_equipment.pyw
 !*.rs
 !*.md
 !*.toml

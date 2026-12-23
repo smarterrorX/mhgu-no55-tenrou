@@ -2,8 +2,11 @@
 from pathlib import Path
 import json
 import gzip
+import struct
 import tempfile
 import unittest
+from unittest.mock import patch
+import legacy_levels as levels
 from preflight import audit, digest, order, log_summary
 from archive_layers import compare
 
@@ -32,6 +35,70 @@ class Tests(unittest.TestCase):
         (path/self.file).parent.mkdir(parents=True,exist_ok=True)
         (path/self.file).write_text(json.dumps({'weapon':17,'equipments':[item]}),encoding='utf-8')
         (path/'plugins/tonfa.nro').write_bytes(b'mhgu::EquipmentEffectV1\0')
+    def test_incomplete_compat(self):
+        (self.mods/levels.ADDON).mkdir()
+        problem = audit(self.mods, self.rules)['blockers']
+        self.assertTrue(any('Check load order for' in x for x in problem))
+
+    def test_stale_compat(self):
+        # Synthetic layer order with one minimal fixture table, no game assets.
+        source = self.mods/'candidate'
+        source.write_bytes(b'old')
+        key, extra = 'w17/tonfa.json', 'w17/extra.json'
+        prefix = 'nativenx/table/equipment/weapon/'
+        inventory = {
+            prefix+key: [(n, source) for n in [levels.SRC, levels.ADAM, levels.ADDON]],
+            prefix+extra: [(levels.ADAM, source)],
+            'nativenx/arc/frontier/tonfa.arc':
+                [(n, source) for n in [levels.SRC, levels.PAIR, levels.ADAM]],
+        }
+        plugins = {'tonfa.nro': {'mod': levels.PAIR}}
+        with patch.object(levels.arcs, 'EXPECTED', {}), \
+                patch.object(levels, 'TABLES', [(key, extra)]), \
+                patch.object(levels, 'generate', return_value={key:b'expected'}):
+            with self.assertRaisesRegex(ValueError, 'Stale'):
+                levels.verify(self.mods, inventory, plugins)
+            source.write_bytes(b'expected')
+            levels.verify(self.mods, inventory, plugins)
+            with self.assertRaisesRegex(ValueError, 'controller'):
+                levels.verify(self.mods, inventory, {})
+            del inventory[prefix+extra]
+            with self.assertRaisesRegex(ValueError, 'load order'):
+                levels.verify(self.mods, inventory, plugins)
+
+    def test_old_archive_below_overlay(self):
+        inventory = {'nativenx/arc/frontier/magnet_spike.arc':
+                     [('old', levels.arcs.DLC_HASH), ('new', 'another-file')]}
+        problems = []
+        levels.check_combination(inventory, str, problems)
+        self.assertEqual(len(problems), 1)
+
+    def test_keep_original_mip_bytes(self):
+        # A square 4x4 resource with 3 levels and a padded third level.
+        header = b'TEX\0' + bytes(4)
+        pixels = bytes(range(96))
+        image = (header + struct.pack('<6I', 3 | (4 << 6) | (4 << 19), 0x10701,
+                                      len(pixels), 0, 64, 80) + pixels)
+        expected = (header + struct.pack('<5I', 2 | (2 << 6) | (2 << 19), 0x10701,
+                                         32, 0, 16) + pixels[64:])
+        self.assertEqual(levels.arcs.trim_texture(image, limit=2), expected)
+        self.assertIs(levels.arcs.trim_texture(image, limit=4), image)
+        with self.assertRaises(AssertionError):
+            levels.arcs.trim_texture(image[:-1], limit=2)
+
+    def test_require_compat_archive(self):
+        with patch.object(levels, 'TABLES', []):
+            with self.assertRaisesRegex(ValueError, 'Missing or modified archive'):
+                levels.verify(self.mods, {}, {})
+
+    def test_reject_unreviewed_table(self):
+        name = levels.TABLES[0][0]
+        source = self.mods/levels.SRC/levels.REL/name
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b'[]')
+        with self.assertRaisesRegex(ValueError, 'Unreviewed'):
+            levels.generate(self.mods)
+
     def test_defaults(self):
         (self.mods/'_disabled').mkdir()
         self.assertIn('_disabled',order(self.mods)[1]['disabled'])

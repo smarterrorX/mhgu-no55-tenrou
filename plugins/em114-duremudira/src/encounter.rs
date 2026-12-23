@@ -1,7 +1,7 @@
 //! The three Tenrou hunts. GU owns area changes, kill credit, rewards and network play.
 
 mod supply;
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use forge::{imgui, sys::imgui::ImVec2};
 use mhgu_sdk::{hunter::Hunter, stage, weapon::style::movement};
 
@@ -10,6 +10,8 @@ pub const HIGH_QUEST: u32 = 11_010_016;
 const QUESTS: [u32; 3] = [LOW_QUEST, HIGH_QUEST, 11_010_017];
 const FAINT_LIMIT: u8 = 5;
 const GATE: f32 = 4200.;
+// Quest callbacks run on the game thread. Keep no hunter pointer across the cart.
+static RETURN: AtomicU8 = AtomicU8::new(0);
 static TOXIN_HINT: AtomicU32 = AtomicU32::new(0);
 
 // GU 1.4 sQuest, sGameControl and sPlayer. Borrow only in the native game-thread
@@ -48,6 +50,7 @@ unsafe fn start(quest: u32) -> u32 {
     crate::toxin::reset();
     crate::settings::begin_quest();
     supply::reset();
+    RETURN.store(0, Ordering::Relaxed);
     let result = original!(quest);
     if unsafe { zero_pay_hunt(quest) } {
         // Initialize once. GU still owns local and remote faint processing,
@@ -213,6 +216,31 @@ unsafe fn can_use(actor: u32, item: u32, out: u32) -> u32 {
     original!(actor, item, out)
 }
 
+// A returning hunter can be targeted while the area fade still owns input.
+// Require a full local cart cycle. Do not restart a combo or delay other players.
+fn cart_return(hunt: &Hunt, local: Hunter<'_>) {
+    const ENTERED: u8 = 1;
+    const FAINTED: u8 = 2;
+    const AT_CAMP: u8 = 3;
+    if hunt.clear || local.area() != hunt.area {
+        return;
+    }
+    let before = RETURN.load(Ordering::Relaxed);
+    let after = match (before, hunt.area, unsafe { local.is_alive() }) {
+        (ENTERED, 1, false) => FAINTED,
+        (FAINTED, 0, true) => AT_CAMP,
+        (AT_CAMP, 1, true) => {
+            // GU takes the longer of this and any native protection already present.
+            unsafe { movement::grant_evade_invulnerability(local.actor_address(), 90.) };
+            forge::log::prelude::info!("[em114-reentry] local cart, guard=90");
+            ENTERED
+        }
+        (0, 1, true) => ENTERED,
+        _ => return,
+    };
+    RETURN.store(after, Ordering::Relaxed);
+}
+
 #[forge::hook(offset = 0x39f8b8)]
 unsafe fn update(quest: u32) -> u32 {
     let result = original!(quest);
@@ -222,6 +250,9 @@ unsafe fn update(quest: u32) -> u32 {
         .as_ref()
         .and_then(|_| unsafe { Hunter::local() })
         .filter(|h| h.is_quest());
+    if let (Some(hunt), Some(local)) = (&hunt, local) {
+        cart_return(hunt, local);
+    }
     let seconds = crate::toxin::update(
         local,
         hunt.as_ref().is_some_and(|h| h.area == 1 && !h.clear)
