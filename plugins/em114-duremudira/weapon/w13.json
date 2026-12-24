@@ -1,0 +1,23 @@
+{
+  "weapon": 13,
+  "equipments": [
+    {
+      "id": 16713,
+      "name": "皇冰棍【断云】",
+      "details": "以天廊发现的未知技术制成的操虫棍。\n构造便于改装。\n以贯穿云层的高塔为形打造的长棍。",
+      "rarity": 7,
+      "price": 9600,
+      "archive": "arc\\frontier\\no55\\t16713",
+      "model": "weapon\\frontier\\no55\\t16713",
+      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "sound_request": 84,
+      "element": 5,
+      "insect_type": 1,
+      "levels": [
+        {"attack": 125, "affinity": 15, "slots": 0, "element_value": 19, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 5], [21362, 2], [329, 3]]}},
+        {"attack": 210, "affinity": 15, "slots": 0, "element_value": 29, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 7], [21321, 2], [31467, 1], [334, 3]]}},
+        {"attack": 315, "affinity": 15, "slots": 1, "element_value": 39, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    }
+  ]
+}

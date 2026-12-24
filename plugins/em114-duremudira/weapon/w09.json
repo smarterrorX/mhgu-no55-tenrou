@@ -1,0 +1,24 @@
+{
+  "weapon": 9,
+  "equipments": [
+    {
+      "id": 16709,
+      "name": "皇冰铳枪【极夜】",
+      "details": "以天廊发现的未知技术制成的铳枪。\n构造便于改装。\n即使炮管炽热，刃上的霜也不融。",
+      "rarity": 7,
+      "price": 9600,
+      "archive": "arc\\frontier\\no55\\t16709",
+      "model": "weapon\\frontier\\no55\\t16709",
+      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "offhand_model": "weapon\\frontier\\no55\\t16709_off",
+      "sound_request": 150,
+      "element": 5,
+      "shoot_type": 1,
+      "levels": [
+        {"attack": 130, "affinity": 5, "slots": 0, "element_value": 19, "sharpness_type": 12, "sharpness_level": 4, "shoot_level": 1, "upgrade_recipe": {"materials": [[34893, 5], [26759, 2], [329, 3]]}},
+        {"attack": 215, "affinity": 5, "slots": 1, "element_value": 28, "sharpness_type": 18, "sharpness_level": 9, "shoot_level": 2, "upgrade_recipe": {"materials": [[34893, 7], [21402, 2], [31662, 1], [334, 3]]}},
+        {"attack": 320, "affinity": 5, "slots": 2, "element_value": 38, "sharpness_type": 129, "sharpness_level": 10, "shoot_level": 4}
+      ]
+    }
+  ]
+}

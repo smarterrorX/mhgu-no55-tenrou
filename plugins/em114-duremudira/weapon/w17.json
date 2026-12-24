@@ -1,0 +1,23 @@
+{
+  "weapon": 17,
+  "equipments": [
+    {
+      "id": 16717,
+      "name": "皇冰穿龙棍【流电】",
+      "details": "以天廊发现的未知技术制成的穿龙棍。\n构造便于改装。\n冰晶下的机关将冲力注入拳锋。",
+      "rarity": 7,
+      "price": 9600,
+      "archive": "arc\\frontier\\no55\\t16717",
+      "model": "weapon\\frontier\\no55\\t16717",
+      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "offhand_model": "weapon\\frontier\\no55\\t16717_off",
+      "effects": ["frontier_tf:trial_sound"],
+      "element": 5,
+      "levels": [
+        {"attack": 110, "affinity": 15, "slots": 0, "element_value": 19, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 5], [26758, 2], [329, 3]]}},
+        {"attack": 195, "affinity": 15, "slots": 1, "element_value": 28, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 7], [21411, 2], [31661, 1], [334, 3]]}},
+        {"attack": 300, "affinity": 15, "slots": 2, "element_value": 38, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    }
+  ]
+}

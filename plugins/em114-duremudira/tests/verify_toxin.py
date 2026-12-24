@@ -352,7 +352,9 @@ def medicine(args, rows):
 
     directory = args.native / "table/item"
     manifest = directory / "duremudira.json"
-    [item] = json.loads(manifest.read_bytes())["items"]
+    items = json.loads(manifest.read_bytes())["items"]
+    [item] = [v for v in items if v.get("supply")]
+    assert len(items) == 31 and not any(x.get("show_window") for x in items if x is not item)
     med = item["id"]
     assert med == 20000 + 0x29B2 and item["max_carry"] == 6 and item["supply"]
     # The SDK helper loads its own default path. Use the selected SDK
@@ -452,6 +454,45 @@ def medicine(args, rows):
     assert g.get(h + 10320) & 0x30 == 0x20
     drink(med, 0)
     print("Tower-only medicine, 14 weapon tables x 2 actions, blue box: 0 -> 6 -> 5, DEF restored, thunder preserved.")
+
+    # The next handler is the SDK's custom_pouch writer. Verify the exact
+    # contents visible during serialization and after control comes back.
+    save, finish = 0x19E180, 0x6A1674
+    assert save in g.trampolines and finish in g.trampolines
+    observed = []
+    def snapshot(p, stream, *_):
+        observed.append(bytes(g.cpu.mem_read(p + 26, 50 * 4)))
+        return stream
+    g.replace(g.trampolines[save], snapshot)
+    g.replace(g.trampolines[finish], lambda *_: 73)
+    g.write(bag + 26 + 4*31, "HH", 34893, 15)
+    g.write(bag + 26 + 4*49, "HH", med, 1)
+    def pouch():
+        return bytes(g.cpu.mem_read(bag + 26, 50 * 4))
+    active = pouch()
+    expired = bytes(4) + active[4:-4] + bytes(4)
+    assert g.run(save, bag, 901) == 901 and observed[-1] == expired
+    assert pouch() == active
+    g.write(QUEST + 5736, "B", 4)
+    g.run(UPDATE, QUEST)
+    g.write(QUEST + 5736, "B", 1)
+    g.run(UPDATE, QUEST)
+    assert pouch() == active
+    def end(*_):
+        g.put(QUEST + 80, 3)
+        return 0
+    g.replace(g.trampolines[UPDATE], end)
+    g.run(UPDATE, QUEST)
+    assert pouch() == expired
+    g.cpu.mem_write(bag + 26, active)
+    assert g.run(finish, 0) == 73 and pouch() == expired
+    g.cpu.mem_write(bag + 26, active)
+    g.put(QUEST + 80, 0)
+    assert g.run(save, bag, 902) == 902 and observed[-1] == expired and pouch() == expired
+    g.cpu.mem_write(bag + 26, active)
+    g.run(START, QUEST)
+    assert pouch() == expired
+    print("Supply expiry: 50-slot snapshot, active 4 -> 1, clear, result, late save and next start. Iron preserved.")
 
 
 def plume(args, rows):

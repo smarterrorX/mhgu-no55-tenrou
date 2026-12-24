@@ -6,6 +6,7 @@
 | --- | --- |
 | [发布记录](CHANGELOG.md) · [源码版本](release.json) | 上游提交、重放树、补丁校验和、单独任务索引校验和 |
 | [极傲皇冰龙](plugins/em114-duremudira/README.md) · [游玩与设置](plugins/em114-duremudira/PLAY.md) | 任务编号、平衡、原表与经典及加强模式、构建步骤 |
+| [天廊工房](plugins/em114-duremudira/docs/weapons.md) | 31 种素材、17 类武器、三级配方和同队显示 |
 | [天廊](plugins/frontier-maps/docs/tenrou.md) | m71 地图、补给、照明、碰撞、入口与楼梯结算 |
 | [独立任务索引](separate/quest-index/README.md) | 可选的 GU 多语言任务预载过滤器，单独构建，单独回退 |
 | [开发与重放](MAINTENANCE.md) · [公开前检查](PUBLISHING.md) | 本地验证、上游升级、PR 预演与发布边界 |

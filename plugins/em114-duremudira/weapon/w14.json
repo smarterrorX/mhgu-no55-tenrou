@@ -1,0 +1,24 @@
+{
+  "weapon": 14,
+  "equipments": [
+    {
+      "id": 16714,
+      "name": "皇冰盾斧【封门】",
+      "details": "以天廊发现的未知技术制成的盾斧。\n构造便于改装。\n巨盾合拢，宛如紧闭的天廊之门。",
+      "rarity": 7,
+      "price": 9600,
+      "archive": "arc\\frontier\\no55\\t16714",
+      "model": "weapon\\frontier\\no55\\t16714",
+      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "offhand_model": "weapon\\frontier\\no55\\t16714_off",
+      "sound_request": 80,
+      "element": 5,
+      "bin_type": 0,
+      "levels": [
+        {"attack": 135, "affinity": 5, "slots": 0, "element_value": 20, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 5], [25747, 2], [329, 3]]}},
+        {"attack": 220, "affinity": 5, "slots": 0, "element_value": 30, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 7], [21408, 2], [31661, 1], [334, 3]]}},
+        {"attack": 325, "affinity": 5, "slots": 1, "element_value": 40, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    }
+  ]
+}

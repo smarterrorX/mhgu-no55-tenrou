@@ -1,0 +1,24 @@
+{
+  "weapon": 11,
+  "equipments": [
+    {
+      "id": 16711,
+      "name": "冥皇双剑【雪与毒】",
+      "details": "以天廊发现的未知技术制成的双剑。\n构造便于改装。\n一刃凝冰，另一刃则渗出剧毒。",
+      "rarity": 7,
+      "price": 9600,
+      "archive": "arc\\frontier\\no55\\t16711",
+      "model": "weapon\\frontier\\no55\\t16711",
+      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "offhand_model": "weapon\\frontier\\no55\\t16711_off",
+      "sound_request": 0,
+      "element": 5,
+      "element2": 6,
+      "levels": [
+        {"attack": 115, "affinity": 10, "slots": 0, "element_value": 18, "sharpness_type": 12, "sharpness_level": 4, "element_value2": 15, "upgrade_recipe": {"materials": [[34893, 5], [21272, 2], [329, 3]]}},
+        {"attack": 200, "affinity": 10, "slots": 1, "element_value": 27, "sharpness_type": 18, "sharpness_level": 9, "element_value2": 22, "upgrade_recipe": {"materials": [[34893, 7], [26753, 2], [31469, 1], [334, 3]]}},
+        {"attack": 305, "affinity": 10, "slots": 2, "element_value": 36, "sharpness_type": 129, "sharpness_level": 10, "element_value2": 30}
+      ]
+    }
+  ]
+}

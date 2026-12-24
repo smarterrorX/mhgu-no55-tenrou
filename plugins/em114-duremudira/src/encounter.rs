@@ -49,7 +49,7 @@ unsafe fn zero_pay_hunt(quest: u32) -> bool {
 unsafe fn start(quest: u32) -> u32 {
     crate::toxin::reset();
     crate::settings::begin_quest();
-    supply::reset();
+    supply::reset(unsafe { tenrou(quest).is_some() });
     RETURN.store(0, Ordering::Relaxed);
     let result = original!(quest);
     if unsafe { zero_pay_hunt(quest) } {
@@ -243,7 +243,12 @@ fn cart_return(hunt: &Hunt, local: Hunter<'_>) {
 
 #[forge::hook(offset = 0x39f8b8)]
 unsafe fn update(quest: u32) -> u32 {
+    let active = unsafe { tenrou(quest).is_some() && read::<u8>(quest, 80) == 2 };
     let result = original!(quest);
+    // A change of area, a faint, or a host switch alone is not a quest exit.
+    if active && unsafe { read::<u8>(quest, 80) != 2 } {
+        supply::expire();
+    }
     TOXIN_HINT.store(0, Ordering::Relaxed);
     let hunt = unsafe { Hunt::current() }.filter(|h| h.quest == quest);
     let local = hunt
@@ -297,6 +302,7 @@ unsafe fn update(quest: u32) -> u32 {
 // controller+188, then 6A1674 handles fanfare, fade, and normal result routing.
 #[forge::hook(offset = 0x6a1674)]
 unsafe fn finish(controller: u32) -> u32 {
+    supply::expire();
     let quick = controller != 0
         && unsafe { read::<u8>(controller, 7) == 0 && read::<i32>(controller, 188) > 0 }
         && unsafe { Hunt::current() }.is_some_and(|hunt| {

@@ -1,4 +1,4 @@
-"""Execute the retail GU corpse, empty item selection and quest reward paths."""
+"""Execute the retail GU corpse, material selection and quest reward paths."""
 from pathlib import Path
 import struct
 
@@ -38,22 +38,29 @@ def replay(elf, native, arc, number, bank_id):
     stub(0x7AF3A0, g.alloc)
     stub(0x37C384, g.alloc)
     stub(0x13EFE30, lambda dest, src, n, *_: c.mem_write(dest, bytes(c.mem_read(src, n))))
-    # Load and evaluate each distinct REM through the retail main-lane entry.
+    # Drive *both* retail entry points, including the guaranteed first item.
     stub(0x381FEC, lambda *_: 2)
-    stub(0x3F8344, lambda *_: (_ for _ in ()).throw(AssertionError("unexpected reward roll")))
+    stub(0x3F8344, lambda *_: roll)
     table, owner, out, entries = (g.alloc(n) for n in (64, 32, 4, 8))
     g.put(out, entries)
     g.put(QUEST + 172, table)
     qdl = member(quest, rf"loc\quest\questLink\questLink_{number}")
-    for lane in range(8, 13):
-        field = 12 + 20 * lane
+    found = set()
+    for lane in range(2):
+        field = 12 + 20 * (lane + 8)
         key = qdl[field:field + 16].split(b"\0")[0].decode()
         rem = member(quest, rf"quest\rem\{key}", 0x5B3C302D)
         res = resource(rem, 0x39C8F4, 112)
-        g.put(table + 36, res)
-        c.mem_write(entries, b"\xff" * 8)
-        g.run(0x381D30, owner, 0, out, 2)
-        assert c.mem_read(entries, 8) == bytes(8)
+        g.put(table + 36 + 4 * lane, res)
+        expected = [(item, n) for i in range(rem[9])
+                    for item, n, weight in [struct.unpack_from("<HBB", rem, 24 + 4*i)]
+                    for _ in range(weight)]
+        assert len(expected) == 100 and expected[0] == ((34893, 15), (21426, 5))[lane]
+        for roll, pair in enumerate(expected):
+            g.run(0x381D30, owner, lane, out, 2)
+            assert struct.unpack("<4H", c.mem_read(entries, 8)) == (*expected[0], *pair)
+            found.add(pair[0])
+    assert len(found) == 24 and 30674 not in found
 
     actor, status = g.alloc(52000), g.alloc(30000)
     g.put(actor + 5160, status)
@@ -67,8 +74,8 @@ def replay(elf, native, arc, number, bank_id):
     banks = g.alloc(20)
     for i in range(5):
         data = member(arc, rf"enemy\hagi\hagi_s{i}_em114_00", 0x33A84E14)
-        assert len(data) == 346 and data[4:6] == b"\x01\x00" and data[8] == 255
-        assert data[26:] == b"\xff\xff\0\0" * 80
+        assert len(data) == 346 and data[4:6] == b"\x08\x00" and data[8] == 255
+        assert data[54:] == b"\xff\xff\0\0" * 73
         g.put(banks + i * 4, resource(data, 0x39AD9C, 456))
     g.run(0x70D20, actor, banks)
     c.mem_write(status + 428, struct.pack("<ff", 1., 1.))
@@ -84,15 +91,26 @@ def replay(elf, native, arc, number, bank_id):
     assert struct.unpack("<3f", c.mem_read(point + 4, 12)) == (20., 10., 50.)
     assert struct.unpack("<f", c.mem_read(point + 68, 4)) == (450.,)
     item, quantity = g.alloc(2), g.alloc(1)
-    # No RNG or reroll is permitted on an immediate terminator.
-    assert g.run(0x319318, point, item, quantity) == 0
-    assert g.half(item) == c.mem_read(quantity, 1)[0] == 0
+    fz = (0x2cc9, 0x2cca, 0x2ccb, 0x2ccc, 0x2ccd, 0x2d8d, 0x2d8e)
+    expected = [20000 + ident for ident, w in zip(fz, (8, 4, 22, 30, 16, 10, 10)) for _ in range(w)]
+    for roll, ident in enumerate(expected):
+        assert g.run(0x319318, point, item, quantity) == 1
+        assert g.half(item) == ident and c.mem_read(quantity, 1)[0] == 1
     hunter, methods = g.alloc(13100), g.alloc(944)
     award, message = g.alloc(4), g.alloc(4)
     g.put(hunter, methods)
     g.put(methods + 868, award)
     g.put(methods + 940, message)
     c.mem_write(hunter + 12974, struct.pack("<H", g.half(point + 76)))
+    # The nameplate queries the item's rarity and icon. Give it a real row.
+    info, res, data = (g.alloc(n) for n in (128, 128, 32000 * 56))
+    g.put(0x18583A8, info)
+    g.put(info + 28, res)
+    g.put(res + 100, 32000)
+    g.put(res + 108, data)
+    for ident in set(expected):
+        g.put(data + 56 * ident + 8, ident)
+        c.mem_write(data + 56 * ident + 13, bytes((5, 99)))
     received, rng = [], []
     stub(award, lambda _, what, bag, qty: received.append((what, bag, qty)))
     stub(0x276278, lambda *_: hunter)
@@ -100,16 +118,15 @@ def replay(elf, native, arc, number, bank_id):
         stub(pc, lambda *_: 0)
     stub(0x3F8344, lambda *_: rng.append(1) or 0)
     for left in (3, 2, 1, 0, 0):
-        assert g.run(0x2E07C4, hunter, 1, 0) == 0
-        assert g.half(point + 78) == left and not received
-        # GU checks the extra-carve skill once when the fourth use expires.
-        assert len(rng) == int(left == 0)
+        g.run(0x2E07C4, hunter, 1, 0)
+        assert g.half(point + 78) == left and len(received) == 4 - left, (left, received)
+    assert all(expected[0] in x for x in received), received
     # Negative control. An absent body index would have returned item 1716.
     g.put(point + 56, 0x159FB20)
     assert g.run(0x319318, point, item, quantity) == 1
     assert g.half(item) == 1716 and c.mem_read(quantity, 1)[0] == 1
-    print(f"{number}: 5 empty reward links, PSB {bank_id}, body radius 450, "
-          "4 uses, zero items, no retries, fallback control 1716.")
+    print(f"{number}: 200 reward rolls, PSB {bank_id}, body radius 450, "
+          "100 body rolls, 4 uses, 4 drops, fallback control 1716.")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,22 @@
+{
+  "weapon": 16,
+  "equipments": [
+    {
+      "id": 16716,
+      "name": "皇冰磁斩锤【极光】",
+      "details": "以天廊发现的未知技术制成的磁斩锤。\n构造便于改装。\n两端的寒光随磁力的流动而变幻。",
+      "rarity": 7,
+      "price": 9600,
+      "archive": "arc\\frontier\\no55\\t16716",
+      "model": "weapon\\frontier\\no55\\t16716",
+      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "effects": ["frontier_ms:trial_sound"],
+      "element": 5,
+      "levels": [
+        {"attack": 130, "affinity": 5, "slots": 0, "element_value": 21, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 5], [25324, 2], [329, 3]]}},
+        {"attack": 215, "affinity": 5, "slots": 0, "element_value": 31, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 7], [26754, 2], [31466, 1], [334, 3]]}},
+        {"attack": 320, "affinity": 5, "slots": 1, "element_value": 42, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    }
+  ]
+}

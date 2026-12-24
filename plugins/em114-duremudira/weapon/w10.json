@@ -1,0 +1,24 @@
+{
+  "weapon": 10,
+  "equipments": [
+    {
+      "id": 16710,
+      "name": "皇冰弓【残星】",
+      "details": "以天廊发现的未知技术制成的弓。\n构造便于改装。\n弓弦震颤时，冰屑如星点散落。",
+      "rarity": 7,
+      "price": 9600,
+      "archive": "arc\\frontier\\no55\\t16710",
+      "model": "weapon\\frontier\\no55\\t16710",
+      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "offhand_model": "weapon\\frontier\\no55\\t16710_off",
+      "sound_request": 141,
+      "pwl": {"gmk_mot_no": 20, "disp_type": 0, "carry_type": 0, "sub_param": [0, 0, 0, 0]},
+      "element": 5,
+      "levels": [
+        {"attack": 115, "affinity": 15, "slots": 0, "element_value": 16, "arc_shot": 1, "charge_levels": 3, "charge_shots": [1, 2, 3, 4], "coatings": [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1], "upgrade_recipe": {"materials": [[34893, 5], [26757, 2], [329, 3]]}},
+        {"attack": 200, "affinity": 15, "slots": 1, "element_value": 24, "arc_shot": 1, "charge_levels": 3, "charge_shots": [2, 3, 4, 5], "coatings": [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1], "upgrade_recipe": {"materials": [[34893, 7], [21405, 2], [31467, 1], [334, 3]]}},
+        {"attack": 305, "affinity": 15, "slots": 2, "element_value": 32, "arc_shot": 1, "charge_levels": 3, "charge_shots": [3, 4, 5, 5], "coatings": [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1]}
+      ]
+    }
+  ]
+}

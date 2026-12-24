@@ -11,9 +11,10 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parents[1] / "tools"))
 from frontier_quest import members, quest_messages
 from quest import titles
+from gear.catalogue import SKINS, KINDS, verify as verify_gear
 from package_release import DUREMUDIRA, FRONTIER_MAPS, MAPS_FOLDER, MONSTERS_FOLDER
 
-VERSION = "11.2.3-JW3"
+VERSION = "11.3.0"
 INDEX = "No55-QuestIndex/romfs/nativeNX/plugins/quest_index.nro"
 INDEX_SHA256 = "c5b7c379862aa26b76eb991719c80aecc10f0b663dceb96cc109a00c9be1789b"
 BASE = "romfs/nativeNX/"
@@ -60,7 +61,7 @@ def collect(trees):
     files = {f"{MONSTERS_FOLDER}/No55.md": ROOT / "PLAY.md"}
     paths = set()
     for folder, tree, plugin, count in zip(
-        (MONSTERS_FOLDER, MAPS_FOLDER), trees, (DUREMUDIRA, TENROU), (38, 28), strict=True
+        (MONSTERS_FOLDER, MAPS_FOLDER), trees, (DUREMUDIRA, TENROU), (38 + len(SKINS) + len(KINDS), 28), strict=True
     ):
         native = tree.resolve() / BASE
         overlay = {p.relative_to(native).as_posix(): p for p in native.rglob("*") if p.is_file()}
@@ -77,6 +78,9 @@ def collect(trees):
                     or b"forge_onImGuiRender" in data or b"adam::" in data):
                 raise ValueError(f"Rebuild {plugin}")
             check_motion_clock(data, overlay["arc/enemy/em114_00.arc"])
+            verify_gear(native)
+            if b"[em114-gear] trial profiles" not in data or b"[em114-supply] expired" not in data:
+                raise ValueError("Rebuild the No.55 loadout and quest-only supply handlers")
             if overlay["table/item/duremudira.json"].read_bytes() != (ROOT / "materials.json").read_bytes():
                 raise ValueError("Rebuild the item manifest")
             for quest, attack, defense in ((11010015, 96, 89), (11010016, 120, 116), (11010017, 139, 126)):
@@ -112,7 +116,7 @@ def package(output, trees=DIST, *, quest_index=None):
     tmp = target.with_suffix(".zip.tmp")
     with ZipFile(tmp, "w") as z:
         for name, path in sorted(files.items()):
-            info = ZipInfo(name, (2026, 12, 23, 12, 0, 0))
+            info = ZipInfo(name, (2026, 12, 24, 12, 0, 0))
             info.create_system = 0
             z.writestr(info, path.read_bytes(), ZIP_DEFLATED, compresslevel=5)
     manifest = {}

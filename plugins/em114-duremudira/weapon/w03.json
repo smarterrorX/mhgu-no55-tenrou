@@ -1,0 +1,24 @@
+{
+  "weapon": 3,
+  "equipments": [
+    {
+      "id": 16703,
+      "name": "皇冰枪【寒锋】",
+      "details": "以天廊发现的未知技术制成的长枪。\n构造便于改装。\n枪尖凝着近乎透明的冰晶。",
+      "rarity": 7,
+      "price": 9600,
+      "archive": "arc\\frontier\\no55\\t16703",
+      "model": "weapon\\frontier\\no55\\t16703",
+      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "offhand_model": "weapon\\frontier\\no55\\t16703_off",
+      "sound_request": 154,
+      "pwl": {"gmk_mot_no": 0, "disp_type": 3, "carry_type": 0, "sub_param": [0, 0, 0, 0]},
+      "element": 5,
+      "levels": [
+        {"attack": 130, "affinity": 10, "slots": 0, "element_value": 21, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 5], [25747, 2], [329, 3]]}},
+        {"attack": 215, "affinity": 10, "slots": 0, "element_value": 31, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 7], [21418, 2], [31468, 1], [334, 3]]}},
+        {"attack": 320, "affinity": 10, "slots": 1, "element_value": 42, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    }
+  ]
+}

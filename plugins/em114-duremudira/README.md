@@ -1,6 +1,6 @@
 # 极傲皇冰龙 No.55
 
-本插件移植 MHF-Z 的「極み傲るドゥレムディラ」。到集会所下位 ★3 接「远古的天穹之塔」、上位 ★7 接「童话：永生的巫女与禁忌的门番」，或到猎人酒场 G ★4 接「轰鸣于忘却彼方的致死雷电」，从任务板左侧的出发点进入天廊。沿初始朝向直走，直接穿过大门。限时 50 分钟讨伐，击杀后经对面大门到楼梯，全员到齐加速结算。三档分别随原版 `10334`、`10701`、`11408` 解锁。三档契约金依次为 1,200、1,600、2,900 z。全队累计五次力尽失败，猫饭保险沿用 GU。试玩版不发任务报酬。尸体可剥取四次，不产出素材。
+本插件移植 MHF-Z 的「極み傲るドゥレムディラ」。到集会所下位 ★3 接「远古的天穹之塔」、上位 ★7 接「童话：永生的巫女与禁忌的门番」，或到猎人酒场 G ★4 接「轰鸣于忘却彼方的致死雷电」，从任务板左侧的出发点进入天廊。沿初始朝向直走，直接穿过大门。限时 50 分钟讨伐，击杀后经对面大门到楼梯，全员到齐加速结算。三档分别随原版 `10334`、`10701`、`11408` 解锁。三档契约金依次为 1,200、1,600、2,900 z。全队累计五次力尽失败，猫饭保险沿用 GU。结算提供两组共 24 种素材，本体基础剥取四次，另有 7 种素材。可在[天廊工房](docs/weapons.md)生产 17 个类别的 20 把武器，均可强化至 Lv.3。
 
 | 内容 | 原作 | GU |
 | --- | --- | --- |
@@ -16,6 +16,8 @@
 ## 构建与验收
 
 `MHFZ_SDT` 指向本地解压的 `mhfsdt` 二进制表。从仓库根目录运行，按[构建说明](../../docs/build.md)准备 Forge、资源目录与本地 ELF。怪物的 `--vita` 默认为 `research/mhfz/eboot.bin.elf`，原生回放使用 `research/mhgu/main.elf` 和 Unicorn 2。雷番另从 PC 的 `sound/common01.snd` 读取第 35 号请求，见[毒雾声](docs/toxin.md#毒雾声)。生成资源留在各插件的 `dist` 与 `target`。
+
+武器转换使用 Rust、NumPy 和本地爆速斧归档。将 `NO55_PYTHON` 设为装有 NumPy 的 Python 解释器，`NO55_XR_ARCHIVE` 指向已有的 `4-xr-weapons/romfs/nativeNX/arc/xr/accel_axe.arc`。雷番不分发控制器或共享 SDK。详见[工房构建、素材与联机验收](docs/weapons.md)。
 
 ```sh
 python3 plugins/mhgu-sdk-runtime/package.py
@@ -34,22 +36,22 @@ python3 plugins/em114-duremudira/tests/verify_encounter.py
 python3 plugins/frontier-maps/tests/verify_tenrou.py --replay
 ```
 
-单独测试启用 Forge、SDK、`plugins/frontier-maps/dist/frontier-maps` 和 `plugins/em114-duremudira/dist/em114-duremudira`。合包时先按构建说明准备基础包，再给打包器和验收脚本都传入下列两个参数。
+单独测试启用 Forge、SDK、`plugins/frontier-maps/dist/frontier-maps` 和 `plugins/em114-duremudira/dist/em114-duremudira`。完整工房还需要霸种冥雷龙已登记的飞龙种素材以及三类扩展武器的控制器。合包时准备这些组件和基础包，打包器与验收脚本使用相同参数。
 
 ```sh
-python3 tools/package_release.py --include-duremudira --include-frontier-maps
-python3 tools/tests/verify_packed_release.py --include-duremudira --include-frontier-maps
+python3 tools/package_release.py --include-duremudira --include-frontier-maps --include-supremacy-doragyurosu --include-magnet-spike --include-tonfa --include-accel-axe
+python3 tools/tests/verify_packed_release.py --include-duremudira --include-frontier-maps --include-supremacy-doragyurosu --include-magnet-spike --include-tonfa --include-accel-axe
 ```
 
 怪物和任务归入 `2-frontier-monsters`，地图归入 `3-frontier-maps`。更新旧版时保留其他怪物，用同一份 `frontier_maps.nro` 注册古迹与天廊。不要同时加载整合版和独立试作版。
 
 开发者可单独构建两个插件。天廊与古迹共用地图插件，环境音跟随地图。怪物、任务和专属战斗曲在怪物包中。原表与经典模式门外蓝箱为空，加强模式每位猎人最多领取六瓶特效药。试用版的升级和组队步骤见[玩家说明](PLAY.md)。
 
-### 单独分发 11.2.3 JW3
+### 单独分发 11.3.0
 
 [0.23.5 及旧版验收记录](docs/validation.md)
 
-怪物与地图按上游路径分开构建，共用现有 SDK。下列命令只生成怪物与地图。
+怪物与地图按上游路径分开构建，共用现有 SDK。下列命令生成含工房的怪物包和独立地图包。
 
 基础整包自带 m70 时，用下列步骤生成两个可直接合并的文件夹。不要覆盖已安装的 SDK 或 `frontier_maps.nro`。先设置 `DUREMUDIRA_BLENDER` 为本机 Blender 可执行文件路径以重现高清包。未设置时保留普通转换器输出。仅构建期需要 Blender，见[曲面和 PNG 工程](docs/geometry.md#高清试玩包)。
 
@@ -82,7 +84,7 @@ python3 plugins/em114-duremudira/bundle.py target/no55
 
 ## 安装兼容
 
-玩家使用 [11.2.3 安装及联机说明](PLAY.md)。以剑王 202612231731 整包为基线。旧 Adam-MHGU-拓展武器会覆盖穿龙棍、磁斩锤的控制器与清单，部分扩展字段超出本次运行时支持范围。新版 Adam 武器配套和新增武器合集另行验证。联机前检查两把试作型的等级、归档合并和多把大型武器并用时的资源占用。旧装备菜单与新版 EquipmentManager 分属不同接口。不要通过调换顺序、清空武器表或改写旧档跳过校验。旧版 Adam 事件情况另见[技能验证](docs/status.md#adam-事件兼容)。
+玩家使用 [11.3.0 安装及联机说明](PLAY.md)。以剑王 202612231731 整包为基线。旧 Adam-MHGU-拓展武器会覆盖穿龙棍、磁斩锤的控制器与清单，部分扩展字段超出本次运行时支持范围。新版 Adam 武器配套和新增武器合集另行验证。联机前检查两把试作型的等级、归档合并和多把大型武器并用时的资源占用。旧装备菜单与新版 EquipmentManager 分属不同接口。不要通过调换顺序、清空武器表或改写旧档跳过校验。旧版 Adam 事件情况另见[技能验证](docs/status.md#adam-事件兼容)。
 
 ## 游戏内复测
 

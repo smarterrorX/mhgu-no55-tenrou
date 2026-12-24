@@ -1,0 +1,22 @@
+{
+  "weapon": 12,
+  "equipments": [
+    {
+      "id": 16712,
+      "name": "皇冰笛【寂静】",
+      "details": "以天廊发现的未知技术制成的狩猎笛。\n构造便于改装。\n余音如寒风穿过空无一人的塔顶。",
+      "rarity": 7,
+      "price": 9600,
+      "archive": "arc\\frontier\\no55\\t16712",
+      "model": "weapon\\frontier\\no55\\t16712",
+      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "sound_request": 134,
+      "element": 5,
+      "levels": [
+        {"attack": 130, "affinity": 5, "slots": 0, "element_value": 20, "sharpness_type": 12, "sharpness_level": 4, "music_type": 2, "upgrade_recipe": {"materials": [[34893, 5], [26759, 2], [329, 3]]}},
+        {"attack": 215, "affinity": 5, "slots": 1, "element_value": 30, "sharpness_type": 18, "sharpness_level": 9, "music_type": 2, "upgrade_recipe": {"materials": [[34893, 7], [26755, 2], [31468, 1], [334, 3]]}},
+        {"attack": 320, "affinity": 5, "slots": 2, "element_value": 41, "sharpness_type": 129, "sharpness_level": 10, "music_type": 2}
+      ]
+    }
+  ]
+}

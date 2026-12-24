@@ -1,0 +1,23 @@
+{
+  "weapon": 2,
+  "equipments": [
+    {
+      "id": 16702,
+      "name": "迪奥古尼亚",
+      "details": "仿照那头肆虐四方、将破坏穷尽\n到极致的凶恶怪物打造的大锤。",
+      "rarity": 7,
+      "price": 9600,
+      "archive": "arc\\frontier\\no55\\t16702",
+      "model": "weapon\\frontier\\no55\\t16702",
+      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "final_name": "迪奥维尔吉斯",
+      "sound_request": 23,
+      "element": 5,
+      "levels": [
+        {"attack": 145, "affinity": 5, "slots": 0, "element_value": 17, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 5], [25324, 2], [329, 3]]}},
+        {"attack": 230, "affinity": 5, "slots": 0, "element_value": 26, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 7], [21402, 2], [31465, 1], [334, 3]]}},
+        {"attack": 335, "affinity": 5, "slots": 1, "element_value": 35, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    }
+  ]
+}

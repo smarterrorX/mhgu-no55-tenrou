@@ -1,5 +1,7 @@
 """Tenrou's three Hub hunts, adapted from MHF-Z 23649 (No.55)."""
 
+import json
+from pathlib import Path
 import struct
 
 from frontier_quest import EXT, LINK, SUPPLY, archive, emit, reward_table
@@ -73,6 +75,17 @@ def supplies(number, original):
     return data
 
 
+def second_rewards():
+    """Share the common Flying Wyvern Thorn with the Sword King monster pack."""
+    root = Path(__file__).resolve().parent
+    shared = root.parent / "em110-supremacy-doragyurosu/materials.json"
+    if not any(r["id"] == 21321 for r in json.loads(shared.read_bytes())["items"]):
+        raise ValueError("missing shared Frontier thorn 21321")
+    items = json.loads((root / "materials.json").read_bytes())["items"]
+    rows = json.loads((root / "quest_rewards.json").read_bytes())["second"]
+    return reward_table(rows, {21321, *(r["id"] for r in items if not r.get("supply"))})
+
+
 def prepare_quests(native, quests):
     """Apply encounter-specific fields to both the ARC and loose quest files."""
     if [q.target for q in quests] != list(RANKS):
@@ -84,8 +97,9 @@ def prepare_quests(native, quests):
 def prepare_one(native, quest):
     source, before, after = RANKS[quest.target]
     empty = reward_table([], set())
-    if quest.source != source or quest.main_rewards != empty:
-        raise ValueError("unexpected Duremudira template or rewards")
+    if quest.source != source or struct.unpack_from("<HB", quest.main_rewards, 24) != (34893, 15):
+        raise ValueError("unexpected Duremudira template or missing Frostwrought Iron")
+    main, extra = (f"rem_{i}{quest.target % 100000:05d}" for i in (7, 8))
     dest = native / f"loc/arc/quest/q{quest.target}.arc"
     loose = native / f"loc/quest/questData/questData_{quest.target}.ext"
     link = native / f"loc/quest/questLink/questLink_{quest.target}.qdl"
@@ -120,8 +134,14 @@ def prepare_one(native, quest):
             if leaf.encode() == old:
                 seen.add("lane")
                 return r"quest\rem\rem_000000", empty
-            if unpack() != empty:
+            expected = quest.main_rewards if leaf == main else empty
+            if unpack() != expected:
                 raise ValueError(f"unexpected reward lane {name}")
+            if leaf == main:
+                seen.add("main")
+            if leaf == extra:
+                seen.add("second")
+                return name, second_rewards()
         if kind not in (EXT, LINK):
             return None
         was, now = (original, updated) if kind == EXT else (qdl, links)
@@ -131,7 +151,7 @@ def prepare_one(native, quest):
         return name, now
 
     packed = archive(dest, patch)
-    if seen != {EXT, LINK, SUPPLY, "lane"}:
+    if seen != {EXT, LINK, SUPPLY, "lane", "main", "second"}:
         raise ValueError(f"incomplete Duremudira quest {quest.target}")
     emit(native, dest.relative_to(native), packed)
     emit(native, loose.relative_to(native), updated)

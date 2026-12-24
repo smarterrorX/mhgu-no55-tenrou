@@ -43,7 +43,10 @@ def receiver(elf, modules=None, *, species=114):
         boot(g, sdk, 0x9000000)
         # For this native weapon fixture the SDK style pass is inert.
         # Use the species hooks for guard, supply and the attack clock.
-        hooks |= {0x2F0670, 0x11DDD34, 0x3AF5B4, 0x16919C}
+        hooks |= {0x2F0670, 0x11DDD34, 0x3AF5B4, 0x16919C, 0x6A1674}
+        # The medicine save guard is installed on entry, after SDK initialization.
+        g.grid_hooks.add(0x19E180)
+        g.inline_hooks.add(0x19E180)
         g.grid_hooks |= hooks
         g.inline_hooks |= hooks
         boot(g, plugin, 0x5000000)

@@ -741,6 +741,19 @@ index a6a8237f0185bdfbcd1453fb10e82101fe61a9a9..6c21c06a68ef0abc1e0d5bef9e58857b
                          winner
                      }
                  },
+diff --git a/docs/content-ids.md b/docs/content-ids.md
+index fd99dff1f6de1edc08cc5af319d8cb38f3586db0..04018adfbe43cf03970f742575defc252c6fc151 100644
+--- a/docs/content-ids.md
++++ b/docs/content-ids.md
+@@ -8,6 +8,8 @@
+ 
+ 磁斩锤使用 4097、4098，穿龙棍使用 4353、4354。原派生树的 10000–10050 和 10051–10105 已分别停用并保留。[边境装备](../plugins/frontier-equipment/README.md)的原生名剑分别占用大剑 10106–10115、片手剑 10116–10118、双剑 10119–10121。所有派生和分段配方都按清单中的完整 ID 查找。SDK 实例最多七个派生目标，原生旧行最多五个。同一目标的分段配方共用一个选项。
+ 
++[天廊工房](../plugins/em114-duremudira/docs/weapons.md)在 14 类原生武器和 3 类独立武器中登记 16700–16704、16706–16714、16716–16718、16720、16724 和 16728。后三个是大剑、重弩和剑斧的第二条路线。联机入门外观不占用新增编号。
++
+ [打包检查](../tools/weapon_ids.py)从所有源清单核对高编号占用，只用本次选中的清单验证派生关系。停用的编号在检查器中保留。已有型号改名、换模型或重新排序都不改变 ID。纯代码注册由运行时检查冲突。
+ 
+ | 对象 | 边境项目的取值 | 保持一致的位置 |
 diff --git a/docs/validation.md b/docs/validation.md
 index 5cd617bd3a859a773a6da2c25c6fcbba2c96d97b..1ae345a03ba362d843c1ecf4f8c8117fc9905735 100644
 --- a/docs/validation.md
@@ -3382,7 +3395,7 @@ index 13139c84f71a4b4b212466c2224cd6212041b5ec..b117f79a0267f00bf0e8209711e75a48
      fn shiny_uses_a_separate_ranked_psb_row() {
          let gathering: Gathering = serde_json::from_value(serde_json::json!({
 diff --git a/tools/package_release.py b/tools/package_release.py
-index db479b149748d94888370fee6a0486a44e6ee995..47b8264a1a862e1619daacf41ac7d530841309de 100644
+index db479b149748d94888370fee6a0486a44e6ee995..22f2936fcbac89b0da3d6049f59c23e00530ed8c 100644
 --- a/tools/package_release.py
 +++ b/tools/package_release.py
 @@ -37,6 +37,7 @@ HOWLING_ZINOGRE = "em057_11-howling-zinogre"
@@ -3393,7 +3406,33 @@ index db479b149748d94888370fee6a0486a44e6ee995..47b8264a1a862e1619daacf41ac7d530
  FRONTIER_MAPS = "frontier-maps"
  MH4U_MONSTERS_FOLDER = "6-mh4u-monsters"
  MH4U_MAPS_FOLDER = "7-mh4u-maps"
-@@ -178,9 +179,12 @@ def write_arc(path, resources):
+@@ -175,12 +176,38 @@ def write_arc(path, resources):
+     path.write_bytes(out)
+ 
+ 
++def tenrou_gear(native):
++    """Validate the monster-owned loadouts without copying them to a second overlay."""
++    owner = PLUGINS / DUREMUDIRA
++    files = set()
++    manifests = []
++    for source in sorted((owner / "weapon").glob("w*.json")):
++        table = f"table/equipment/weapon/{source.stem}/no55.json"
++        if not (native / table).is_file() or (native / table).read_bytes() != source.read_bytes():
++            raise ValueError(f"Rebuild {DUREMUDIRA} to update {table}")
++        files.add(table)
++        manifests.append((DUREMUDIRA, native / table))
++        for item in json.loads(source.read_bytes())["equipments"]:
++            stem = f"arc/frontier/no55/t{item['id']}"
++            arc = stem + ".arc"
++            if item["archive"].replace("\\", "/") != stem or not (native / arc).is_file():
++                raise ValueError(f"Rebuild {DUREMUDIRA} to supply {arc}")
++            files.add(arc)
++    if not manifests:
++        raise ValueError(f"Missing {DUREMUDIRA} weapon sources")
++    check_weapons(manifests, sources=weapon_sources())
++    return files
++
++
  def package(
      *, include_frontier_equipment=False, include_magnet_spike=False, include_tonfa=False, include_accel_axe=False,
      include_howling_zinogre=False, include_supremacy_doragyurosu=False,
@@ -3407,7 +3446,7 @@ index db479b149748d94888370fee6a0486a44e6ee995..47b8264a1a862e1619daacf41ac7d530
      weapons = {tag: read_overlay(f"{name}-extreme") for name, tag in WEAPONS.items()}
      standalone = {SDK_FOLDER: SDK}
      if include_utilities:
-@@ -263,6 +267,7 @@ def package(
+@@ -263,6 +290,7 @@ def package(
              (include_supremacy_doragyurosu, SUPREMACY_DORAGYUROSU, "supremacy_doragyurosu", monsters_nx),
              (include_varusaburosu, VARUSABUROSU, "varusaburosu", monsters_nx),
              (include_voljang, VOLJANG, "voljang", monsters_nx),
@@ -3415,7 +3454,7 @@ index db479b149748d94888370fee6a0486a44e6ee995..47b8264a1a862e1619daacf41ac7d530
              (include_stygian_zinogre, STYGIAN_ZINOGRE, "stygian_zinogre", mh4u_monsters_nx),
              (include_dalamadur, DALAMADUR, "dalamadur", mh4u_monsters_nx),
          ):
-@@ -305,9 +310,18 @@ def package(
+@@ -305,9 +333,19 @@ def package(
                  shutil.copy2(file, dst)
          if include_frontier_maps:
              source = PLUGINS / FRONTIER_MAPS / "dist" / FRONTIER_MAPS / native
@@ -3432,10 +3471,11 @@ index db479b149748d94888370fee6a0486a44e6ee995..47b8264a1a862e1619daacf41ac7d530
 +                for name in ("bgm_em114_00.stqr", "wav/bgm_em114_00_p1.opus"):
 +                    if not (monsters_nx / "sound/bgm/em" / name).is_file():
 +                        raise ValueError(f"Rebuild {DUREMUDIRA} to supply {name}")
++                tenrou_gear(monsters_nx)
              shutil.copytree(source, release / MAPS_FOLDER / native,
                              ignore=shutil.ignore_patterns(".DS_Store", "._*"))
          if include_mh4u_maps:
-@@ -377,6 +391,8 @@ if __name__ == "__main__":
+@@ -377,6 +415,8 @@ if __name__ == "__main__":
                          help="include Varusaburosu and its three Hub quests")
      parser.add_argument("--include-voljang", action="store_true",
                          help="include Voljang and its three Hub quests")
@@ -3444,7 +3484,7 @@ index db479b149748d94888370fee6a0486a44e6ee995..47b8264a1a862e1619daacf41ac7d530
      parser.add_argument("--include-frontier-maps", "--include-ancient-ruins", action="store_true",
                          help="include the independent Frontier map pack")
      parser.add_argument("--include-stygian-zinogre", action="store_true",
-@@ -401,6 +417,7 @@ if __name__ == "__main__":
+@@ -401,6 +441,7 @@ if __name__ == "__main__":
          include_supremacy_doragyurosu=args.include_supremacy_doragyurosu,
          include_voljang=args.include_voljang,
          include_varusaburosu=args.include_varusaburosu,
@@ -3471,10 +3511,18 @@ index 7d9ff9ecdb2d07ddd2e473f569e34c34cd9a425c..0f8901aba61dfcb732627d87a2270917
      assert sorted(indices) == list(range(len(rows)))
      return result
 diff --git a/tools/tests/test_package_release.py b/tools/tests/test_package_release.py
-index 2a3f1cbdd889fd27b5a0c92e4fc498852d639856..ab6fc85f74b22ee5e99db7daaf1e154efbd0a70b 100644
+index 2a3f1cbdd889fd27b5a0c92e4fc498852d639856..4ea76b7ca07deb78cfe60a16b979f5ef14f12866 100644
 --- a/tools/tests/test_package_release.py
 +++ b/tools/tests/test_package_release.py
-@@ -153,6 +153,53 @@ class ReleaseSelection(unittest.TestCase):
+@@ -1,6 +1,7 @@
+ """Check optional content selection without game data."""
+ 
+ from pathlib import Path
++import json
+ import sys
+ import tempfile
+ import unittest
+@@ -153,6 +154,74 @@ class ReleaseSelection(unittest.TestCase):
                  self.assertEqual((packed / "table/quest/howling_zinogre.json").exists(), howling)
                  self.assertFalse((output / release.MAPS_FOLDER).exists())
  
@@ -3511,7 +3559,28 @@ index 2a3f1cbdd889fd27b5a0c92e4fc498852d639856..ab6fc85f74b22ee5e99db7daaf1e154e
 +        (bgm / "wav").mkdir(parents=True)
 +        (bgm / "bgm_em114_00.stqr").touch()
 +        (bgm / "wav/bgm_em114_00_p1.opus").touch()
++        source = Path(__file__).resolve().parents[2] / "plugins" / release.DUREMUDIRA
++        folder = release.PLUGINS / release.DUREMUDIRA / "weapon"
++        folder.mkdir()
++        for path in sorted((source / "weapon").glob("w*.json")):
++            table = monster / "table/equipment/weapon" / path.stem / "no55.json"
++            table.parent.mkdir(parents=True)
++            table.write_bytes(path.read_bytes())
++            (folder / path.name).write_bytes(path.read_bytes())
++            for item in json.loads(path.read_bytes())["equipments"]:
++                arc = monster / (item["archive"].replace("\\", "/") + ".arc")
++                arc.parent.mkdir(parents=True, exist_ok=True)
++                arc.write_bytes(b"mesh")
++        table.write_bytes(b"{}")
++        with self.assertRaisesRegex(ValueError, "no55.json"):
++            release.package(include_duremudira=True, include_frontier_maps=True)
++        table.write_bytes(path.read_bytes())
++        arc.unlink()
++        with self.assertRaisesRegex(ValueError, "arc/frontier/no55"):
++            release.package(include_duremudira=True, include_frontier_maps=True)
++        arc.write_bytes(b"mesh")
 +        release.package(include_duremudira=True, include_frontier_maps=True)
++        self.assertEqual(len(release.tenrou_gear(monsters_nx)), 37)
 +        self.assertTrue((monsters_nx / "plugins/em114_duremudira.nro").is_file())
 +        self.assertEqual((monsters_nx / quest.relative_to(monster)).read_bytes(), quest.read_bytes())
 +        self.assertEqual((maps_nx / stage.relative_to(maps)).read_bytes(), stage.read_bytes())
@@ -3528,11 +3597,33 @@ index 2a3f1cbdd889fd27b5a0c92e4fc498852d639856..ab6fc85f74b22ee5e99db7daaf1e154e
      def test_stygian_uses_only_the_mh4u_monster_folder(self):
          self.howling_overlay()
          stygian = self.overlay(release.STYGIAN_ZINOGRE)
+diff --git a/tools/tests/test_weapon_ids.py b/tools/tests/test_weapon_ids.py
+index c95a2e0aaa3635ef7d9c6fd6a5513dc7960e9941..2ce3fa6aadfe1e6322d59a52fbe229d3789fdb4f 100644
+--- a/tools/tests/test_weapon_ids.py
++++ b/tools/tests/test_weapon_ids.py
+@@ -22,7 +22,7 @@ class WeaponIds(unittest.TestCase):
+ 
+     def test_published_routes_and_sdk_example(self):
+         files = list(weapon_sources())
+-        self.assertEqual(check_weapons(files + files, sources=files), 26)
++        self.assertEqual(check_weapons(files + files, sources=files), 46)
+         by_kind = {}
+         for owner, path in files:
+             data = json.loads(path.read_text())
+@@ -34,6 +34,8 @@ class WeaponIds(unittest.TestCase):
+             ("frontier-equipment", 0): list(range(10106, 10116)),
+             ("frontier-equipment", 1): list(range(10116, 10119)),
+             ("frontier-equipment", 11): list(range(10119, 10122)),
++            **{("em114-duremudira", k): [16700 + k, 16720 + k] if k in (0, 4, 8) else [16700 + k]
++               for k in range(19) if k not in (5, 15)},
+         })
+         for plugin, expected in [("magnet-spike", [(4097, 8), (4098, 3)]),
+                                  ("tonfa", [(4353, 8), (4354, 4)])]:
 diff --git a/tools/tests/verify_packed_release.py b/tools/tests/verify_packed_release.py
-index 6f89688978e25080017a3f5bad1d207c206297e2..01d126817f8d3df5dd68e1b5e4f62b244d6a4993 100644
+index 6f89688978e25080017a3f5bad1d207c206297e2..5c0686972c955b45a6ac978fd2ef52f844a29dce 100644
 --- a/tools/tests/verify_packed_release.py
 +++ b/tools/tests/verify_packed_release.py
-@@ -11,7 +11,7 @@ TOOLS = Path(__file__).resolve().parents[1]
+@@ -11,10 +11,10 @@ TOOLS = Path(__file__).resolve().parents[1]
  sys.path.insert(0, str(TOOLS))
  from monster_effect_routes import effect_routes
  from package_release import (
@@ -3540,7 +3631,11 @@ index 6f89688978e25080017a3f5bad1d207c206297e2..01d126817f8d3df5dd68e1b5e4f62b24
 +    ACCEL_AXE, DALAMADUR, DUREMUDIRA, FRONTIER_EQUIPMENT, FRONTIER_MAPS, HOWLING_ZINOGRE, KINDS, MAGNET_SPIKE, MAPS_FOLDER,
      MH4U_MAPS, MH4U_MAPS_FOLDER, MH4U_MONSTERS_FOLDER, MONSTERS_FOLDER,
      PLUGINS, RELEASE_DIR, REPO, SDK_FOLDER, STYGIAN_ZINOGRE, SUPREMACY_DORAGYUROSU, TONFA, UTILITIES, UTILITIES_FOLDER,
-     VARUSABUROSU, VOLJANG, WEAPONS, WEAPONS_FOLDER, XR_WEAPONS_FOLDER,
+-    VARUSABUROSU, VOLJANG, WEAPONS, WEAPONS_FOLDER, XR_WEAPONS_FOLDER,
++    VARUSABUROSU, VOLJANG, WEAPONS, WEAPONS_FOLDER, XR_WEAPONS_FOLDER, tenrou_gear,
+ )
+ 
+ sys.path.insert(0, str(PLUGINS / "great-sword-extreme/tests"))
 @@ -232,6 +232,10 @@ def verify_private_sounds(resources):
                      if role == "plus":
                          assert local in rows and row[2] == rows[local][2]
@@ -3580,7 +3675,7 @@ index 6f89688978e25080017a3f5bad1d207c206297e2..01d126817f8d3df5dd68e1b5e4f62b24
          folders.append(MONSTERS_FOLDER)
      if include_frontier_maps:
          folders.append(MAPS_FOLDER)
-@@ -436,6 +444,24 @@ def verify_payloads(
+@@ -436,6 +444,25 @@ def verify_payloads(
          for relative in files:
              assert (destination / relative).read_bytes() == (source / relative).read_bytes(), relative
          monster_files.update(files)
@@ -3593,6 +3688,7 @@ index 6f89688978e25080017a3f5bad1d207c206297e2..01d126817f8d3df5dd68e1b5e4f62b24
 +            "table/quest/duremudira.json", "table/item/duremudira.json",
 +            "sound/bgm/em/bgm_em114_00.stqr", "sound/bgm/em/wav/bgm_em114_00_p1.opus",
 +        }
++        files.update(tenrou_gear(source))
 +        for quest in (11010015, 11010016, 11010017):
 +            files.update((f"loc/arc/quest/q{quest}.arc", f"loc/quest/questData/questData_{quest}.ext",
 +                          f"loc/quest/questLink/questLink_{quest}.qdl"))
@@ -3605,7 +3701,7 @@ index 6f89688978e25080017a3f5bad1d207c206297e2..01d126817f8d3df5dd68e1b5e4f62b24
      assert {p.relative_to(destination).as_posix() for p in destination.rglob("*") if p.is_file()} == monster_files
      if (destination / "table/item").is_dir():
          verify_item_manifests((REPO / "research/mhgu/main.elf").read_bytes(), destination / "table/item")
-@@ -450,6 +476,8 @@ def verify_payloads(
+@@ -450,6 +477,8 @@ def verify_payloads(
              files.update((f"{lang}/arc/stage/map_com/m70_{lang}.arc",
                            f"{lang}/arc/stage/mapUI/m70d/a00_ui_{lang}.arc",
                            f"{lang}/arc/stage/mapUI/m70d/a01_ui_{lang}.arc"))
@@ -3614,7 +3710,7 @@ index 6f89688978e25080017a3f5bad1d207c206297e2..01d126817f8d3df5dd68e1b5e4f62b24
          assert {p.relative_to(maps).as_posix() for p in maps.rglob("*") if p.is_file()} == files
          for relative in files:
              assert (maps / relative).read_bytes() == (source / relative).read_bytes(), relative
-@@ -867,6 +895,7 @@ if __name__ == "__main__":
+@@ -867,6 +896,7 @@ if __name__ == "__main__":
      parser.add_argument("--include-supremacy-doragyurosu", action="store_true")
      parser.add_argument("--include-varusaburosu", action="store_true")
      parser.add_argument("--include-voljang", action="store_true")
@@ -3622,3 +3718,16 @@ index 6f89688978e25080017a3f5bad1d207c206297e2..01d126817f8d3df5dd68e1b5e4f62b24
      parser.add_argument("--include-frontier-maps", "--include-ancient-ruins", action="store_true")
      parser.add_argument("--include-stygian-zinogre", action="store_true")
      parser.add_argument("--include-dalamadur", action="store_true")
+diff --git a/tools/weapon_ids.py b/tools/weapon_ids.py
+index 4f61251df87cbd2400b6ce2c4cad45d052e27410..9234008880653f542540190c8b71e3cbda7da959 100644
+--- a/tools/weapon_ids.py
++++ b/tools/weapon_ids.py
+@@ -7,7 +7,7 @@ PLUGINS = Path(__file__).resolve().parents[1] / "plugins"
+ # Protected GU 1.4 counts, in WeaponKind order (w05 is unused).
+ COUNTS = (137, 129, 132, 127, 109, 0, 110, 127, 110, 115, 108, 126, 112, 83, 81)
+ RETIRED = range(10000, 10106)
+-FRONTIER = {"magnet-spike", "tonfa", "frontier-equipment"}
++FRONTIER = {"magnet-spike", "tonfa", "frontier-equipment", "em114-duremudira"}
+ 
+ 
+ def weapon_sources():

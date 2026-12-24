@@ -1,0 +1,41 @@
+{
+  "weapon": 0,
+  "equipments": [
+    {
+      "id": 16700,
+      "name": "王皇冰大剑",
+      "details": "寄宿着高耸入云的天廊番人之魂。\n寒冰之刃横扫猎场。",
+      "rarity": 7,
+      "price": 9600,
+      "archive": "arc\\frontier\\no55\\t16700",
+      "model": "weapon\\frontier\\no55\\t16700",
+      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "final_name": "王皇冰大剑【绝】",
+      "sound_request": 27,
+      "element": 5,
+      "levels": [
+        {"attack": 140, "affinity": 5, "slots": 0, "element_value": 22, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 5], [26756, 2], [329, 3]]}},
+        {"attack": 225, "affinity": 5, "slots": 0, "element_value": 33, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 7], [21421, 2], [31468, 1], [334, 3]]}},
+        {"attack": 330, "affinity": 5, "slots": 1, "element_value": 44, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    },
+    {
+      "id": 16720,
+      "name": "王冥冰大剑",
+      "details": "寄宿着高耸入云的天廊番人之魂。\n半吊子的猎人绝压不住这股力量。",
+      "rarity": 7,
+      "price": 10400,
+      "archive": "arc\\frontier\\no55\\t16720",
+      "model": "weapon\\frontier\\no55\\t16720",
+      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "final_name": "王冥冰大剑【绝】",
+      "sound_request": 27,
+      "element": 6,
+      "levels": [
+        {"attack": 150, "affinity": -5, "slots": 0, "element_value": 20, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 5], [26758, 2], [329, 3]]}},
+        {"attack": 235, "affinity": -5, "slots": 0, "element_value": 30, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 7], [26753, 2], [31469, 1], [334, 3]]}},
+        {"attack": 340, "affinity": -5, "slots": 1, "element_value": 40, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    }
+  ]
+}

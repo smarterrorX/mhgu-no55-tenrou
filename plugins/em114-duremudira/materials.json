@@ -20,6 +20,606 @@
         "chT": "解除壞毒。天廊專用。",
         "chS": "解除坏毒。天廊专用。"
       }
+    },
+    {
+      "id": 34893,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 0,
+      "icon_type": 9,
+      "icon_color": 3,
+      "name": {
+        "jpn": "鬼凍鉄",
+        "eng": "Frostwrought Iron",
+        "chT": "鬼凍鐵",
+        "chS": "鬼冻铁"
+      },
+      "description": {
+        "jpn": "凍結するほどの冷気が漏れ出る\n鉱石。いにしえの冷気が生み出\nした結晶とも言われている。",
+        "eng": "Frostwrought Iron.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "此礦石可散發出足以使東西凍結\n的冷氣。據說是由古老的冷氣所\n生成的結晶。",
+        "chS": "散发着足以冻结万物的寒气。\n相传是远古寒气凝成的矿石。"
+      }
+    },
+    {
+      "id": 21418,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 2000,
+      "icon_type": 13,
+      "icon_color": 2,
+      "name": {
+        "jpn": "古龍種の翼",
+        "eng": "Elder Dragon Wing",
+        "chT": "古龍種的翅膀",
+        "chS": "古龙种之翼"
+      },
+      "description": {
+        "jpn": "ひとたび羽ばたけば、災害を\nもたらす古龍種の翼。\n天の理をつかむ翼といわれる。",
+        "eng": "Elder Dragon Wing.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "一振翅就帶來災禍的古龍種之\n翼。也被稱為掌控天理之翼。",
+        "chS": "一次振翅便能招来灾祸，\n因而被称作掌握天理的翼。"
+      }
+    },
+    {
+      "id": 21421,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 2000,
+      "icon_type": 10,
+      "icon_color": 2,
+      "name": {
+        "jpn": "古龍種の角",
+        "eng": "Elder Dragon Horn",
+        "chT": "古龍種的角",
+        "chS": "古龙种之角"
+      },
+      "description": {
+        "jpn": "王者が、その頭上に頂く冠の\nごとき古龍種の角。\n圧倒的な存在感を誇示する。",
+        "eng": "Elder Dragon Horn.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "宛如王者頭冠的古龍種的角。\n有著傲視群雄、壓倒性的存在\n感。",
+        "chS": "如王者的冠冕一般，威势逼人。"
+      }
+    },
+    {
+      "id": 21412,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 2000,
+      "icon_type": 13,
+      "icon_color": 2,
+      "name": {
+        "jpn": "古龍種の尾",
+        "eng": "Elder Dragon Tail",
+        "chT": "古龍種的尾巴",
+        "chS": "古龙种之尾"
+      },
+      "description": {
+        "jpn": "ひと振りで、岩塊を薙ぎ払う\n強靭な古龍種の尾。\n",
+        "eng": "Elder Dragon Tail.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "古龍種一甩即能掃除岩石塊的\n強韌尾巴。",
+        "chS": "只需轻轻一扫便可击碎巨岩的坚韧\n龙尾。"
+      }
+    },
+    {
+      "id": 25324,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 2000,
+      "icon_type": 12,
+      "icon_color": 4,
+      "name": {
+        "jpn": "獣竜種の上鱗",
+        "eng": "Brute Wyvern Scale+",
+        "chT": "獸龍種的上鱗",
+        "chS": "兽龙种的上鳞"
+      },
+      "description": {
+        "jpn": "如何なる攻撃も通さない、\n獣竜種の体を覆う鱗。\nまさに鉄壁の鎧といえる。",
+        "eng": "Brute Wyvern Scale+.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "覆蓋在獸龍種身上的鱗片，堅\n硬如鐵壁鎧甲，任何攻擊都無\n法傷害。",
+        "chS": "覆盖兽龙全身的鳞片，\n宛若无坚可摧的铁甲。"
+      }
+    },
+    {
+      "id": 21272,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 320,
+      "icon_type": 10,
+      "icon_color": 4,
+      "name": {
+        "jpn": "牙獣種の鋭牙",
+        "eng": "Fanged Beast Fang+",
+        "chT": "牙獸種的銳牙",
+        "chS": "牙兽种的锐牙"
+      },
+      "description": {
+        "jpn": "牙獣種のアイデンティティ。\n強暴な美しさを秘めた一品。\n~C05（旧称：牙獣種の牙Ⅱ）",
+        "eng": "Fanged Beast Fang+.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "代表牙獸種的品格。蘊含粗暴\n之美。",
+        "chS": "象征牙兽威严的锐牙，\n蕴藏着粗犷之美。"
+      }
+    },
+    {
+      "id": 25747,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 2500,
+      "icon_type": 11,
+      "icon_color": 3,
+      "name": {
+        "jpn": "海竜種の上皮",
+        "eng": "Leviathan Hide+",
+        "chT": "海龍種的上皮",
+        "chS": "海龙种的上皮"
+      },
+      "description": {
+        "jpn": "艶やかな海竜種の皮。\nその強靭さは群を抜いており\n環境の変化に強い。",
+        "eng": "Leviathan Hide+.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "光滑亮澤的海龍種之皮。超群\n的強韌程度，能適應各種環境\n的變化。",
+        "chS": "光滑而富有韧性的皮，\n足以适应多变的环境。"
+      }
+    },
+    {
+      "id": 21362,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 2000,
+      "icon_type": 10,
+      "icon_color": 3,
+      "name": {
+        "jpn": "魚竜種の鋭牙",
+        "eng": "Piscine Fang+",
+        "chT": "魚龍種的銳牙",
+        "chS": "鱼龙种的锐牙"
+      },
+      "description": {
+        "jpn": "顎内に隙間無く生えている\n魚竜種の無数の牙のひとつ。\n~C05（旧称：魚竜種の牙Ⅱ）",
+        "eng": "Piscine Fang+.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "顎內一排長滿滿無縫隙，無數\n尖牙的其中一顆魚龍種之牙。",
+        "chS": "从鱼龙颚间密布的利齿中取下的一\n枚。"
+      }
+    },
+    {
+      "id": 21426,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 4000,
+      "icon_type": 12,
+      "icon_color": 2,
+      "name": {
+        "jpn": "古龍種の厚鱗",
+        "eng": "Elder Dragon Shard",
+        "chT": "古龍種的厚鱗",
+        "chS": "古龙种的厚鳞"
+      },
+      "description": {
+        "jpn": "気品漂う古龍種の鱗。\n苛烈な環境でも、一切材質が\n劣化しない、恐るべき鱗。",
+        "eng": "Elder Dragon Shard.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "有氣質感古龍種的鱗片。即便\n苛刻的環境也不會有半點折損，\n驚異的龍鱗。",
+        "chS": "带有高贵光泽的鳞片，\n在恶劣的环境下也毫无磨损。"
+      }
+    },
+    {
+      "id": 21411,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 4000,
+      "icon_type": 10,
+      "icon_color": 2,
+      "name": {
+        "jpn": "古龍種の剛爪",
+        "eng": "Elder Dragon Hardclaw",
+        "chT": "古龍種的剛爪",
+        "chS": "古龙种的刚爪"
+      },
+      "description": {
+        "jpn": "人知を超えた力が漲る古龍種\nの爪。空を裂き地を貫く。\n",
+        "eng": "Elder Dragon Hardclaw.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "富含高強力量，超越人類想像。\n可輕易破天穿地。",
+        "chS": "蕴藏着难以想象的力量，\n仿佛能撕裂天地。"
+      }
+    },
+    {
+      "id": 21402,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 4000,
+      "icon_type": 50,
+      "icon_color": 2,
+      "name": {
+        "jpn": "古龍種の重殻",
+        "eng": "Elder Dragon Cortex",
+        "chT": "古龍種的重殼",
+        "chS": "古龙种的重壳"
+      },
+      "description": {
+        "jpn": "古龍種の体表を覆う強固な殻。\n威厳漂う一品。\n",
+        "eng": "Elder Dragon Cortex.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "覆蓋古龍種身體表面堅硬的殼。\n帶有威嚴氣息。",
+        "chS": "覆盖古龙全身的坚硬甲壳，\n散发着威严的气息。"
+      }
+    },
+    {
+      "id": 21408,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 4000,
+      "icon_type": 11,
+      "icon_color": 2,
+      "name": {
+        "jpn": "古龍種の特上皮",
+        "eng": "Elder Dragon Hide+",
+        "chT": "古龍種的特上皮",
+        "chS": "古龙种的特上皮"
+      },
+      "description": {
+        "jpn": "神秘に満ちた古龍種の皮。\nあらゆる過酷な環境を問題に\nしない適応力を持つ。",
+        "eng": "Elder Dragon Hide+.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "古龍種充滿神秘感的皮。可使\n古龍擁有適應各種極端難耐環\n境的能力。",
+        "chS": "神秘的皮革，让古龙足以适应常人\n无法忍受的环境。"
+      }
+    },
+    {
+      "id": 21405,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 4000,
+      "icon_type": 11,
+      "icon_color": 2,
+      "name": {
+        "jpn": "古龍種の特上毛",
+        "eng": "Elder Dragon Fur+",
+        "chT": "古龍種的特上毛",
+        "chS": "古龙种的特上毛"
+      },
+      "description": {
+        "jpn": "優雅でしなやかな古龍種の毛。\n高貴さを象徴する素材として\n扱われることもある。",
+        "eng": "Elder Dragon Fur+.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "優雅且柔軟的古龍種毛。作為\n象徵高貴的素材。",
+        "chS": "柔软而优雅的龙毛，\n向来是高贵的象征。"
+      }
+    },
+    {
+      "id": 21417,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 4000,
+      "icon_type": 22,
+      "icon_color": 1,
+      "name": {
+        "jpn": "古龍種の特濃血",
+        "eng": "Thick Elder Blood",
+        "chT": "古龍種的特濃血",
+        "chS": "古龙种的特浓血"
+      },
+      "description": {
+        "jpn": "古龍種の不思議な生態を支え\nる古龍種の血。神秘性の源。\n",
+        "eng": "Thick Elder Blood.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "支撐古龍種生存於神秘生態的\n血液。是神祕性的起源。",
+        "chS": "维系古龙不可思议的生命活动，\n也是其神秘力量的源头。"
+      }
+    },
+    {
+      "id": 21090,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 3600,
+      "icon_type": 9,
+      "icon_color": 6,
+      "name": {
+        "jpn": "甲殻種の秘晶石",
+        "eng": "Carapaceon Crystal",
+        "chT": "甲殼種的秘晶石",
+        "chS": "甲壳种的秘晶石"
+      },
+      "description": {
+        "jpn": "甲殻種が生成する生体鉱物。\n装飾用途に頻用傾向がある。\n~C05（旧称：甲殻種の晶石Ⅲ）",
+        "eng": "Carapaceon Crystal.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "甲殼種生出的活體礦物。頻繁\n被當作裝飾使用。",
+        "chS": "甲壳种体内生成的活体矿物，\n常被用作装饰。"
+      }
+    },
+    {
+      "id": 21386,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 1000,
+      "icon_type": 9,
+      "icon_color": 4,
+      "name": {
+        "jpn": "鳥竜種の上石",
+        "eng": "Bird Wyvern Gemstone",
+        "chT": "鳥龍種的貴石",
+        "chS": "鸟龙种的贵石"
+      },
+      "description": {
+        "jpn": "鳥竜種が、消化補助のために\n飲み込み、体内で変質した石。\n~C05（旧称：鳥竜種の石Ⅱ）",
+        "eng": "Bird Wyvern Gemstone.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "鳥龍種為了輔助消化而吞下，\n最後在體內變質的石頭。",
+        "chS": "鸟龙为帮助消化而吞下的石块，\n已在体内逐渐变质。"
+      }
+    },
+    {
+      "id": 26758,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 150,
+      "icon_type": 13,
+      "icon_color": 5,
+      "name": {
+        "jpn": "上竜尾",
+        "eng": "Wyvern Tail+",
+        "chT": "上龍尾",
+        "chS": "上龙尾"
+      },
+      "description": {
+        "jpn": "強力な竜種の上質な尾。\n加工がしやすく、耐久力にも\n優れているため、用途は様々。",
+        "eng": "Wyvern Tail+.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "強而有力的上等龍尾。容易加\n工，耐久力高，用途廣泛。",
+        "chS": "强韧的上等龙尾。\n容易加工且经久耐用。"
+      }
+    },
+    {
+      "id": 26759,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 150,
+      "icon_type": 13,
+      "icon_color": 5,
+      "name": {
+        "jpn": "上竜翼",
+        "eng": "Wyvern Wing+",
+        "chT": "上龍翼",
+        "chS": "上龙翼"
+      },
+      "description": {
+        "jpn": "強力な竜種の上質な翼。\n加工がしやすく、耐久力にも\n優れているため、用途は様々。",
+        "eng": "Wyvern Wing+.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "強而有力的上等龍翼。容易加\n工，耐久力高，用途廣泛。",
+        "chS": "强韧的上等龙翼。\n容易加工且经久耐用。"
+      }
+    },
+    {
+      "id": 26756,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 120,
+      "icon_type": 13,
+      "icon_color": 4,
+      "name": {
+        "jpn": "竜尾",
+        "eng": "Wyvern Tail",
+        "chT": "龍尾",
+        "chS": "龙尾"
+      },
+      "description": {
+        "jpn": "強力な竜種の尾。\n加工がしやすく、耐久力にも\n優れているため、用途は様々。",
+        "eng": "Wyvern Tail.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "強而有力的龍尾。容易加工，\n耐久力高，用途廣泛。",
+        "chS": "强韧的龙尾。容易加工，\n用途广泛。"
+      }
+    },
+    {
+      "id": 26757,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 120,
+      "icon_type": 13,
+      "icon_color": 4,
+      "name": {
+        "jpn": "竜翼",
+        "eng": "Wyvern Wing",
+        "chT": "龍翼",
+        "chS": "龙翼"
+      },
+      "description": {
+        "jpn": "強力な竜種の翼。\n加工がしやすく、耐久力にも\n優れているため、用途は様々。",
+        "eng": "Wyvern Wing.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "強而有力的龍翼。容易加工，\n耐久力高，用途廣泛。",
+        "chS": "强韧的龙翼。容易加工，\n用途广泛。"
+      }
+    },
+    {
+      "id": 26753,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 35,
+      "icon_type": 29,
+      "icon_color": 6,
+      "name": {
+        "jpn": "疫毒袋",
+        "eng": "Virulent Sac",
+        "chT": "疫毒袋",
+        "chS": "疫毒袋"
+      },
+      "description": {
+        "jpn": "強力な有毒物質を生成する\n器官。取り扱う際は厳重且つ\n細心の注意が必要である。",
+        "eng": "Virulent Sac.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "製造強力有毒物質的器官。處\n理得非常謹慎、小心注意，嚴\n加管理。",
+        "chS": "分泌剧毒的器官，\n处理时务必格外小心。"
+      }
+    },
+    {
+      "id": 26754,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 35,
+      "icon_type": 29,
+      "icon_color": 5,
+      "name": {
+        "jpn": "虚麻痺袋",
+        "eng": "Numbing Sac",
+        "chT": "虛麻痺袋",
+        "chS": "虚麻痹袋"
+      },
+      "description": {
+        "jpn": "強力な神経毒を生成する器官。\n取り扱う際は厳重且つ\n細心の注意が必要である。",
+        "eng": "Numbing Sac.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "製造強力神經毒的器官。處理\n得非常謹慎、小心注意，嚴加\n管理。",
+        "chS": "分泌强力神经毒素的器官，\n必须妥善保管。"
+      }
+    },
+    {
+      "id": 26755,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 35,
+      "icon_type": 29,
+      "icon_color": 3,
+      "name": {
+        "jpn": "爆睡袋",
+        "eng": "Deep Sleep Sac",
+        "chT": "爆睡袋",
+        "chS": "爆睡袋"
+      },
+      "description": {
+        "jpn": "強力な催眠物質を生成する\n器官。取り扱う際は厳重且つ\n細心の注意が必要である。",
+        "eng": "Deep Sleep Sac.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "製造強力催眠物質的器官。處\n理得非常謹慎、小心注意，嚴\n加管理。",
+        "chS": "分泌强力催眠物质的器官，\n必须妥善保管。"
+      }
+    },
+    {
+      "id": 31465,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 0,
+      "icon_type": 15,
+      "icon_color": 4,
+      "name": {
+        "jpn": "太古の希石【橙】",
+        "eng": "Ancient Stone O",
+        "chT": "太古之希石【橙】",
+        "chS": "太古之希石【橙】"
+      },
+      "description": {
+        "jpn": "天刻印を生産できる希石。\n非常に希少性が高く、\n貴重なもの。",
+        "eng": "Ancient Stone O.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "能生產天刻印的希石。\n非常罕見且珍貴。",
+        "chS": "橙色的罕见希石。\n古人曾用它刻制天刻印。"
+      }
+    },
+    {
+      "id": 31466,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 0,
+      "icon_type": 15,
+      "icon_color": 3,
+      "name": {
+        "jpn": "太古の希石【青】",
+        "eng": "Ancient Stone B",
+        "chT": "太古之希石【青】",
+        "chS": "太古之希石【青】"
+      },
+      "description": {
+        "jpn": "天刻印を生産できる希石。\n非常に希少性が高く、\n貴重なもの。",
+        "eng": "Ancient Stone B.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "能生產天刻印的希石。\n非常罕見且珍貴。",
+        "chS": "青色的罕见希石。\n古人曾用它刻制天刻印。"
+      }
+    },
+    {
+      "id": 31467,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 0,
+      "icon_type": 15,
+      "icon_color": 1,
+      "name": {
+        "jpn": "太古の希石【赤】",
+        "eng": "Ancient Stone R",
+        "chT": "太古之希石【赤】",
+        "chS": "太古之希石【赤】"
+      },
+      "description": {
+        "jpn": "天刻印を生産できる希石。\n非常に希少性が高く、\n貴重なもの。",
+        "eng": "Ancient Stone R.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "能生產天刻印的希石。\n非常罕見且珍貴。",
+        "chS": "赤色的罕见希石。\n古人曾用它刻制天刻印。"
+      }
+    },
+    {
+      "id": 31468,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 0,
+      "icon_type": 15,
+      "icon_color": 5,
+      "name": {
+        "jpn": "太古の希石【黄】",
+        "eng": "Ancient Stone Y",
+        "chT": "太古之希石【黃】",
+        "chS": "太古之希石【黄】"
+      },
+      "description": {
+        "jpn": "天刻印を生産できる希石。\n非常に希少性が高く、\n貴重なもの。",
+        "eng": "Ancient Stone Y.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "能生產天刻印的希石。\n非常罕見且珍貴。",
+        "chS": "黄色的罕见希石。\n古人曾用它刻制天刻印。"
+      }
+    },
+    {
+      "id": 31469,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 0,
+      "icon_type": 15,
+      "icon_color": 6,
+      "name": {
+        "jpn": "太古の希石【紫】",
+        "eng": "Ancient Stone V",
+        "chT": "太古之希石【紫】",
+        "chS": "太古之希石【紫】"
+      },
+      "description": {
+        "jpn": "天刻印を生産できる希石。\n非常に希少性が高く、\n貴重なもの。",
+        "eng": "Ancient Stone V.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "能生產天刻印的希石。\n非常罕見且珍貴。",
+        "chS": "紫色的罕见希石。\n古人曾用它刻制天刻印。"
+      }
+    },
+    {
+      "id": 31661,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 0,
+      "icon_type": 22,
+      "icon_color": 3,
+      "name": {
+        "jpn": "太古の溶解剤",
+        "eng": "Ancient Solvent",
+        "chT": "太古之溶解劑",
+        "chS": "太古之溶解剂"
+      },
+      "description": {
+        "jpn": "天廊で発見された古い溶解剤。\n天廊石を合成する際に用いら\nれる。",
+        "eng": "Ancient Solvent.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "在天廊發現的陳舊溶解劑。\n可在合成天廊石時使用。",
+        "chS": "在天廊发现的古老溶解剂。\n曾用于合成天廊石。"
+      }
+    },
+    {
+      "id": 31662,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 0,
+      "icon_type": 22,
+      "icon_color": 6,
+      "name": {
+        "jpn": "太古の潤滑油",
+        "eng": "Ancient Lubricant",
+        "chT": "太古之潤滑油",
+        "chS": "太古之润滑油"
+      },
+      "description": {
+        "jpn": "天封印を生産できる潤滑油。\n天廊武器に特殊な効果を付与\nすることが可能。",
+        "eng": "Ancient Lubricant.\nA rare component for forging or\nupgrading Tower Guardian weapons.",
+        "chT": "可生產天封印的潤滑油。\n可賦予天廊武器特殊效果。",
+        "chS": "能制作天封印的润滑油，\n可为天廊武器赋予特殊效果。"
+      }
     }
   ]
 }

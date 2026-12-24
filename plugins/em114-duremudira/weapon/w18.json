@@ -1,0 +1,21 @@
+{
+  "weapon": 18,
+  "equipments": [
+    {
+      "id": 16718,
+      "name": "皇冰爆速斧【鸣雷】",
+      "details": "将天廊的鬼冻铁锻为斧刃，\n装在爆速斧的推进机关上。\n破空之声犹如塔顶的雷鸣。",
+      "rarity": 7,
+      "price": 9600,
+      "archive": "arc\\frontier\\no55\\t16718",
+      "model": "weapon\\frontier\\no55\\t16718",
+      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "element": 5,
+      "levels": [
+        {"attack": 135, "affinity": 5, "slots": 0, "element_value": 19, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 5], [26756, 2], [329, 3]]}},
+        {"attack": 220, "affinity": 5, "slots": 1, "element_value": 28, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 7], [21090, 2], [31662, 1], [334, 3]]}},
+        {"attack": 325, "affinity": 5, "slots": 2, "element_value": 38, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    }
+  ]
+}

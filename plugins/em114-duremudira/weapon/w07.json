@@ -1,0 +1,23 @@
+{
+  "weapon": 7,
+  "equipments": [
+    {
+      "id": 16707,
+      "name": "皇冰太刀【月蚀】",
+      "details": "以天廊发现的未知技术制成的太刀。\n构造便于改装。\n刀光掠过，犹如冷月隐入阴影。",
+      "rarity": 7,
+      "price": 9600,
+      "archive": "arc\\frontier\\no55\\t16707",
+      "model": "weapon\\frontier\\no55\\t16707",
+      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "offhand_model": "weapon\\frontier\\no55\\t16707_off",
+      "sound_request": 101,
+      "element": 5,
+      "levels": [
+        {"attack": 130, "affinity": 10, "slots": 0, "element_value": 19, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 5], [21362, 2], [329, 3]]}},
+        {"attack": 215, "affinity": 10, "slots": 1, "element_value": 29, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 7], [21412, 2], [31467, 1], [334, 3]]}},
+        {"attack": 320, "affinity": 10, "slots": 2, "element_value": 39, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    }
+  ]
+}

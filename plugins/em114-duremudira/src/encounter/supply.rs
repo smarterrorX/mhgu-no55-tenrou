@@ -3,14 +3,86 @@
 //! this quota. Keep the native cursor, capacity test and pouch transaction.
 use super::{Hunt, read};
 use crate::{settings, toxin::medicine::ID};
-use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
 const BOX: u32 = 6740;
 const LIMIT: u32 = 6;
 static LEFT: AtomicU32 = AtomicU32::new(0);
 
-pub(super) fn reset() {
+fn guard() {
+    // Install once after SDK item registration. Forge chains the previous
+    // handler, so the SDK sees only the remaining, permanent stacks.
+    static GUARDED: AtomicBool = AtomicBool::new(false);
+    if !GUARDED.swap(true, Relaxed) {
+        forge::install_hook!(forge::mem::text_addr(), save);
+    }
+}
+
+pub(super) fn reset(tenrou: bool) {
+    if tenrou {
+        guard();
+    }
+    expire();
     LEFT.store(LIMIT, Relaxed);
+}
+
+// GU 19C21C searches 50 pouch slots. 19C27C clears one slot in place.
+// Never compact the pouch or walk save data, the equipment box or the chest.
+const SLOTS: usize = 50;
+
+fn strip(bag: u32) -> [u16; SLOTS] {
+    let mut counts = [0; SLOTS];
+    if bag == 0 {
+        return counts;
+    }
+    unsafe {
+        let clear: extern "C" fn(u32, u32) -> u32 =
+            core::mem::transmute(forge::mem::text_addr() + 0x19c27c);
+        for (index, count) in counts.iter_mut().enumerate() {
+            let at = 26 + 4 * index as u32;
+            if u32::from(read::<u16>(bag, at)) == ID {
+                *count = read(bag, at + 2);
+                clear(bag, index as u32);
+            }
+        }
+    }
+    counts
+}
+
+fn pouch() -> u32 {
+    unsafe { read(forge::mem::text_addr(), 0x18584b8) }
+}
+
+pub(super) fn expire() {
+    let removed: u32 = strip(pouch()).iter().map(|&n| u32::from(n)).sum();
+    if removed > 0 {
+        forge::log::prelude::info!("[em114-supply] expired={removed}");
+    }
+}
+
+// GU calls 19E180 at 3E7620. Strip before the SDK snapshots custom_pouch,
+// not after serialization. A transient snapshot *during* play must neither
+// consume an unused dose nor reinsert one after the pouch owner has changed.
+#[forge::hook(offset = 0x19e180)]
+unsafe fn save(owner: u32, stream: u32) -> u32 {
+    if owner == 0 || owner != pouch() {
+        return original!(owner, stream);
+    }
+    let bag = owner;
+    let before = strip(bag);
+    let result = original!(owner, stream);
+    if bag != 0 && bag == pouch() && before.iter().any(|&n| n != 0) {
+        let quest = unsafe { read::<u32>(forge::mem::text_addr(), 0x188ad90) };
+        if unsafe { crate::encounter::tenrou(quest).is_some() && read::<u8>(quest, 80) == 2 } {
+            for (i, n) in before.into_iter().enumerate() {
+                let at = bag + 26 + 4 * i as u32;
+                if n > 0 && unsafe { read::<u32>(at, 0) == 0 } {
+                    unsafe { (at as *mut u32).write_unaligned(ID | (u32::from(n) << 16)) };
+                }
+            }
+        }
+    }
+    result
 }
 
 fn allowed(hunt: &Hunt) -> bool {
@@ -32,6 +104,8 @@ pub(super) fn prepare(hunt: &Hunt) {
             return;
         }
         if left != 0 && allowed(hunt) {
+            // A late join may observe the descriptor only after quest init.
+            guard();
             if read::<u32>(chest, 12) != ID | (left << 16) {
                 ((chest + 12) as *mut u32).write(ID | (left << 16));
                 *((chest + 192) as *mut u32) |= 1;

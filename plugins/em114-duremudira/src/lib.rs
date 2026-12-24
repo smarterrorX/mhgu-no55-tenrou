@@ -5,6 +5,7 @@ mod actor;
 mod ai;
 mod encounter;
 mod frost;
+mod gear;
 #[path = "../target/assets/bindings.rs"]
 #[allow(dead_code)]
 mod port;
@@ -22,4 +23,5 @@ mod zenith;
 fn start() {
     mhgu_sdk::monster::when_ready(actor::register);
     settings::install();
+    gear::install();
 }

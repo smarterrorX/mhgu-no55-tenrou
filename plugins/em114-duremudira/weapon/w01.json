@@ -1,0 +1,23 @@
+{
+  "weapon": 1,
+  "equipments": [
+    {
+      "id": 16701,
+      "name": "皇冰短剑【霜灯】",
+      "details": "以天廊发现的未知技术制成的片手剑。\n构造便于改装。\n盾沿凝霜，短剑上的寒光如灯。",
+      "rarity": 7,
+      "price": 9600,
+      "archive": "arc\\frontier\\no55\\t16701",
+      "model": "weapon\\frontier\\no55\\t16701",
+      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "offhand_model": "weapon\\frontier\\no55\\t16701_off",
+      "sound_request": 29,
+      "element": 5,
+      "levels": [
+        {"attack": 115, "affinity": 15, "slots": 0, "element_value": 23, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 5], [21272, 2], [329, 3]]}},
+        {"attack": 200, "affinity": 15, "slots": 1, "element_value": 34, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 7], [21411, 2], [31467, 1], [334, 3]]}},
+        {"attack": 305, "affinity": 15, "slots": 2, "element_value": 46, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    }
+  ]
+}
