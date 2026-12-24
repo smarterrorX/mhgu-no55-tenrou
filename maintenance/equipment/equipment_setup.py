@@ -15,9 +15,10 @@ from legacy_levels import ADAM, ADDON, SRC, PAIR, REL, TABLES
 from weapon_archives import DLC_HASH
 from preflight import roots, walk
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
+STATE_VERSION = "1.0.0"  # Keep the original archive, hashes and rollback chain from v1.
+GAME_HASH = "451d116f7a52b1ce6263eb243473b86b4eeaddec4690b311f5a424ed129b79df"
 PROGRAM = "mhgurecomp.exe"
-LAUNCHER = "No55-Play.exe"
 # Version changes to executable contracts need separate verification.
 CHECKED = {
     ("0-mhgu-sdk", "mhgu-sdk"): "1e3e57ea573fecddd482937009b2454be383ae7f0e0d94ab20aa68612c872ccf",
@@ -74,7 +75,7 @@ def load_state(root):
     if not path.exists():
         return {}
     state = json.loads(path.read_bytes())
-    require(isinstance(state, dict) and state.get("version") == VERSION,
+    require(isinstance(state, dict) and state.get("version") == STATE_VERSION,
             "本机由另一版助手管理，请核对版本，勿删除备份")
     return state
 
@@ -103,17 +104,20 @@ def get_root(folder):
     return root
 
 
-def run(folder, action="install", note=lambda text: None, fault=None):
+def run(folder, action="install", note=lambda text: None, fault=None, *, startup=None):
     require(action in ("check", "install", "undo"), "不支持的操作")
     require(__debug__, "请用标准模式运行")
     root = get_root(folder)
-    closed()
+    guard = startup or closed
+    require(not startup or action == "install", "启动检查只允许更新已授权的适配")
+    guard()
     store = Store(root)
     if action == "check":
         require(not store.pending.exists(), "上次安装被中断，请用安装功能恢复")
         with tempfile.TemporaryDirectory() as temp:
             return prepare(root, store, Path(temp), action, note, fault)
     with exclusive(root):
+        guard()
         if store.recover():
             note("已恢复上次中断前的模组文件")
             if action == "undo":
@@ -121,14 +125,20 @@ def run(folder, action="install", note=lambda text: None, fault=None):
         if action == "undo":
             return undo(root, store)
         with tempfile.TemporaryDirectory(prefix="stage-", dir=store.vault) as temp:
-            return prepare(root, store, Path(temp), action, note, fault)
+            return prepare(root, store, Path(temp), action, note, fault, startup)
 
 
-def prepare(root, store, temp, action, note, fault):
+def prepare(root, store, temp, action, note, fault, startup=None):
+    guard = startup or closed
     mods = root / "mods"
     note("核对剑王、Adam 控制器和加载顺序")
     state = load_state(root)
     order, active = installer_order.plan(mods)
+    installer_order.check_native(mods, order, active)
+    if startup:
+        require(state, "首次适配必须在游戏关闭时运行安装器")
+        actual = (root / ORDER).read_bytes() if (root / ORDER).is_file() else None
+        require(order == actual, "加载顺序变化。请退出游戏并重新运行安装器，不会在启动中调整顺序")
     original = original_file(root, store, state)
     before = store.current()
     fingerprint = inputs(mods, original)
@@ -161,8 +171,11 @@ def prepare(root, store, temp, action, note, fault):
     if action == "check" or not changed:
         require(store.current() == before and inputs(mods, original) == fingerprint,
                 "模组正在更新，请等写入完成后重试")
+        if startup:
+            startup()
+            require(installer_order.plan(mods) == (order, active), "检查期间加载顺序已改变")
         return result
-    closed()
+    guard()
     note("备份并逐项复核存档与原始文件")
     save = save_guard.save_location(root)
     size = sum((save / key).stat().st_size for key in save_tree(save))
@@ -174,7 +187,7 @@ def prepare(root, store, temp, action, note, fault):
     require(save_guard.save_location(root) == save, "存档位置发生变化")
     require(verify_equipment(root, active, candidate) == report, "存档正在变化，请稍后重试")
     require(store.keep(original) == built["original_arc"], "原始资源正在更新")
-    built.update(version=VERSION, inputs=fingerprint, snapshot=token)
+    built.update(version=STATE_VERSION, inputs=fingerprint, snapshot=token)
     after = dict(before)
     after[RAW.as_posix()] = None
     after[STATE.as_posix()] = store.keep(data(built))
@@ -185,10 +198,11 @@ def prepare(root, store, temp, action, note, fault):
         after[(LAYER / part).as_posix()] = key
     require(installer_order.plan(mods) == (order, active)
             and inputs(mods, original) == fingerprint, "其他程序正在更新此目录，请稍后再试")
-    closed()
+    guard()
     note("切换兼容文件并复核游戏实际读取的版本")
 
     def verify():
+        guard()
         require(check_install(root, active, order, built["files"]) == report, "切换后装备校验失败")
         require(save_guard.save_location(root) == save and save_tree(save) == saves, "存档发生外部更改，已停止启动")
         require(inputs(mods, store.object(built["original_arc"])) == fingerprint, "模组正在更改")

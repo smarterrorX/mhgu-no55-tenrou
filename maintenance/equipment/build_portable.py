@@ -1,6 +1,7 @@
 """Build the self-contained Windows x64 assistant from a clean CPython 3.12 venv."""
 from importlib.metadata import distribution
 import os
+import hashlib
 from pathlib import Path
 import subprocess
 import sys
@@ -25,12 +26,26 @@ def main(out):
     notice.write_text("\n\n".join(name + "\n\n" + p.read_text("utf8") for name, p in licenses),
                       encoding="utf8")
     with TemporaryDirectory() as tmp:
+        payload = Path(tmp) / "payload"
+        payload.mkdir()
+
+        def freeze(name, script, dest, extra=()):
+            subprocess.run([
+                sys.executable, "-m", "PyInstaller", "--clean", "--noconfirm", "--noupx",
+                "--onefile", "--windowed", "--name", name, "--distpath", str(dest),
+                "--workpath", tmp, "--specpath", tmp, "--add-data", str(notice) + ":.",
+                *extra, "--paths", str(SOURCE), str(SOURCE / script),
+            ], cwd=SOURCE, env=dict(os.environ, PYINSTALLER_CONFIG_DIR=tmp), check=True)
+
+        freeze("EquipmentCheck", "startup_worker.py", payload)
+        key = hashlib.sha256((payload / "EquipmentCheck.exe").read_bytes()).hexdigest()
         subprocess.run([
-            sys.executable, "-m", "PyInstaller", "--clean", "--noconfirm", "--noupx",
-            "--onefile", "--windowed", "--name", "No55-Setup", "--distpath", str(out),
-            "--workpath", tmp, "--specpath", tmp, "--add-data", str(notice) + ":.",
-            "--paths", str(SOURCE), str(SOURCE / "equipment_app.py"),
-        ], cwd=SOURCE, env=dict(os.environ, PYINSTALLER_CONFIG_DIR=tmp), check=True)
+            os.environ.get("CC", "gcc"), "-std=gnu11", "-shared", "-O2", "-s", "-static-libgcc",
+            "-finput-charset=UTF-8", "-Wall", "-Wextra", "-I", os.environ["MHGU_ENGINE_HEADERS"],
+            f'-DWORKER_SHA256="{key}"', str(SOURCE / "startup_gate.c"),
+            "-o", str(payload / "No55Equipment.dll"), "-luser32", "-ladvapi32",
+        ], check=True)
+        freeze("No55-Setup", "equipment_app.py", out, ["--add-data", str(payload) + ":payload"])
 
 
 if __name__ == "__main__":

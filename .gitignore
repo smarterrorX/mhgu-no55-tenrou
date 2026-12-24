@@ -11,6 +11,7 @@
 !/release.json
 !/maintenance/*.py
 !/maintenance/equipment/stage_equipment.pyw
+!/maintenance/equipment/startup_gate.c
 !*.rs
 !*.md
 !*.toml

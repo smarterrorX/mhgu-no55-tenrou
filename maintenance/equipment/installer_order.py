@@ -136,6 +136,22 @@ def plan(mods: Path) -> tuple[bytes | None, list[str]]:
     return updated.encode(enc), active
 
 
+def check_native(mods, order, active):
+    """modorder.c compares local-codepage bytes, not decoded Unicode names."""
+    names = {d.name for d in mods.iterdir() if d.is_dir() and not d.name.startswith('.')}
+    names.add(ADDON)
+    try:
+        ordered = sorted(names, key=lambda n: n.encode("mbcs").lower())
+        text = order.decode("mbcs") if order is not None else None
+        if ((text is None or text.encode("mbcs") == order)
+                and all(n.encode("mbcs").decode("mbcs") == n for n in ordered)
+                and _active(ordered, text)[0] == active):
+            return
+    except UnicodeError:
+        pass
+    raise ValueError("加载列表与本机编码不一致，请在本机游戏模组菜单重新保存顺序")
+
+
 def manifests(mods: Path, active: list[str], addon: Path) -> list[Path]:
     """Inspect effective files, with the original Adam W16 monolith taken out."""
     if len(active) != len(set(active)) or not set((*REQUIRED, ADDON)) <= set(active):

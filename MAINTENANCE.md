@@ -28,14 +28,19 @@ git -C ../no55-review write-tree
 
 发行包 SHA-256 为 `ced8fb8faee5bc12f1b41e046c8987214b2be189060bb9671f35478f01852828`。本次基于上游 `bb7437a2`。装备适配单独维护，不向剑王核心、Forge 或武器控制器加钩子。仅安装剑王整包和雷番时，跳过装备工具。
 
-### 装备助手 1.0.0
+### 装备助手 1.1.0
 
-玩家使用 Windows x64 的 `No55-Setup.exe`。选择含 `mhgurecomp.exe` 的目录，一键安装后通过桌面快捷方式或游戏根目录的 `No55-Play.exe` 启动。直接运行原程序不会触发检查。无需在玩家电脑安装开发环境。仅检查本地更新，不联网下载或分发游戏、剑王、Adam 的文件。
+玩家选择含 `mhgurecomp.exe` 的目录，运行一次 Windows x64 的 `No55-Setup.exe`，点击「备份并安装自检」。此后直接运行原游戏。沿用 1.0 的备份、分卷及撤销链。原版助手的启动器、桌面图标可闲置。玩家无需 Python 或服务，助手只核对本地文件，不下载模组。
+
+- 仅验证 MHGURecomp 0.23.5 Windows x64 的指定发行文件。使用引擎模块 API 1 的启动时点和本版导出的内部符号 `g_save_dir`。后者不属于稳定接口。移植到其他版本前，须核对实际运行目录、存档和模组列表的读取顺序，再更新主程序摘要、版本条件和回归证据。
+- 安装器在 `engine_modules/enabled.txt` 登记 `No55Equipment`，备份原列表。模块在 `ui_init` 后、`boot` 前校验同目录的 `EquipmentCheck.exe` 并等待它退出。引擎本身没有装备更新接口。安装时授权的独立检查程序负责处理本地装备文件，模块本身不改游戏或 Forge 内存、不调用游戏启动命令。检查进程核对父进程、实际存档路径、本机编码、加载顺序和已有授权记录。启动时如需重排模组要求退出重装，不修改玩家开关。
+- 校验失败后模块取消本次启动，退出码为 30。返回 false 只能让引擎卸载模块并继续，因此不能用于保护存档。只有引擎实际加载此模块时才有检查。禁用、移走 DLL、从其他引擎目录启动、引擎拒绝载入 DLL 均可跳过保护。检查当次日志中的 `[No55 Equipment] preflight passed` 必须早于 `[mods]`，不能只看历史报告。
+- 在 `No55-backups/Equipment-v1/last-start.json` 查看最近一次结果。只在本机保存，不随包发布。玩家可在原安装器单独关闭自检，已安装的适配文件保留。
 
 - 依赖已启用的 Forge、剑王 SDK 和边境武器、Adam SDK、武器公共组件、边境武器配套、Adam 新增武器合集。按当前加载顺序检查实际覆盖。开关冲突须先由玩家处理。
 - 首次按已核验的模板生成八个文件。重新覆盖原归档也会重新检查。只接受允许范围内的武器数值、同模板新编号及同布局纹理。关键二进制改版、旧装备身份或派生变化不能自动放行。更新审核需同时检查 `equipment_setup.CHECKED`、`installer_order.BINDINGS` 和 `adapt` 的结构摘要，先用新输入跑隔离回归再发版。
 - 存档只读。更改模组前将有效存档备份到游戏目录下 `No55-backups/Equipment-v1/runs`。重用的原始文件按摘要放入 `objects`，不要只保存 active.json。撤销仅回退受管模组文件和加载列表，遇到装备降级、缺失、外部修改等会拒绝。中断后再次安装会先尝试恢复。没有自动回写存档的功能。
-- 主模组补丁与装备助手分离。以下命令仅给维护人员。构建使用完整 CPython 3.12 x64、Tcl/Tk、独立环境和 PyInstaller 6.22.3。发布输出放仓库外，包含运行库许可。用 `NO55_TEST_MODS` 指向隔离副本的 mods，`NO55_TEST_ARC` 指向完整原始 Adam 磁斩锤归档，以执行含原始输入的测试。
+- 主模组补丁与装备助手分离。以下命令仅给维护人员。构建使用完整 CPython 3.12 x64、Tcl/Tk、独立环境、PyInstaller 6.22.3 和 64 位 MinGW GCC。设置 `CC` 为 gcc 可执行文件路径，`MHGU_ENGINE_HEADERS` 为含 engine_module_api.h 的 MHGURecomp runtime 目录。发布输出放仓库外，包含运行库许可。用 `NO55_TEST_MODS` 指向隔离副本的 mods，`NO55_TEST_ARC` 指向完整原始 Adam 磁斩锤归档，以执行含原始输入的测试。
 
 ```powershell
 py -3.12 -m venv ../equipment-env
@@ -44,7 +49,7 @@ py -3.12 -m venv ../equipment-env
 & ../equipment-env/Scripts/python.exe -B maintenance/equipment/build_portable.py ../equipment-dist
 ```
 
-打包后用独立副本测试只读检查、首次安装、重复运行、同结构升级、危险更新、回退和恢复。程序支持 `--mode check`、`--mode install`、`--mode undo`，均须附 `--game` 和游戏目录之外的新 `--report` JSON 路径。该测试入口不创建桌面快捷方式，不启动游戏。报告仅留本地。使用含真实存档的副本时，结束后核对原始摘要并清理副本。
+打包后用独立副本测试只读检查、首次安装、重复运行、同结构升级、危险更新、回退和恢复。程序支持 `--mode check`、`--mode install`、`--mode disable`、`--mode undo`，均须附 `--game` 和游戏目录之外的新 `--report` JSON 路径。该测试入口不创建桌面快捷方式，不启动游戏。报告仅留本地。使用含真实存档的副本时，结束后核对原始摘要并清理副本。
 
 ### 本地重建（旧版手动工具）
 
