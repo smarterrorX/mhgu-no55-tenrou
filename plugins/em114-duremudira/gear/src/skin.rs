@@ -19,12 +19,35 @@ fn rgb(l: f32, stops: &[[u8; 3]]) -> Vec3 {
 fn lum(p: Vec3) -> f32 {
     p.dot(Vec3::new(0.23, 0.64, 0.13))
 }
-fn shade(p: Vec3, mode: &str, x: f32, y: f32) -> Vec3 {
-    // Preserve each original emperor/abyss atlas. The other tower arms
-    // use silver lamellae, cold violet steel and the same cyan edge family.
-    if mode == "original" {
-        return p;
-    }
+// Retain the plate/handle boundaries of the PC atlas. Restrict intense
+// highlights to the inserts, cold edge and the faceted cutting surfaces.
+fn shade(p: Vec3, mode: &str, style: usize, u: f32, v: f32) -> Vec3 {
+    const GEMS: [[[u8; 3]; 6]; 3] = [
+        [
+            [14, 16, 54],
+            [40, 57, 129],
+            [50, 106, 187],
+            [68, 182, 223],
+            [134, 232, 254],
+            [234, 252, 255],
+        ],
+        [
+            [23, 9, 42],
+            [60, 27, 99],
+            [106, 47, 146],
+            [163, 88, 198],
+            [213, 160, 246],
+            [250, 229, 253],
+        ],
+        [
+            [22, 14, 55],
+            [57, 52, 127],
+            [76, 92, 200],
+            [120, 155, 252],
+            [251, 211, 116],
+            [255, 248, 200],
+        ],
+    ];
     let ramp = [
         [9, 8, 20],
         [34, 29, 54],
@@ -34,28 +57,35 @@ fn shade(p: Vec3, mode: &str, x: f32, y: f32) -> Vec3 {
         [215, 224, 244],
         [245, 248, 255],
     ];
-    let gem = [
-        [15, 12, 47],
-        [46, 36, 119],
-        [51, 73, 175],
-        [50, 154, 215],
-        [102, 228, 252],
-        [220, 251, 255],
-    ];
+    let gem = &GEMS[style];
+    let (x, y) = (u * 256., v * 256.);
+    if mode == "prism" {
+        // A pair of engraved channels and a coloured ridge. No extra
+        // emitter, voice, light or material animation is needed per blade.
+        let ridge = (1. - (u - 0.52).abs() * 2.).max(0.);
+        let flute = ((u - 0.5).abs() - 0.33).abs();
+        let cut = (1. - flute * 48.).max(0.);
+        let vein = (1. - ((u + v * 0.21 + 0.014 * (y * 0.09).sin()) - 0.56).abs() * 42.).max(0.);
+        let value =
+            0.17 + 0.52 * v + 0.21 * ridge + 0.18 * cut + 0.16 * vein + 0.06 * lum(p) / 255.;
+        return rgb(value, gem);
+    }
     let l = lum(p) / 255.;
     let chroma = (p.max_element() - p.min_element()) / 255.;
     let blue = ((p.z - p.x + 8.) / 70.).clamp(0., 1.);
     let edge = (chroma * 2.2 + 0.12).clamp(0., 1.);
-    let mut mix = if mode == "ice" {
-        0.76 + 0.21 * edge
-    } else {
-        blue * edge
-    };
+    let mut mix = blue * edge;
+    if mode == "original" {
+        let masked = ((p.z - p.x - 9.) / 68.).clamp(0., 1.);
+        let highlight = rgb((l + 0.03).min(1.), gem);
+        let coverage = if style == 0 { 0.26 } else { 0.84 };
+        return p.lerp(highlight, masked * coverage);
+    }
     if mode == "drive" {
         mix = mix.max((blue * 1.45 + chroma * 0.4).clamp(0., 1.));
     }
     let veins = (0.5 + 0.5 * ((x + y * 0.56) * 0.33 + 0.47 * (y * 0.22).cos()).sin()).powi(12);
-    let tint = rgb((l * 0.96 + 0.09 + veins * 0.055).min(1.), &gem);
+    let tint = rgb((l * 0.96 + 0.09 + veins * 0.055).min(1.), gem);
     let plate = rgb(l.powf(0.86), &ramp);
     if mode == "alloy" {
         // Pale raised edges, violet recesses, a cyan fracture at the
@@ -64,7 +94,8 @@ fn shade(p: Vec3, mode: &str, x: f32, y: f32) -> Vec3 {
         let seam = ((x * 0.135 + y * 0.28 + 2.2 * (x * 0.065).sin()).sin() * 0.5 + 0.5).powi(8);
         mix = mix.max(0.10 + 0.28 * band + seam * (0.14 + 0.37 * band) + veins * 0.17);
     }
-    plate.lerp(tint, mix.clamp(0., 1.))
+    let steel = plate.lerp(rgb(l, gem), [0.06, 0.10, 0.10][style]);
+    steel.lerp(tint, mix.clamp(0., 1.))
 }
 fn bytes(v: Vec3, a: u8) -> [u8; 4] {
     let [r, g, b] = v.to_array().map(|c| c.round().clamp(0., 255.) as u8);
@@ -90,14 +121,22 @@ impl Maps {
         }
         Ok(())
     }
-    pub fn create(src: &Image, mode: &str) -> Result<Self> {
+    pub fn create(src: &Image, mode: &str, style: usize) -> Result<Self> {
         ensure!(
-            matches!(mode, "original" | "alloy" | "ice" | "drive"),
+            style < 3 && matches!(mode, "original" | "alloy" | "prism" | "drive"),
             "unknown surface"
         );
         let (a, b) = (src.width as i32, src.height as i32);
         ensure!(a >= 2 && b >= 2 && a <= 1024 && b <= 1024, "bad atlas");
-        let (w, h) = (a * 2, b * 2);
+        // Keep hand inserts compact. The atlas is 128² on the PC build.
+        let scale = if mode == "prism" || a >= 512 || b >= 512 {
+            1
+        } else if a <= 128 && b <= 128 {
+            4
+        } else {
+            2
+        };
+        let (w, h) = (a * scale, b * scale);
         let px = |x: i32, y: i32| {
             let i = ((y.clamp(0, b - 1) * a + x.clamp(0, a - 1)) * 4) as usize;
             Vec4::new(
@@ -110,23 +149,35 @@ impl Maps {
         let mut data = Vec::with_capacity((w * h) as usize);
         for y in 0..h {
             for x in 0..w {
-                let (cx, cy) = (x / 2, y / 2);
+                let (cx, cy) = (x / scale, y / scale);
                 let base = px(cx, cy);
-                let (dx, dy) = ((x % 2) * 2 - 1, (y % 2) * 2 - 1);
-                let mut c = base * 9.;
-                let mut sum = 9.;
-                for (i, j, w) in [(dx, 0, 3.), (0, dy, 3.), (dx, dy, 1.)] {
+                let offset = |p: i32| ((p % scale) as f32 + 0.5) / (scale as f32) - 0.5;
+                let (sx, sy) = (offset(x), offset(y));
+                let (dx, dy) = (sx.signum() as i32, sy.signum() as i32);
+                let (fx, fy) = (sx.abs(), sy.abs());
+                let mut sum = (1. - fx) * (1. - fy);
+                let mut c = base * sum;
+                for (i, j, w) in [
+                    (dx, 0, fx * (1. - fy)),
+                    (0, dy, (1. - fx) * fy),
+                    (dx, dy, fx * fy),
+                ] {
+                    if w == 0. {
+                        continue;
+                    }
                     let t = px(cx + i, cy + j);
                     if (t.w - base.w).abs() > 60. {
                         continue;
                     }
-                    let delta = (lum(t.truncate()) - lum(base.truncate())).abs();
-                    let weight = w / (1. + (delta / 97.).powi(2));
+                    let delta = lum(t.truncate()) - lum(base.truncate());
+                    let weight = w / (1. + (delta / 107.).powi(2));
                     c += weight * t;
                     sum += weight;
                 }
-                let albedo = shade(c.truncate() / sum, mode, x as f32, y as f32);
-                data.push((albedo, base.w as u8));
+                let u = (x as f32 + 0.5) / w as f32;
+                let v = (y as f32 + 0.5) / h as f32;
+                let albedo = shade(c.truncate() / sum, mode, style, u, v);
+                data.push((albedo, if mode == "prism" { 255 } else { base.w as u8 }));
             }
         }
         let at = |x: i32, y: i32| data[(y.clamp(0, h - 1) * w + x.clamp(0, w - 1)) as usize];
@@ -151,8 +202,8 @@ impl Maps {
                     neighbor(0, -1),
                 );
                 let local = c - (l + r + b + t) * 0.25;
-                let detail = local.clamp(Vec3::splat(-14.), Vec3::splat(14.)) * 0.38;
-                let n = Vec3::new(lum(l - r) * 0.0026, lum(t - b) * 0.0026, 1.).normalize();
+                let detail = local.clamp(Vec3::splat(-14.), Vec3::splat(14.)) * 0.49;
+                let n = Vec3::new(lum(l - r) * 0.0036, lum(t - b) * 0.0036, 1.).normalize();
                 let cold = ((c.z - c.x) / 110.).clamp(0., 1.);
                 let gloss =
                     (9. + 0.105 * lum(c) + cold * 11. + 0.13 * lum(detail).abs()).clamp(4., 52.);

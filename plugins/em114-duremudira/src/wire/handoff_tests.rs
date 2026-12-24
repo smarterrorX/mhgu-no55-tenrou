@@ -1410,3 +1410,319 @@ fn late_proof_keeps_only_its_unpaid_head_hits() {
         assert!(rx.take_hits().is_none());
     }
 }
+
+fn follower_tick(s: &mut PartStream, live: u8, native: Record, dt: f32) -> Option<(u8, u32, Shot)> {
+    let role = (Some(1), false);
+    s.transfer(role, live, native, dt);
+    s.inherit(role, native, dt);
+    s.echo(live)
+}
+
+#[test]
+fn last_arrow_survives_loss_without_duplicate_or_extra_debit() {
+    for part in 0..7 {
+        for first_arrives in [false, true] {
+            for removed in [false, true] {
+                let (mut sender, base) = room();
+                let (mut heir, _) = room();
+                assert!(sender.local_hit(2, 15, part, 17, PartEffect::NORMAL));
+                let shot = sender.queue_shot(2, 0x9f).unwrap();
+                if first_arrives {
+                    assert!(heir.observe_shot(0, 15, 2, 0x9f, shot));
+                }
+                assert_eq!(follower_tick(&mut sender, 15, base, 3.), None);
+                let mask = if removed { 13 } else { 15 };
+                assert_eq!(
+                    follower_tick(&mut sender, mask, base, 1.),
+                    Some((2, 0x9f, shot))
+                );
+                assert_eq!(heir.observe_shot(0, 15, 2, 0x9f, shot), !first_arrives);
+                assert!(follower_tick(&mut sender, mask, base, 4.).is_none());
+                assert!(!heir.observe_shot(0, 15, 2, 0x9f, shot));
+                heir.transfer((Some(0), true), 13, base, 1.);
+                let mut expected = [0; 7];
+                expected[part as usize] = 17;
+                assert_eq!(
+                    heir.take_hits(),
+                    Some((0, base, expected, PartEffect::NORMAL))
+                );
+                assert!(heir.take_hits().is_none());
+            }
+        }
+    }
+}
+
+#[test]
+fn echo_is_bounded_by_the_original_shot_scale_and_team() {
+    for i in 0..10 {
+        let (mut sender, base) = room();
+        assert!(sender.local_hit(2, 15, 0, 17, PartEffect::NORMAL));
+        assert!(sender.queue_shot(2, 0x9e).is_none());
+        let shot = sender.queue_shot(2, 0x9f).unwrap();
+        let mut next = base;
+        let mut mask = 15;
+        let mut dt = 4.;
+        match i {
+            0 => {
+                next.hp -= 17;
+                next.parts[0] -= 17;
+            }
+            1 => next.stagger[0] += 1,
+            2 => next.cut -= 1,
+            3 => sender.set_maximum(30100),
+            4 => mask = 7,
+            5 => dt = 13.,
+            6 => dt = f32::NAN,
+            7 => {
+                let mut tx = scaled(base.hp);
+                for _ in 0..5 {
+                    for msg in packets(&mut tx, base) {
+                        sender.receive(1, msg);
+                    }
+                }
+            }
+            8 => {
+                assert!(sender.local_hit(2, 15, 1, 12, PartEffect::NORMAL));
+                let replacement = sender.queue_shot(2, 0x9f).unwrap();
+                assert_ne!(replacement, shot);
+                assert_eq!(
+                    follower_tick(&mut sender, 15, base, 4.),
+                    Some((2, 0x9f, replacement))
+                );
+            }
+            _ => sender.transfer((Some(2), true), 13, base, 1.),
+        }
+        assert!(follower_tick(&mut sender, mask, next, dt).is_none(), "{i}");
+        assert!(follower_tick(&mut sender, 15, base, 4.).is_none(), "{i}");
+    }
+}
+
+// Four hunters, receipt 55. The old owner paid 117 on the head and 63
+// on part 2, then disconnected with the next two reports in flight.
+// Native role transfer trailed the roster change by fourteen frames.
+#[test]
+fn simultaneous_departure_keeps_paid_evidence_but_only_replays_fresh_hits() {
+    let base = Record {
+        hp: 29471,
+        parts: [1296, 2000, 1200, 1200, 1091, 1107, 1877],
+        ..INITIAL
+    };
+    let initial = Record {
+        hp: 29354,
+        parts: [1179, 2000, 1200, 1200, 1091, 1107, 1877],
+        ..INITIAL
+    };
+    let paid = Record {
+        hp: 29291,
+        parts: [1179, 2000, 1137, 1200, 1091, 1107, 1877],
+        ..INITIAL
+    };
+    let effect = PartEffect::NORMAL;
+    let sent = |peer: u8, part: usize, n: u16| {
+        let mut amounts = [0; 7];
+        amounts[part] = n;
+        Shot::new(base, 30000, 55, 0x1f | (u32::from(peer) << 6), amounts)
+    };
+    for (wait, gap, mask, head_paid, tail_paid, expected) in [
+        (7, 14, 13, 0, 0, (124, 61)),
+        (9, 14, 13, 0, 0, (124, 61)),
+        (10, 14, 13, 124, 0, (0, 61)),
+        (9, 14, 13, 0, 61, (124, 0)),
+        (9, 14, 13, 124, 61, (0, 0)),
+        (25, 14, 13, 0, 0, (0, 0)), // no reuse of an expired hit
+        (9, 26, 13, 0, 0, (0, 0)),  // role change took too long
+        (9, 14, 9, 0, 0, (0, 0)),   // another member has left
+    ] {
+        let mut tx = PartStream {
+            serial: 54,
+            ..PartStream::default()
+        };
+        let mut rx = PartStream::default();
+        for msg in packets(&mut tx, base) {
+            rx.receive(1, msg);
+        }
+        assert_eq!(rx.diagnostic(), Some((1, 55, base)));
+        follower_tick(&mut rx, 15, base, 1.);
+        assert!(rx.local_hit(0, 15, 2, 63, effect));
+        follower_tick(&mut rx, 15, base, 4.);
+        assert!(rx.observe_counter(0, 15, 1, 0x5f, sent(1, 0, 117)));
+        follower_tick(&mut rx, 15, initial, 4.);
+        follower_tick(&mut rx, 15, paid, 4.);
+        follower_tick(&mut rx, 15, paid, 3.);
+        assert!(rx.observe_counter(0, 15, 3, 0xdf, sent(3, 0, 124)));
+        follower_tick(&mut rx, 15, paid, 2.);
+        assert!(rx.observe_counter(0, 15, 2, 0x9f, sent(2, 6, 61)));
+        let mut last = paid;
+        last.hp -= u32::from(head_paid + tail_paid);
+        last.parts[0] -= head_paid;
+        last.parts[6] -= tail_paid;
+        for _ in 0..wait {
+            follower_tick(&mut rx, 15, last, 1.);
+        }
+        for _ in 0..gap {
+            follower_tick(&mut rx, mask, last, 1.);
+        }
+        rx.transfer((Some(0), true), 13, last, 1.);
+        let (head, tail) = expected;
+        assert_eq!(
+            rx.take_hits(),
+            (head + tail > 0).then_some((0, last, [head, 0, 0, 0, 0, 0, tail], effect)),
+            "wait={wait}, gap={gap}, mask={mask}, head_paid={head_paid}, tail_paid={tail_paid}"
+        );
+        assert!(rx.take_hits().is_none());
+    }
+}
+
+#[test]
+fn late_debit_does_not_resurrect_an_expired_equal_hit() {
+    let (mut rx, base) = room();
+    let mut paid = base;
+    paid.hp -= 41;
+    paid.parts[0] -= 41;
+    let mut tx = room().0;
+    let effect = PartEffect::NORMAL;
+    assert!(rx.local_hit(0, 15, 0, 41, effect));
+    follower_tick(&mut rx, 15, base, 18.);
+    assert!(tx.local_hit(2, 15, 0, 41, effect));
+    assert!(rx.observe_shot(0, 15, 2, 0x9f, tx.shot(2, 0x9f).unwrap()));
+    follower_tick(&mut rx, 15, base, 7.);
+    assert!(rx.shot(0, 0x1f).is_none());
+    follower_tick(&mut rx, 15, paid, 1.);
+    rx.transfer((Some(0), true), 13, paid, 1.);
+    assert!(rx.take_hits().is_none());
+}
+
+// Report 8 arrived after GU switched owners. The old owner's last
+// replicated record included 55 + 196. The first queue paid 116 + 549.
+// Distinct native reports 9 and 10 hit exactly the same part for 95 each.
+#[test]
+fn crossed_controller_reports_only_recover_the_verified_difference() {
+    let base = Record {
+        hp: 29398,
+        parts: [1500, 1848, 1125, 1200, 1147, 1096, 1782],
+        ..INITIAL
+    };
+    let paid = Record {
+        hp: 29147,
+        parts: [1500, 1848, 1125, 1200, 1092, 1096, 1586],
+        ..INITIAL
+    };
+    let report = |slot: u8, head: u16, part: usize, amount: u16| {
+        let mut amounts = [0; 7];
+        amounts[0] = head;
+        amounts[part] = amount;
+        let route = 0x1f | u32::from(slot) << 6;
+        Shot::new(base, 30000, 61, route, amounts)
+    };
+    let owner = (Some(0), true);
+    for native_count in 0..=3u16 {
+        let mut tx = PartStream {
+            serial: 60,
+            ..PartStream::default()
+        };
+        let mut rx = PartStream::default();
+        for p in packets(&mut tx, base) {
+            rx.receive(1, p);
+        }
+        rx.diagnostic().unwrap();
+        follower_tick(&mut rx, 15, base, 1.);
+        assert!(rx.local_hit(0, 15, 4, 171, PartEffect::NORMAL));
+        assert!(rx.observe_counter(0, 15, 1, 0x5f, report(1, 0, 6, 196)));
+        assert!(rx.observe_counter(0, 15, 3, 0xdf, report(3, 0, 5, 276)));
+        follower_tick(&mut rx, 15, paid, 4.);
+        assert!(rx.observe_counter(0, 15, 2, 0x9f, report(2, 0, 5, 273)));
+        follower_tick(&mut rx, 13, paid, 9.);
+        rx.transfer(owner, 13, paid, 1.);
+        rx.inherit(owner, paid, 1.);
+        assert_eq!(
+            rx.take_hits(),
+            Some((0, paid, [0, 0, 0, 0, 116, 549, 0], PartEffect::NORMAL))
+        );
+        assert_eq!(rx.late_owner(0, 13, 15), Some(1));
+        let mut next = Record {
+            hp: 28341,
+            parts: [1359, 1848, 1125, 1200, 976, 547, 1586],
+            ..INITIAL
+        };
+        let offer = |rx: &mut PartStream, peer: u8, head, part| {
+            rx.observe_late(
+                peer,
+                0x1f | u32::from(peer) << 6,
+                report(peer, head, 5, part),
+            )
+        };
+        assert!(offer(&mut rx, 3, 0, 371));
+        assert!(!offer(&mut rx, 3, 0, 371));
+        assert!(offer(&mut rx, 2, 141, 273));
+        rx.transfer(owner, 13, next, 1.);
+        assert!(rx.take_hits().is_none());
+        for i in 1..=3 {
+            if native_count >= i {
+                next.parts[5] -= 95;
+                next.hp -= 95;
+            }
+            if i < 3 {
+                assert!(offer(&mut rx, 3, 0, 371 + 95 * i));
+            }
+            rx.transfer(owner, 13, next, 1.);
+            assert!(rx.take_hits().is_none());
+        }
+        rx.transfer(owner, 13, next, 1.);
+        let n = 95 * (3 - native_count);
+        assert_eq!(
+            rx.take_hits(),
+            (n > 0).then_some((0, next, [0, 0, 0, 0, 0, n, 0], PartEffect::NORMAL))
+        );
+        assert!(!offer(&mut rx, 3, 0, 371));
+        assert!(rx.take_hits().is_none());
+    }
+}
+
+#[test]
+fn late_volley_rejects_stale_or_unrelated_new_owner_credits() {
+    for scenario in 0..12 {
+        let (mut rx, base) = room();
+        let shot = |v: u16| Shot::new(base, 33000, 1, 0x9f, [v, 0, 0, 0, 0, 0, 0]);
+        let mut next = base;
+        next.hp -= 8;
+        next.parts[0] -= 8;
+        let owner = (Some(0), true);
+        assert!(rx.observe_shot(0, 15, 2, 0x9f, shot(8)));
+        follower_tick(&mut rx, 15, next, 1.);
+        rx.transfer(owner, 13, next, 1.);
+        assert_eq!(rx.late_owner(0, 13, 15), Some(1));
+        assert_eq!(rx.late_owner(2, 13, 15), None);
+        assert_eq!(rx.late_owner(0, 9, 15), None);
+        assert_eq!(rx.late_owner(0, 13, 13), None);
+        assert!(!rx.observe_late(2, 0x9f, shot(8)));
+        assert!(!rx.observe_late(3, 0xdf, shot(32)));
+        assert!(!rx.observe_late(2, 0x9b, shot(32)));
+        assert!(rx.observe_late(2, 0x9f, shot(32)));
+        assert!(!rx.observe_late(2, 0x9f, shot(12)));
+        match scenario {
+            0 => next.cut -= 1,
+            1 => next.stagger[0] += 1,
+            2 => next.parts[1] -= 1,
+            3 => next.hp -= 1,
+            4 => rx.set_maximum(33001),
+            5 => rx.transfer(owner, 15, next, 1.),
+            6 => rx.transfer((Some(2), false), 13, next, 1.),
+            7 => rx.transfer(owner, 9, next, 1.),
+            8 => rx.transfer(owner, 13, next, 23.),
+            9 => rx.transfer(owner, 13, next, f32::NAN),
+            10 => {
+                next.hp -= 24;
+                next.parts[0] -= 24;
+            }
+            _ => {
+                next.hp -= 42;
+                next.parts[0] -= 42;
+            }
+        }
+        for _ in 0..28 {
+            rx.transfer(owner, 13, next, 1.);
+            assert!(rx.take_hits().is_none(), "{scenario}");
+        }
+        assert!(rx.late_owner(0, 13, 15).is_none());
+    }
+}

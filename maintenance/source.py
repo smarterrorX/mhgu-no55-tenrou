@@ -40,26 +40,20 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-# The upstream PC data is a private build input. Keep only an include marker
-# and the digest of the canonical local expansion, never the selected rows.
+# The build tool generates SELECTOR from the user's own EMD under
+# target/assets. Check the source seam and never stage generated bindings.
 AI = MONSTER + "src/ai.rs"
-AI_TEST = MONSTER + "tests/verify_ai.py"
-INCLUDE = b'include!(env!("NO55_SELECTOR_RS"))'
+ASSETS = MONSTER + "assets/src/main.rs"
 SELECTOR_SHA256 = "11a28e9432119ade610d5087fd05c1139b3602b768e90e454a10a559e2fb8f3a"
-READ_TABLE = b"    return ast.literal_eval(table[1])"
-READ_LOCAL = b"""    import os
-    local = Path(os.environ["NO55_SELECTOR_RS"])
-    return ast.literal_eval(local.read_text(encoding="utf-8"))"""
 
 
-def externalize(files):
-    ai = files[AI]
-    match = re.search(rb"const SELECTOR: [^=]+= (.*?);", ai, re.S)
-    require(match and (match[1] == INCLUDE or digest(match[1]) == SELECTOR_SHA256),
-            "Unknown selector. Review the local EMD and update the parser first")
-    files[AI] = ai[:match.start(1)] + INCLUDE + ai[match.end(1):]
-    files[AI_TEST] = files[AI_TEST].replace(READ_TABLE, READ_LOCAL)
-    require(READ_LOCAL in files[AI_TEST], "Check verify_ai.py selector input")
+def check_selector(added):
+    require(b"use crate::port::SELECTOR;" in added[AI] and
+            b"[selector(source, 435)?, selector(source, 436)?]" in added[ASSETS],
+            "Review the build-time EMD selector")
+    for path, content in added.items():
+        require(not path.endswith("/bindings.rs") and not re.search(
+                rb"const SELECTOR:[^=]+=[\s]*\[", content), f"Unexpected generated table: {path}")
 
 
 def selector(path):
@@ -96,7 +90,12 @@ def selector(path):
 def load(folder, rel):
     path = folder / rel
     require(path.resolve() == path and path.is_file(), f"Missing or linked file: {rel}")
-    raw = path.read_bytes().replace(b"\r\n", b"\n")
+    return validate(rel, path.read_bytes())
+
+
+def validate(rel, data):
+    path = Path(rel)
+    raw = data.replace(b"\r\n", b"\n")
     text = raw.decode("utf-8-sig")
     require(b"\0" not in raw and "\r" not in text and "<" * 7 + " " not in text,
             f"Non-text bytes or conflict markers: {rel}")
@@ -119,7 +118,7 @@ def put(folder, rel, data):
 
 def scope():
     spec = json.loads(load(ROOT, "scope.json"))
-    groups = ["added", "modified", "quest", "reuse"]
+    groups = ["added", "modified", "quest", "reuse", "quest_templates", "player_added", "player_modified"]
     for rel in [spec["template"], *(k for name in groups for k in spec[name])]:
         require(re.fullmatch(r"[a-zA-Z0-9._/-]+", rel) and not rel.startswith(("/", "-"))
                 and not set(rel.lower().split("/")) & {"", ".", "..", ".git", "target", "dist"}
@@ -127,13 +126,24 @@ def scope():
                      ".json", ".md", ".ld", ".gitignore", "Cargo.lock"))), f"Unsafe path: {rel}")
     names = spec["added"] + spec["modified"] + [MONSTER + n for n in spec["reuse"]]
     require(len(set(names)) == len(names) and all(n.startswith(("crates/", "plugins/", "tools/", "docs/"))
-            and not n.startswith("plugins/mhgu-sdk-runtime/") for n in names), "Invalid patch scope")
+            for n in names), "Invalid patch scope")
+    require(len(names) == len({n.casefold() for n in names}), "Case collision in patch scope")
+    require(set(spec["player_added"]) <= set(spec["added"]) and
+            set(spec["player_modified"]) <= set(names) - set(spec["player_added"]) and
+            all(n.startswith((MONSTER, "plugins/frontier-maps/")) for n in
+                spec["player_added"] + spec["player_modified"]), "Invalid player-only split")
+    require(set(spec["quest_templates"]) <= set(spec["reuse"]) | {"build.rs"},
+            "Unexpected standalone template")
     return spec
 
 
 def expected(spec):
     files = {"README.md", "PUBLISHING.md", "MAINTENANCE.md", "CHANGELOG.md", "scope.json",
-             "release.json", "shared.patch", ".gitignore", ".gitattributes", "maintenance/source.py"}
+             "release.json", "shared.patch", ".gitignore", ".gitattributes", "maintenance/source.py",
+             "maintenance/player.patch", "maintenance/party_logs.py", "maintenance/test_party_logs.py",
+             "maintenance/verify_lobby.py", "maintenance/wid2-guest.patch", "maintenance/test_source.py",
+             "maintenance/verify_volley.rs", "maintenance/replay.py",
+             "SOURCES.md", "VALIDATION.md"}
     files.update("maintenance/equipment/" + name for name in (
         "preflight.py", "contracts.json", "archive_layers.py", "legacy_levels.py", "weapon_archives.py", "stage_equipment.pyw",
         "test_preflight.py", "adapt.py", "equipment_app.py", "equipment_setup.py", "equipment_store.py",
@@ -143,16 +153,36 @@ def expected(spec):
     return files | set(spec["added"]) | {QUEST + k for k in spec["quest"]}
 
 
-def check_scope(spec):
+def check_scope(spec, pending=None):
+    pending = pending or {}
     if (ROOT / ".git").exists():
         visible = set(read(ROOT, "ls-files", "--cached", "--others", "--exclude-standard").splitlines())
-        diff = expected(spec) ^ visible
+        diff = expected(spec) ^ (visible | pending.keys())
         require(not diff, f"Review unexpected or missing paths in source repository: {sorted(diff)}")
     for name in expected(spec):
-        content = load(ROOT, name)
+        content = validate(name, pending[name]) if name in pending else load(ROOT, name)
         if name != "maintenance/source.py":
             require(not re.search(rb"(?i)(?:\b[a-z]:[\\/](?!/)|/users/|/home/|gh[pousr]_[a-z0-9]{20}|"
                                   rb"-----BEGIN [A-Z ]*PRIVATE KEY-----)", content), f"Local path or secret in {name}")
+
+
+def refresh_files(spec, proposed):
+    # Reject unexpected files and bad generated content BEFORE changing the manifest.
+    # Repeating an identical refresh must never need a commit or a forced checkout.
+    check_scope(spec, proposed)
+    writes = {}
+    for name, data in proposed.items():
+        path = ROOT / name
+        require(path.resolve() == path, f"Linked destination: {name}")
+        if not path.exists() or path.read_bytes() != data:
+            writes[name] = data
+    protected = sorted(writes.keys() - {"scope.json"})
+    if protected:
+        dirty = read(ROOT, "status", "--porcelain", "--", *protected)
+        require(not dirty, f"Review local edits before replacing these files:\n{dirty}")
+    for name, data in writes.items():
+        put(ROOT, name, data)
+    return len(writes)
 
 
 def stage(folder, files):
@@ -174,25 +204,20 @@ def replay(work, upstream, spec, refresh):
     require(paths.isdisjoint(tracked) and set(spec["modified"]) <= tracked, "Upstream path ownership changed")
     source = upstream if refresh else ROOT
     added = {k: load(source, k) for k in spec["added"]}
-    if refresh:
-        externalize(added)
-    require(INCLUDE in added[AI] and READ_LOCAL in added[AI_TEST], "Keep the EMD selector outside Git")
+    check_selector(added)
     quest = {k: load(ROOT, QUEST + k) for k in spec["quest"]}
     templates = {k: git(work, "show", f"{base}:{spec['template']}/{k}") for k in spec["reuse"]}
-    quest.update({k: v for k, v in templates.items() if k != ".gitignore"})
+    quest.update({k: git(work, "show", f"{base}:{spec['template']}/{k}") for k in spec["quest_templates"]})
     diff = ["diff", "--cached", "--no-ext-diff", "--no-color", "--no-renames", "--full-index", base]
     if refresh:
-        require(read(upstream, "rev-parse", "HEAD") == base, "Rebase the reviewed source checkout first")
+        git(upstream, "merge-base", "--is-ancestor", base, "HEAD")
+        require(not read(upstream, "status", "--porcelain", "--untracked-files=no"),
+                "Commit the reviewed tree on a branch before refreshing")
         require(not read(upstream, "ls-files", "-u"), "Unresolved conflicts")
-        modified = set(read(upstream, "diff", "--no-ext-diff", "--name-only", base).splitlines())
-        new = set(read(upstream, "ls-files", "--others", "--exclude-standard").splitlines())
         selected = paths | set(spec["modified"])
-        # Git for Windows may leave CRLF in unmodified checkout files.
-        # Compare only unexpected tracked paths against the pinned LF contents.
-        for k in modified - selected:
-            if k in tracked and load(upstream, k) == git(work, "show", f"{base}:{k}"):
-                modified.remove(k)
-        differing = (modified | new) ^ selected
+        changed = set(read(upstream, "diff", "--no-ext-diff", "--no-renames",
+                           "--name-only", base, "HEAD").splitlines())
+        differing = changed ^ selected
         require(not differing, f"Reconcile these paths with scope.json: {sorted(differing)}")
         for name, data in templates.items():
             require(load(upstream, MONSTER + name) == data, f"Upstream scaffold changed: {name}")
@@ -208,14 +233,34 @@ def replay(work, upstream, spec, refresh):
     git(work, "diff", "--cached", "--check", base)
     patch = git(work, *diff)
     tree = read(work, "write-tree")
+    if refresh:
+        require(tree == read(upstream, "rev-parse", "HEAD^{tree}"), "Local checkout differs from reconstructed tree")
     # A clean index must reconstruct exactly the same complete tree.
     git(work, "read-tree", base)
     git(work, "apply", "--check", "--cached", "--whitespace=error", "-", data=patch)
     git(work, "apply", "--cached", "--whitespace=error", "-", data=patch)
     require(read(work, "write-tree") == tree and git(work, *diff) == patch, "Replay differs")
+    # In a disposable index, remove the declared player-only files and reverse
+    # the reviewed hunks. Verify the two-stage result in both directions.
+    overlay = load(ROOT, "maintenance/player.patch")
+    git(work, "apply", "--cached", "--reverse", "--whitespace=error", "-", data=overlay)
+    git(work, "restore", "--staged", "--source", base, "--", *spec["player_added"])
+    git(work, "diff", "--cached", "--check", base)
+    review_tree = read(work, "write-tree")
+    review = git(work, *diff)
+    delta = git(work, "diff", "--no-ext-diff", "--no-color", "--no-renames", "--full-index", review_tree, tree)
+    additions = set(spec["player_added"])
+    changes = set(spec["player_modified"])
+    names = read(work, "diff", "--name-only", "--no-renames", review_tree, tree).splitlines()
+    require(set(names) == additions | changes, "Unexpected changes in private adapter")
+    git(work, "read-tree", base)
+    for payload, target in ((review, review_tree), (delta, tree)):
+        git(work, "apply", "--cached", "--whitespace=error", "-", data=payload)
+        require(read(work, "write-tree") == target, "Staged reconstruction differs")
     meta = dict(base=base, tree=tree, patch_sha256=digest(patch),
+                review_tree=review_tree, review_sha256=digest(review), player_sha256=digest(delta),
                 added=len(paths), modified=len(actual), quest={k: digest(quest[k]) for k in sorted(quest)})
-    return meta, patch, quest, shared, added
+    return meta, patch, quest, shared, added, review, delta
 
 
 def main():
@@ -234,22 +279,16 @@ def main():
         require(re.fullmatch(r"\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?", args.refresh), "Invalid version")
         if args.base:
             spec["base"] = args.base
-        # Manual edits to the separately maintained index, docs and scope are allowed.
-        protected = ["shared.patch", "release.json", *spec["added"]]
-        require(not read(ROOT, "status", "--porcelain", "--", *protected),
-                "Commit or set aside local source changes first")
     else:
         check_scope(spec)
     with tempfile.TemporaryDirectory(dir=ROOT, prefix=".replay-") as tmp:
-        meta, patch, quest, shared, added = replay(Path(tmp).resolve(), args.upstream, spec, args.refresh)
+        meta, patch, quest, shared, added, review, delta = replay(Path(tmp).resolve(), args.upstream, spec, args.refresh)
     if args.refresh:
-        for k, data in added.items():
-            put(ROOT, k, data)
-        put(ROOT, "shared.patch", shared)
-        put(ROOT, "scope.json", encode(spec))
-        put(ROOT, "release.json", encode(dict(version=args.refresh, **meta)))
-        check_scope(spec)
-        print("Updated local files. Review git diff before committing.")
+        changed = refresh_files(spec, {
+            **added, "shared.patch": shared, "scope.json": encode(spec),
+            "release.json": encode(dict(version=args.refresh, **meta)),
+        })
+        print(f"Updated {changed} local files. Review git diff before committing.")
     lock = json.loads(load(ROOT, "release.json"))
     version = lock.pop("version")
     require(meta == lock, "Mismatch with release.json, review the source and upstream revision")
@@ -259,10 +298,10 @@ def main():
                 "Choose a separate destination outside both repositories")
         output.mkdir(parents=True, exist_ok=False)
         put(output, "No55.patch", patch)
+        put(output, "No55-review.patch", review)
+        put(output, "player-only.patch", delta)
         if weights:
-            put(output, "local/selector.rs", weights)
-        else:
-            print("Source only. Provide --emd for a local build.")
+            print("Verified supplied mhfemd. The asset builder generates the Rust bindings locally.")
         for k, data in quest.items():
             put(output, "quest-index/" + k, data)
         put(output, "release.json", load(ROOT, "release.json"))

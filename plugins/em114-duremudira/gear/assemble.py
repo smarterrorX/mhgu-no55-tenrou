@@ -25,6 +25,8 @@ def assemble(nx, dat, xr, native):
         build(nx, work, xr)
         subprocess.run([*tool, "pack", nx, work, native / "arc/frontier/no55"],
                        cwd=HERE.parents[2], check=True)
+        subprocess.run([*tool, "aura", dat, nx, native / "arc/frontier/no55/hands.arc"],
+                       cwd=HERE.parents[2], check=True)
     for _, src, relative in tables():
         target = native / relative
         target.parent.mkdir(exist_ok=True, parents=True)

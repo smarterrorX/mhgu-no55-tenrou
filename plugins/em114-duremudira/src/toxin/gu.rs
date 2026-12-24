@@ -141,13 +141,8 @@ impl Toxin {
 
 // GU 2EE508 calls this before the normal status branch. Keep the guard
 // result (including style guards), chip, recoil and stamina under GU control.
-#[forge::hook(offset = 0x2f0670)]
-unsafe fn guard(actor: u32, kind: u32, damage: *mut i32, special: *mut u8) -> u32 {
-    let result = original!(actor, kind, damage, special);
-    if result == 1 {
-        unsafe { settle(actor) };
-    }
-    result
+pub(crate) unsafe extern "C" fn guarded(actor: u32) {
+    unsafe { settle(actor) };
 }
 
 // 11DDD34 is the charge blade's accepted guard reaction. Its bit 5
@@ -284,7 +279,6 @@ pub fn update(hunter: Option<Hunter<'_>>, fighting: bool) -> u32 {
 
 pub fn install() {
     let base = forge::mem::text_addr();
-    forge::install_hook!(base, guard);
     forge::install_hook!(base, point);
     forge::install_hook!(base, apply);
     forge::install_hook!(base, refreshed);

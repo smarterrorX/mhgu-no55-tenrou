@@ -1,6 +1,7 @@
 //! The three Tenrou hunts. GU owns area changes, kill credit, rewards and network play.
 
-mod supply;
+mod carve;
+pub(crate) mod supply;
 use core::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use forge::{imgui, sys::imgui::ImVec2};
 use mhgu_sdk::{hunter::Hunter, stage, weapon::style::movement};
@@ -39,17 +40,18 @@ unsafe fn tenrou(quest: u32) -> Option<u32> {
 // zenny it discards the EXT limit and 3A9934 / 3AE260 fail on the first cart.
 unsafe fn zero_pay_hunt(quest: u32) -> bool {
     unsafe {
-        tenrou(quest).is_some_and(|desc| {
-            read::<u8>(desc, 19) == FAINT_LIMIT && read::<u32>(desc, 56) == 0
-        })
+        tenrou(quest)
+            .is_some_and(|desc| read::<u8>(desc, 19) == FAINT_LIMIT && read::<u32>(desc, 56) == 0)
     }
 }
 
 #[forge::hook(offset = 0x3abc00)]
 unsafe fn start(quest: u32) -> u32 {
+    #[cfg(tenrou_gear)]
+    crate::gear::hunt::reset();
     crate::toxin::reset();
     crate::settings::begin_quest();
-    supply::reset(unsafe { tenrou(quest).is_some() });
+    supply::reset();
     RETURN.store(0, Ordering::Relaxed);
     let result = original!(quest);
     if unsafe { zero_pay_hunt(quest) } {
@@ -245,6 +247,8 @@ fn cart_return(hunt: &Hunt, local: Hunter<'_>) {
 unsafe fn update(quest: u32) -> u32 {
     let active = unsafe { tenrou(quest).is_some() && read::<u8>(quest, 80) == 2 };
     let result = original!(quest);
+    #[cfg(tenrou_gear)]
+    crate::gear::hunt::update(quest != 0 && unsafe { read::<u8>(quest, 80) == 2 });
     // A change of area, a faint, or a host switch alone is not a quest exit.
     if active && unsafe { read::<u8>(quest, 80) != 2 } {
         supply::expire();
@@ -323,6 +327,7 @@ unsafe fn finish(controller: u32) -> u32 {
 pub fn install() {
     let base = forge::mem::text_addr();
     supply::install();
+    carve::install();
     forge::install_hook!(base, start);
     forge::install_hook!(base, reward);
     forge::install_hook!(base, selected_stack);

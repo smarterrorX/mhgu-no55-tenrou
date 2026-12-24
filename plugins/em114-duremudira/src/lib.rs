@@ -5,7 +5,9 @@ mod actor;
 mod ai;
 mod encounter;
 mod frost;
+#[cfg(tenrou_gear)]
 mod gear;
+#[rustfmt::skip]
 #[path = "../target/assets/bindings.rs"]
 #[allow(dead_code)]
 mod port;
@@ -23,5 +25,4 @@ mod zenith;
 fn start() {
     mhgu_sdk::monster::when_ready(actor::register);
     settings::install();
-    gear::install();
 }

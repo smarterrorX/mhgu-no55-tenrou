@@ -3,25 +3,13 @@
 //! this quota. Keep the native cursor, capacity test and pouch transaction.
 use super::{Hunt, read};
 use crate::{settings, toxin::medicine::ID};
-use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 const BOX: u32 = 6740;
 const LIMIT: u32 = 6;
 static LEFT: AtomicU32 = AtomicU32::new(0);
 
-fn guard() {
-    // Install once after SDK item registration. Forge chains the previous
-    // handler, so the SDK sees only the remaining, permanent stacks.
-    static GUARDED: AtomicBool = AtomicBool::new(false);
-    if !GUARDED.swap(true, Relaxed) {
-        forge::install_hook!(forge::mem::text_addr(), save);
-    }
-}
-
-pub(super) fn reset(tenrou: bool) {
-    if tenrou {
-        guard();
-    }
+pub(super) fn reset() {
     expire();
     LEFT.store(LIMIT, Relaxed);
 }
@@ -63,18 +51,16 @@ pub(super) fn expire() {
 // GU calls 19E180 at 3E7620. Strip before the SDK snapshots custom_pouch,
 // not after serialization. A transient snapshot *during* play must neither
 // consume an unused dose nor reinsert one after the pouch owner has changed.
-#[forge::hook(offset = 0x19e180)]
-unsafe fn save(owner: u32, stream: u32) -> u32 {
-    if owner == 0 || owner != pouch() {
-        return original!(owner, stream);
+pub(crate) unsafe extern "C" fn save(bag: u32, before_save: bool, counts: &mut [u16; SLOTS]) {
+    if bag == 0 || bag != pouch() {
+        return;
     }
-    let bag = owner;
-    let before = strip(bag);
-    let result = original!(owner, stream);
-    if bag != 0 && bag == pouch() && before.iter().any(|&n| n != 0) {
+    if before_save {
+        *counts = strip(bag);
+    } else if counts.iter().any(|&n| n != 0) {
         let quest = unsafe { read::<u32>(forge::mem::text_addr(), 0x188ad90) };
         if unsafe { crate::encounter::tenrou(quest).is_some() && read::<u8>(quest, 80) == 2 } {
-            for (i, n) in before.into_iter().enumerate() {
+            for (i, n) in counts.iter().copied().enumerate() {
                 let at = bag + 26 + 4 * i as u32;
                 if n > 0 && unsafe { read::<u32>(at, 0) == 0 } {
                     unsafe { (at as *mut u32).write_unaligned(ID | (u32::from(n) << 16)) };
@@ -82,7 +68,6 @@ unsafe fn save(owner: u32, stream: u32) -> u32 {
             }
         }
     }
-    result
 }
 
 fn allowed(hunt: &Hunt) -> bool {
@@ -104,8 +89,6 @@ pub(super) fn prepare(hunt: &Hunt) {
             return;
         }
         if left != 0 && allowed(hunt) {
-            // A late join may observe the descriptor only after quest init.
-            guard();
             if read::<u32>(chest, 12) != ID | (left << 16) {
                 ((chest + 12) as *mut u32).write(ID | (left << 16));
                 *((chest + 192) as *mut u32) |= 1;

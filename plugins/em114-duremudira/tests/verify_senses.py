@@ -39,11 +39,14 @@ def receiver(elf, modules=None, *, species=114):
         g = TenrouGame(elf)
         hooks = {0x178B00, 0x2F38F8, 0x27B9C8, 0x2FAFC4, 0x2F9238, 0x39F8B8, 0x3ABC00, 0x2BC420, 0x2BCBAC,
                  0x2BB164, 0x169878, 0x2A680C}
+        g.session_service = b"mhgu::SessionEventsV1" in sdk.read_bytes()
+        # Both SDK families install the guard detour. Register its retail
+        # trampoline before the SDK so the second hook cannot recurse.
+        hooks.add(0x2F0670)
         g.prepare(hooks)
         boot(g, sdk, 0x9000000)
-        # For this native weapon fixture the SDK style pass is inert.
-        # Use the species hooks for guard, supply and the attack clock.
-        hooks |= {0x2F0670, 0x11DDD34, 0x3AF5B4, 0x16919C, 0x6A1674}
+        # Supply and attack clock are owned by the species plugin.
+        hooks |= {0x11DDD34, 0x3AF5B4, 0x16919C, 0x6A1674}
         # The medicine save guard is installed on entry, after SDK initialization.
         g.grid_hooks.add(0x19E180)
         g.inline_hooks.add(0x19E180)

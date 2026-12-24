@@ -11,6 +11,20 @@
 | [独立任务索引](separate/quest-index/README.md) | 可选的 GU 多语言任务预载过滤器，单独构建，单独回退 |
 | [开发与重放](MAINTENANCE.md) · [公开前检查](PUBLISHING.md) | 本地验证、上游升级、PR 预演与发布边界 |
 
+## 11.5.0 试玩分支
+
+本次基于剑王 [super-wzk/mhgu-mods](https://github.com/super-wzk/mhgu-mods/tree/b680452646e3dfb3bebf8b7130cb9c7a47307a11) 的 `b6804526`。感谢剑王及上游贡献者。另参考 dongshu 的 [MHGU-Frontier-Porting-Kit](https://github.com/ds1556648768-ux/MHGU-Frontier-Porting-Kit/tree/554339953609226bfccfb117246cab80e040e248) 工作流程。本轮在原框架内实现改动，没有合入该套件的代码或资源。见[来源、许可及联系范本](SOURCES.md)和[实测范围](VALIDATION.md)。
+
+本次优化高清贴图占用、粒子地址复用、原表回位派生和射手记录。保留三档任务、51 把天廊武器、五层侵灭、五次力尽和独立地图。玩家包不包含共享 SDK、Adam、XR 或额外启动器。用相同版本进房，先核对装备和技能配置。
+
+如果只想快速检查命中、换主与粒子释放，先用 [轻量回放](MAINTENANCE.md#轻量回放)运行 Rust 用例。可以追加本地 GU 代码回放，全程无需启动图形窗口。
+
+### 安装前注意
+
+剑王 [高编号武器的装备规则](https://github.com/super-wzk/mhgu-mods/blob/b680452646e3dfb3bebf8b7130cb9c7a47307a11/plugins/mhgu-sdk-runtime/docs/equipment.md)采用带参数的 V3 附档。启动前同时备份 GU 系统档、SDK 角色附档及配装。联机全队使用同版。升级到 V3 后，旧 SDK 无法读取新附档，勿单独用旧备份覆盖新进度。本仓库的旧版装备安装工具仍只接受其原来核验过的运行时，试玩包不会运行它。
+
+先装同一份剑王包和各自已确认兼容的扩展，最后合并雷番压缩包的 `mods` 目录。整目录替换上游的 `2-frontier-monsters` 和 `3-frontier-maps` 会连同雷番和天廊一起移除，此时再覆盖同一版雷番即可。避免把缺少资源的存档带进工房保存。
+
 ## 快速验证
 
 准备 Python 3.11 以上、Git 和一份本地剑王源码库。下面以两个仓库在同一目录为例，命令在本仓库根目录运行。
@@ -20,24 +34,25 @@ py -3.12 -B maintenance/source.py ../mhgu-mods
 py -3.12 -B maintenance/source.py ../mhgu-mods --export ../no55-export
 ```
 
-第一条命令只读上游 Git 对象，在临时索引还原全部改动并重新应用。第二条额外生成全新的导出目录，含 `No55.patch`、`quest-index/` 和 `release.json`。脚本不联网、不自动推送、不修改游戏、上游文件或上游索引。源仓库目录需要允许创建临时文件。未装 Windows Python 启动器时，可将 `py -3.12` 换成本机 Python 3.11 以上的命令。
+第一条命令只读上游对象，用临时索引重建并重放补丁。第二条命令额外生成新目录。选择以下一种路径，避免重复套用。
+
+| 目的 | 应用顺序 |
+| --- | --- |
+| 上游代码审查 | 从固定提交应用 `No55-review.patch`，核对 `review_tree`。其中包含拟审查的通用会话扩展，不含私有兼容入口。 |
+| 从审查版还原玩家版 | 在上一步的结果上应用 `player-only.patch`，核对 `tree`。 |
+| 一次还原玩家版 | 从固定提交只应用 `No55.patch`，核对 `tree`。 |
+
+`quest-index/` 单独构建。补丁仅在开发工作树应用，不能直接放入游戏目录。脚本不联网、不推送、不修改游戏和上游索引。
 
 ## 本机构建额外输入
 
-原始 AI 脚本 435、436 的权重没有收入 Git。构建前先将 `MHFZ_EMD` 指向本地已解包的 `mhfemd` 文件，通过下面命令替代普通导出，并保留环境变量直至测试和构建结束。
-
-```powershell
-py -3.12 -B maintenance/source.py ../mhgu-mods --export ../no55-build --emd $env:MHFZ_EMD
-$env:NO55_SELECTOR_RS = (Resolve-Path -LiteralPath ../no55-build/local/selector.rs).Path
-```
-
-输出的 `local/selector.rs` 只作为本地编译输入，不放入上游目录或提交。导出的补丁本身仍不含原表。生成过程核对表结构、18 行共 576 个表位和参考摘要，格式或版本不符时停止。详见[构建和验证](MAINTENANCE.md)。
+PC 原表 435、436 不入库。`package.py` 由本地资源生成 `target/assets/bindings.rs`。若要在构建前再核对 576 个表位，给上面的命令添加 `--emd $env:MHFZ_EMD`。保持源码目录与生成文件、存档、日志分开。
 
 ## 源码布局
 
 - `plugins/`、`crates/`、`tools/` 存放新增源码、配置、测试和文档。`shared.patch` 只放对上游已有文件的修改。
 - [范围清单](scope.json) 明确列出路径、固定提交和复用的 Forge 构建文件。上游自带的构建模板在重放时读取，独立任务索引也按同样方法还原模板。
 - 共享文档和部分相对链接要在应用补丁后的完整源码树内查看。构建需要本地的 GU、MHF-Z 和 Forge 输入。仓库不附带模型、纹理、音频、游戏数据、可执行插件、个人档案或第三方整合包。
-- 本地兼容性实验与单独 SDK 二进制留在仓库外。此仓库的验证结果只涵盖源码重放。游戏内验收范围见版本对应的测试记录。
+- 通用 SDK 改动保存在补丁及新增源码中。玩家兼容入口按导出目标拆分，SDK 二进制和第三方整合包不入库。
 
 保持私有，公开前先完成代码来源和许可核对。没有自动向上游发起的合并请求。

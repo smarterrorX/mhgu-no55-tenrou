@@ -50,6 +50,9 @@ pub fn contact(enemy: u32, hit: &HunterHit<'_>) {
             }
         });
     } else if hit.hit_power() > 10 {
+        if hit.shape_group() == 43 && LAUNCH.with(|s| s.airborne && s.enemy == enemy) {
+            forge::log::prelude::info!("[em114-launch] SDT48");
+        }
         reset(enemy);
     }
 }
@@ -61,7 +64,10 @@ unsafe fn launch(actor: u32, kind: u32) -> u32 {
     let enter = kind < 2 && actor != 0 && unsafe { *((actor + 5) as *const u8) } == 0;
     let result = original!(actor, kind);
     if enter
-        && unsafe { *((actor + 12822) as *const u8) } == 3
+        // 12822 is the reusable contact buffer. The reaction was already
+        // checked on SDT46. Verify the action GU actually entered instead.
+        && unsafe { Hunter::from_raw(actor) }
+            .is_some_and(|h| matches!(h.current_action(), (64, 6 | 7)))
         && unsafe { *((actor + 5) as *const u8) } == 1
         && LAUNCH.with(|s| {
             if s.hunter != actor || s.airborne {
@@ -85,7 +91,11 @@ unsafe fn launch(actor: u32, kind: u32) -> u32 {
 
 // GU 16B15C has already checked serial, area and target mask. Only the
 // original SDT48 strike may pass the short launch's own airborne flag.
-// Keep every other collision, including the simultaneous roar, unchanged.
+// GU 2A680C treats only positive timer values as active. Never accept NaN.
+fn expired(timer: f32) -> bool {
+    timer.is_finite() && timer <= 0.
+}
+
 #[forge::hook(offset = 0x169878)]
 unsafe fn pair(attack: u32, actor: u32) -> u32 {
     let result = original!(attack, actor);
@@ -93,17 +103,28 @@ unsafe fn pair(attack: u32, actor: u32) -> u32 {
     if result == 1
         && actor != 0
         && attack != 0
-        && unsafe { *((attack + 136) as *const u32) } == 43
+        && matches!(unsafe { *((attack + 136) as *const u32) }, 43 | 46)
         && let Some(owner) = unsafe { Contact::from_raw(attack) }.map(Contact::owner_address)
         && LAUNCH.with(|s| s.airborne && s.hunter == actor && owner == s.enemy)
     {
         let hit = unsafe { HunterHit::new(actor, attack) };
-        if hit.hit_power() == 95
+        if !matches!(hit.hunter_action(), (64, 6 | 7))
+            || unsafe { *((actor + 5) as *const u8) } != 1
+            || unsafe { *((actor + 9488) as *const u32) } & 0x40000000 != 0
+        {
+            return result;
+        }
+        // 16B15C skips every later shape as soon as +12768 has a hit.
+        // The common roar can be visited first in a shared collision pass.
+        // Reserve this launched hunter's slot for SDT48 only. Other targets
+        // retain earplug checks, and no damage is injected on a spatial miss.
+        if hit.shape_group() == 46 && hit.hit_reaction() == 46 && hit.hit_power() <= 10 {
+            return 0;
+        }
+        if hit.shape_group() == 43
+            && hit.hit_power() == 95
             && hit.hit_reaction() == 2
-            && matches!(hit.hunter_action(), (64, 6 | 7))
-            && unsafe { *((actor + 5) as *const u8) } == 1
-            && unsafe { *((actor + 9488) as *const u32) } & 0x40000000 == 0
-            && hit.evade_invulnerability_remaining() == 0.
+            && expired(hit.evade_invulnerability_remaining())
         {
             PAIR.store(actor, Relaxed);
         }
@@ -118,7 +139,7 @@ unsafe fn protected(actor: u32) -> u32 {
     if matched
         && result == 1
         && let Some(h) = unsafe { Hunter::from_raw(actor) }
-        && unsafe { h.evade_invulnerability_remaining() } == 0.
+        && expired(unsafe { h.evade_invulnerability_remaining() })
     {
         0
     } else {

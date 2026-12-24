@@ -14,7 +14,8 @@ from frontier_quest import members
 
 MOD, TEX = 0x58A15856, 0x241F5DEB
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gear.catalogue import SKINS, ORIGINAL, HANDS, MODEL, ARCHIVE
+from gear.catalogue import SKINS, HANDS, MODEL
+from gear.finish import drop_collapsed, facet, polish
 
 
 def matrix(m):
@@ -96,34 +97,10 @@ def unit(p):
     return p / max(float(np.linalg.norm(p)), 1.e-9)
 
 
-def crystal(start, tip, radius, bone=0, material=1, sides=6, group=0):
-    """Hard, independently shaded facets with an opaque base set into the guard."""
-    start, tip = np.array(start, float), np.array(tip, float)
-    axis = unit(tip - start)
-    a = unit(np.cross(axis, np.eye(3)[np.argmin(abs(axis))]))
-    b = np.cross(axis, a)
-    ring = [math.cos(u*math.tau/sides)*a + math.sin(u*math.tau/sides)*b for u in range(sides)]
-    lo = [start + radius * p * .89 for p in ring]
-    hi = [start + 0.32*(tip-start) + radius*.91*p for p in ring]
-    points, faces = [], []
-    def face(p, q, r, t):
-        n = unit(np.cross(q-p, r-p))
-        first = len(points)
-        for point, uv in zip((p, q, r), t):
-            points.append([point.tolist(), n.tolist(), uv, [bone]*4, [1., 0., 0., 0.]])
-        faces.append([first, first+1, first+2])
-    for i in range(sides):
-        j = (i+1) % sides
-        # Atlas strip from the supplied Emperor greatsword's icy edge.
-        u0, u1 = .855 + i%3*.009, .914 + i%2*.006
-        a0, a1, b0, b1 = (u0,.35), (u1,.35), (u0,.22), (u1,.22)
-        face(lo[i], lo[j], hi[j], (a0,a1,b1))
-        face(lo[i], hi[j], hi[i], (a0,b1,b0))
-        face(hi[i], hi[j], tip, (b0,b1,((u0+u1)/2,.028)))
-        face(lo[i], start, lo[j], (a0,b0,a1))
-    return dict(group=group,material=material,v=points,triangles=faces,
-                _socket=(start,tip,radius,bone))
-
+def crystal(start, tip, radius, bone=0):
+    # Build faces only after socket() seats the base on the moving plate.
+    return dict(group=0, material=1,
+                _socket=(np.array(start, float), np.array(tip, float), float(radius), bone))
 
 
 def nearest(p, triangles):
@@ -219,13 +196,12 @@ def accel(arc, dest):
 
 
 def build_weapon(code, stem, nx, root, xr):
-    kind = code-20 if code>=20 else code
+    style, kind = divmod(code, 20)
     ident = 16700+code
     src = json.loads((root/f'{stem}.json').read_bytes()) if kind != 18 else {}
-    skins = [dict(source=f"{stem}_0.png", mode="original" if code in ORIGINAL else
-                  "drive" if kind == 18 else "alloy")]
-    if code not in ORIGINAL:
-        skins.append(dict(source="wi784_0.png",mode="original"))
+    mode = "original" if kind in (0,2,4,8) else "drive" if kind == 18 else "alloy"
+    skins = [dict(source=f"{stem}_0.png", mode=mode),
+             dict(source="wi784_0.png", mode="prism")]
     # Keep vanilla GU part and joint IDs. FZ's outer root is never a grip.
     if kind < 15:
         rigs = [b for _,b in load_template(nx,kind)]
@@ -247,6 +223,8 @@ def build_weapon(code, stem, nx, root, xr):
             add(crystal(np.array(left)*[sign,1,1],np.array(base)*[sign,1,1],r*.64,bone),hand=hand)
     if kind == 0:
         add(draw(scale=.605),draw(1,.605))
+        # Short ridge stones sit below the cutting edge.
+        fins((8,0,67),(23,1,100),(21,1,86),4.4)
     elif kind == 1:
         add(draw(scale=.56))
         fins((6,0,12),(17,1,32),(18,1,18),3.7)
@@ -254,6 +232,7 @@ def build_weapon(code, stem, nx, root, xr):
         fins((10,9,0),(23,16,13),(17,10,19),5,hand=1)
     elif kind == 2:
         add(draw(scale=.72),draw(1,.72))
+        fins((15,12,119),(38,26,160),(41,27,138),6)
     elif kind == 3:
         add(draw(scale=.61))
         fins((6,0,205),(17,0,255),(22,0,234),6)
@@ -269,6 +248,7 @@ def build_weapon(code, stem, nx, root, xr):
                     v[0][1],v[0][2] = -73.6-v[0][1], 35.8-v[0][2]
                     v[1][1],v[1][2] = -v[1][1],-v[1][2]
             add(d)
+        fins((12,-37,23),(22,-48,54),(24,-42,39),4,bone=1)
     elif kind == 6:
         add(draw(0,1.09,{0}),draw(0,1.09,{1},group=1),draw(0,1.09,{2},group=2))
         fins((7,-25,35),(16,-33,76),(19,-41,61),5)
@@ -283,7 +263,19 @@ def build_weapon(code, stem, nx, root, xr):
         parts[0]["bones"]=[dict(id=i,parent=0 if i else None,local=b["local"])
                             for i,b in enumerate(src_bones)]
         assert all(b["parent"] == 1 for b in src_bones[1:])
-        add(draw(0,mapping={1:0,2:1,3:2,4:3}),draw(1))
+        # Draws 1 and 2 are two states of the same 28-point luminous strip.
+        # Superposing them produces depth fighting (<0.053 GU apart). Keep
+        # one surface, select a state and draw its energy in the crystal pass.
+        overlay = draw(2 if style == 1 else 1, material=2)
+        for point in overlay["v"]:
+            x,y,z = point[0]
+            point[2] = [min(.97,max(.03,.5+x/26)), min(.99,max(.01,z/166))]
+        skins.append(dict(source=f"{stem}_0.png",mode="prism"))
+        add(draw(0,mapping={1:0,2:1,3:2,4:3}),overlay)
+        # The two cheek stones ride the hinge, not the stationary handle.
+        for side in (-1,1):
+            add(crystal((-27,side*17,34),(-50,side*23,72),4.9,2))
+        add(crystal((29,0,64),(40,0,100),4.5,3))
     elif kind == 9:
         add(draw(0,.98,{1,2,3},{2:1}),draw(2,.98,{10},{3:2}))
         fins((8,-11,126),(22,-24,197),(24,-13,161),5,bone=1)
@@ -339,9 +331,13 @@ def build_weapon(code, stem, nx, root, xr):
         raise ValueError(kind)
     for p in parts:
         socket(p)
-        for draw in p["draws"]:
-            draw.pop("_socket", None)
-    return dict(id=ident,parts=parts,skins=skins)
+        for band in p["draws"]:
+            if "_socket" in band:
+                facet(band, style)
+            elif not band["group"]:
+                polish(band)
+        drop_collapsed(p["draws"])
+    return dict(id=ident,parts=parts,skins=skins,style=style)
 
 
 def build(nx,root,xr):

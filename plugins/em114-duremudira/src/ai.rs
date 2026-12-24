@@ -21,8 +21,7 @@ const TURN_CLIPS: [&[u16]; 3] = [&[7], &[104], &[105]];
 // mhfemd scripts 435 and 436. Each entry is a Frontier macro ID, not a GU slot.
 // First row covers all headings. Each further range has rear and front rows.
 // Keep identical far rows so a script dump compares directly, roll for roll.
-#[rustfmt::skip]
-const SELECTOR: [[[u8; 32]; 9]; 2] = include!(env!("NO55_SELECTOR_RS"));
+use crate::port::SELECTOR;
 
 // HD 10DD26E0 and 10850D70. The GU action seed substitutes for Frontier's
 // shared scene state. Keep the owner's accepted word in the existing snapshot.
@@ -317,6 +316,21 @@ impl Brain {
             home::turn(distance, scale, delta)
         } else {
             IDLE
+        }
+    }
+
+    /// HD 11953F24 resumes after 1:1 even if a hunter has returned.
+    /// The HP request still has priority. Only custom modes may cancel
+    /// a committed jump to re-engage a hunter early.
+    pub fn resume_home(&self, slot: u8, hp: u32, max: u32, present: bool) -> u8 {
+        if !home::turning(slot) {
+            return IDLE;
+        }
+        let request = self.choose(slot, hp, max, 0., 0);
+        if request == home::JUMP && present && (self.classic || self.enhanced()) {
+            IDLE
+        } else {
+            request
         }
     }
 

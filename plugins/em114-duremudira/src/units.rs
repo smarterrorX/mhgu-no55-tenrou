@@ -1,41 +1,40 @@
 //! Native unit IDs are recycled. Release callbacks detach them before reuse.
 //! End a continuous effect on its source marker, death or zone unload.
 use crate::port::{self, EFFECTS};
-use alloc::{collections::BTreeMap, vec::Vec};
+use alloc::vec::Vec;
+use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+mod tracked;
 use mhfz_sdk::effects::ChildClock;
 use mhgu_sdk::monster::context::MonsterContext;
 use mhgu_sdk::{
     particle::{self, Anchor},
     sync::Shared,
 };
-// Channel zero is one-shot debris. A moving ray must not walk the
-// hundreds of unrelated live sparks. Both sets still die with the actor.
-type Handles = BTreeMap<u32, (u32, u16)>;
-static LIVE: Shared<[Handles; 2]> = Shared::new([Handles::new(), Handles::new()]);
-
-fn bucket(channel: u16) -> usize {
-    usize::from(channel != 0)
-}
+use tracked::{Ticket, Track};
+static LIVE: Shared<Track> = Shared::new(Track::new());
+static OBSERVING: AtomicBool = AtomicBool::new(false);
 
 extern "C" fn released(unit: u32) {
-    LIVE.with(|[debris, moving]| {
-        if debris.remove(&unit).is_none() {
-            moving.remove(&unit);
-        }
-    });
+    LIVE.with(|track| track.release(unit));
 }
+
 fn layers(actor: u32, channel: u16, route: usize, anchor: Anchor) -> bool {
-    let mut accepted = false;
-    if particle::observe_release(released) {
-        unsafe {
-            EFFECTS.emit_tracked(route, anchor, |unit| {
-                accepted = true;
-                LIVE.with(|maps| maps[bucket(channel)].insert(unit, (actor, channel)));
-            })
-        };
+    if !OBSERVING.load(Relaxed) {
+        if !particle::observe_release(released) {
+            return false;
+        }
+        OBSERVING.store(true, Relaxed);
     }
+    let mut accepted = false;
+    unsafe {
+        EFFECTS.emit_tracked(route, anchor, |unit| {
+            accepted = true;
+            LIVE.with(|track| track.record(actor, channel, unit));
+        })
+    };
     accepted
 }
+
 // Same bank-frame child clock as em057_11. One clock per parent route,
 // independent of the number of render layers GU accepted for it.
 struct Pulse {
@@ -127,35 +126,34 @@ pub fn advance(ctx: &MonsterContext<'_>, dt: f32) {
         child(ctx, fx, at);
     }
 }
-pub fn pending() -> (usize, usize) {
-    let live = LIVE.with(|[debris, moving]| debris.len() + moving.len());
-    (live, PULSES.with(|pulses| pulses.len()))
+/// Sample only after the last actor leaves. Never release a bank owned by GU.
+pub fn finish() -> (usize, usize, usize, usize) {
+    let pulses = PULSES.with(|v| {
+        let count = v.len();
+        if count == 0 {
+            *v = Vec::new();
+        }
+        count
+    });
+    LIVE.with(|track| {
+        let (peak, skipped) = track.finish();
+        (track.len(), pulses, peak, skipped)
+    })
 }
 
 pub fn stop(actor: u32, channel: Option<u16>) -> usize {
     PULSES.with(|v| v.retain(|p| p.owner != actor || channel.is_some_and(|ch| p.channel != ch)));
-    let units = LIVE.with(|maps| {
-        let mut remove = Vec::new();
-        for (index, map) in maps.iter_mut().enumerate() {
-            if channel.is_some_and(|id| bucket(id) != index) {
-                continue;
-            }
-            map.retain(|&unit, &mut (owner, id)| {
-                let stop = actor == owner && channel.is_none_or(|c| c == id);
-                if stop {
-                    remove.push(unit);
-                }
-                !stop
-            });
+    let tickets: Vec<_> = LIVE.with(|track| track.tickets(actor, channel).collect());
+    let mut count = 0;
+    for ticket in tickets {
+        if LIVE.with(|track| track.take(ticket)) {
+            unsafe { particle::stop_unit(ticket.unit) };
+            count += 1;
         }
-        remove
-    });
-    let count = units.len();
-    for unit in units {
-        unsafe { particle::stop_unit(unit) };
     }
     count
 }
+
 pub fn translate(actor: u32, channel: u16, p: [f32; 3]) {
     pose(actor, channel, p, None);
 }
@@ -175,11 +173,9 @@ pub fn pose(actor: u32, channel: u16, p: [f32; 3], ray: Option<(u16, [f32; 3])>)
     });
     // The ray has eight layers, lightning three. Snapshot before native
     // callbacks can re-enter LIVE, preserving any extra layers in order.
-    let (units, used, extra) = LIVE.with(|maps| {
-        let ids = maps[bucket(channel)]
-            .iter()
-            .filter_map(|(&unit, &key)| (key == (actor, channel)).then_some(unit));
-        let mut units = [0; 8];
+    let (units, used, extra) = LIVE.with(|track| {
+        let ids = track.tickets(actor, Some(channel));
+        let mut units = [Ticket::default(); 8];
         let mut used = 0;
         let mut extra = Vec::new();
         for id in ids {
@@ -192,11 +188,17 @@ pub fn pose(actor: u32, channel: u16, p: [f32; 3], ray: Option<(u16, [f32; 3])>)
         }
         (units, used, extra)
     });
-    for unit in units.into_iter().take(used).chain(extra) {
+    for ticket in units.into_iter().take(used).chain(extra) {
+        if !LIVE.with(|track| track.valid(ticket)) {
+            continue;
+        }
+        let unit = ticket.unit;
         if let Some((yaw, xyz)) = ray {
             unsafe {
                 particle::pose_world_unit(unit, p, [0, yaw, 0]);
-                ray_scale(unit, xyz);
+                if LIVE.with(|track| track.valid(ticket)) {
+                    ray_scale(unit, xyz);
+                }
             }
         } else {
             unsafe { particle::move_world_unit(unit, p) };

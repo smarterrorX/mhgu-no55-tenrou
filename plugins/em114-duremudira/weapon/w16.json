@@ -4,18 +4,52 @@
     {
       "id": 16716,
       "name": "皇冰磁斩锤【极光】",
-      "details": "以天廊发现的未知技术制成的磁斩锤。\n构造便于改装。\n两端的寒光随磁力的流动而变幻。",
+      "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 9600,
       "archive": "arc\\frontier\\no55\\t16716",
       "model": "weapon\\frontier\\no55\\t16716",
-      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [26753, 2]]},
       "effects": ["frontier_ms:trial_sound"],
       "element": 5,
       "levels": [
-        {"attack": 130, "affinity": 5, "slots": 0, "element_value": 21, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 5], [25324, 2], [329, 3]]}},
-        {"attack": 215, "affinity": 5, "slots": 0, "element_value": 31, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 7], [26754, 2], [31466, 1], [334, 3]]}},
-        {"attack": 320, "affinity": 5, "slots": 1, "element_value": 42, "sharpness_type": 129, "sharpness_level": 10}
+        {"attack": 143, "affinity": 5, "slots": 0, "element_value": 24, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [25324, 3], [31661, 1]]}},
+        {"attack": 237, "affinity": 5, "slots": 0, "element_value": 35, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
+        {"attack": 352, "affinity": 5, "slots": 1, "element_value": 47, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    },
+    {
+      "id": 16736,
+      "name": "冥毒磁斩锤【极光】",
+      "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
+      "rarity": 7,
+      "price": 10400,
+      "archive": "arc\\frontier\\no55\\t16736",
+      "model": "weapon\\frontier\\no55\\t16736",
+      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21418, 2]]},
+      "effects": ["frontier_ms:trial_sound"],
+      "element": 6,
+      "levels": [
+        {"attack": 143, "affinity": 5, "slots": 0, "element_value": 23, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26759, 3], [31465, 1]]}},
+        {"attack": 237, "affinity": 5, "slots": 0, "element_value": 33, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [26753, 2], [31466, 1]]}},
+        {"attack": 352, "affinity": 5, "slots": 1, "element_value": 44, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    },
+    {
+      "id": 16756,
+      "name": "极雷磁斩锤【极光】",
+      "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
+      "rarity": 7,
+      "price": 10000,
+      "archive": "arc\\frontier\\no55\\t16756",
+      "model": "weapon\\frontier\\no55\\t16756",
+      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [25324, 2]]},
+      "effects": ["frontier_ms:trial_sound"],
+      "element": 3,
+      "levels": [
+        {"attack": 143, "affinity": 5, "slots": 0, "element_value": 24, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21417, 3], [31468, 1]]}},
+        {"attack": 237, "affinity": 5, "slots": 0, "element_value": 35, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
+        {"attack": 352, "affinity": 5, "slots": 1, "element_value": 47, "sharpness_type": 129, "sharpness_level": 10}
       ]
     }
   ]

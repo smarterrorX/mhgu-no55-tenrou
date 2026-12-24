@@ -1,5 +1,5 @@
 diff --git a/crates/mhgu-resource/src/lib.rs b/crates/mhgu-resource/src/lib.rs
-index 8c6a5200d76807c71d441941618587652d3cd4cf..a29dc1468f2ddce7d4ef0c167046b338316ca8d7 100644
+index 9f28814ccbeaef64edbf8cbf9416e274ded89030..16601b99b651f2e59025fdeb114304c088e408ef 100644
 --- a/crates/mhgu-resource/src/lib.rs
 +++ b/crates/mhgu-resource/src/lib.rs
 @@ -6,6 +6,7 @@ pub mod hts;
@@ -7,14 +7,14 @@ index 8c6a5200d76807c71d441941618587652d3cd4cf..a29dc1468f2ddce7d4ef0c167046b338
  pub mod model;
  pub mod mrl;
 +pub mod opus;
+ #[cfg(feature = "particle")]
+ pub mod particle;
  pub mod quest;
- pub mod sbc;
- pub mod sdl;
 diff --git a/crates/mhgu-resource/src/lmt.rs b/crates/mhgu-resource/src/lmt.rs
-index c991e1161c06694d137ba9b2db2f3d0a3a845f15..3dc85cfa816be705994c99652420b7ec15d37db5 100644
+index a487118f9c81c99718516989d100ed9d9270e8dc..e336bb1ee42230e6d8509139c1e3345952fbaa4f 100644
 --- a/crates/mhgu-resource/src/lmt.rs
 +++ b/crates/mhgu-resource/src/lmt.rs
-@@ -51,6 +51,12 @@ impl Writer {
+@@ -54,6 +54,12 @@ impl Writer {
          ensure!(slot < usize::from(self.slots), "missing LMT slot {slot}");
          self.clip_with_loop(slot, frames, tracks, None)
      }
@@ -27,7 +27,7 @@ index c991e1161c06694d137ba9b2db2f3d0a3a845f15..3dc85cfa816be705994c99652420b7ec
      pub fn clip_with_loop(
          &mut self,
          slot: usize,
-@@ -63,7 +69,7 @@ impl Writer {
+@@ -66,7 +72,7 @@ impl Writer {
              loop_frame.is_none_or(|n| n < frames),
              "loop point outside motion"
          );
@@ -36,7 +36,7 @@ index c991e1161c06694d137ba9b2db2f3d0a3a845f15..3dc85cfa816be705994c99652420b7ec
      }
      pub fn finish(mut self) -> Vec<u8> {
          self.bytes.align(16);
-@@ -127,15 +133,18 @@ impl Writer {
+@@ -130,15 +136,18 @@ impl Writer {
      }
  }
  
@@ -57,7 +57,7 @@ index c991e1161c06694d137ba9b2db2f3d0a3a845f15..3dc85cfa816be705994c99652420b7ec
      let points = &track.samples;
      ensure!(!points.is_empty(), "LMT track has no reference sample");
      let rot = track.usage == Usage::Rotation;
-@@ -170,7 +179,7 @@ fn put_track(out: &mut Vec<u8>, t: usize, track: &Track) -> Result<()> {
+@@ -173,7 +182,7 @@ fn put_track(out: &mut Vec<u8>, t: usize, track: &Track) -> Result<()> {
      for (i, &p) in points.iter().enumerate() {
          let delta = u8::from(i + 1 < points.len());
          if rot {
@@ -66,7 +66,7 @@ index c991e1161c06694d137ba9b2db2f3d0a3a845f15..3dc85cfa816be705994c99652420b7ec
          } else {
              for k in 0..3 {
                  let d = high[k] - low[k];
-@@ -192,6 +201,7 @@ fn put_clip(
+@@ -195,6 +204,7 @@ fn put_clip(
      frames: u32,
      tracks: &[Track],
      loop_frame: Option<u32>,
@@ -74,7 +74,7 @@ index c991e1161c06694d137ba9b2db2f3d0a3a845f15..3dc85cfa816be705994c99652420b7ec
  ) -> Result<()> {
      out.align(16);
      let a = out.len();
-@@ -215,7 +225,7 @@ fn put_clip(
+@@ -218,7 +228,7 @@ fn put_clip(
      out.patch(a + 48, 0x00800000);
      out.resize(tab + 36 * tracks.len(), 0);
      for (i, tr) in tracks.iter().enumerate() {
@@ -84,10 +84,10 @@ index c991e1161c06694d137ba9b2db2f3d0a3a845f15..3dc85cfa816be705994c99652420b7ec
      // Same four event groups as a native no-event animation: zero event bits for its whole duration.
      out.align(4);
 diff --git a/crates/mhgu-resource/src/model.rs b/crates/mhgu-resource/src/model.rs
-index 4463d4ea7df0e8243117a08ac9ceb92ddb9a99a7..2ed2e6f0449460b93edc6b8e71d7415014d84f9f 100644
+index dc14d9222e073af3ac361f06ce196a492cbc3447..df2acc64c6640cf84c4c6f2e701109506f508b37 100644
 --- a/crates/mhgu-resource/src/model.rs
 +++ b/crates/mhgu-resource/src/model.rs
-@@ -81,15 +81,19 @@ fn row(v: &Vertex, b: Bounds, side: f32, out: &mut Vec<u8>) {
+@@ -84,15 +84,19 @@ fn row(v: &Vertex, b: Bounds, side: f32, out: &mut Vec<u8>) {
  }
  
  fn packed_tangent(v: &Vertex) -> [u8; 4] {
@@ -111,7 +111,7 @@ index 4463d4ea7df0e8243117a08ac9ceb92ddb9a99a7..2ed2e6f0449460b93edc6b8e71d74150
          -1.
      } else {
          1.
-@@ -781,6 +785,62 @@ fn encode_static_stage_grouped(
+@@ -784,6 +788,62 @@ fn encode_static_stage_grouped(
      objects: &[(u16, &StageMeshGroup)],
      names: &[String],
      normals: &BTreeMap<u32, usize>,
@@ -174,7 +174,7 @@ index 4463d4ea7df0e8243117a08ac9ceb92ddb9a99a7..2ed2e6f0449460b93edc6b8e71d74150
  ) -> Result<Vec<u8>> {
      ensure!(
          !objects.is_empty(),
-@@ -815,17 +875,18 @@ fn encode_static_stage_grouped(
+@@ -818,17 +878,18 @@ fn encode_static_stage_grouped(
          );
          let stream = u32::try_from(vb.len())?;
          let gb = group_bounds.entry(group_id).or_default();
@@ -196,7 +196,7 @@ index 4463d4ea7df0e8243117a08ac9ceb92ddb9a99a7..2ed2e6f0449460b93edc6b8e71d74150
                  vb.u16(uv[0]);
                  vb.u16(uv[1]);
              } else {
-@@ -1143,6 +1204,19 @@ mod tests {
+@@ -1146,6 +1207,19 @@ mod tests {
          }
      }
  
@@ -305,13 +305,26 @@ index c356c49e748847c57b66925d77fc7c0c12a73c2f..a6cc4f0db02f8aa33157b78ce7dda482
      #[test]
      fn mask_does_not_hide_rgb_in_mips() {
          let pixels = [200, 0, 0, 0, 0, 100, 0, 255];
+diff --git a/crates/mhgu-sdk/README.md b/crates/mhgu-sdk/README.md
+index b8826e98c0f9b775cb99dbfe4568dd33d8448084..f2f70a05543ac461fbb7a38bb3a9ef085ba3ef74 100644
+--- a/crates/mhgu-sdk/README.md
++++ b/crates/mhgu-sdk/README.md
+@@ -2,6 +2,8 @@
+ 
+ MHGU Switch 1.4 的 Rust 引擎绑定。插件通过路径依赖引用 `mhgu-sdk`，Rust 中使用 `mhgu_sdk`。包为 `no_std`；宿主工具可以使用 `MotionId` 等值类型，ARM32 小端目标还提供运行时绑定。
+ 
++[会话、受击和装备共享回调](docs/session.md)
++
+ 风格插件需要安装 [mhgu-sdk.nro](../../plugins/mhgu-sdk-runtime/README.md)。Cargo 依赖提供 Rust 类型和调用接口，进程内的版本化服务由该 NRO 提供。运行时可先于或晚于内容加载。
+ 
+ 库与运行时的依赖和默认行为须符合 [SDK 职责边界](../../docs/development.md#sdk-职责边界)。新增接口前按[服务粒度](../../docs/development.md#服务粒度)判断能否用普通 Rust 接口或已有服务承载。
 diff --git a/crates/mhgu-sdk/docs/combat.md b/crates/mhgu-sdk/docs/combat.md
-index fb201534835feb1aab2ee344e6bf6fd07722795f..41972b36bbc196ccf134242b4fb055e495373e08 100644
+index 81e3d3ccb2c63550229d0f9f4a594d8b9a2a9a2b..67359fc4199e67e88685786e368cb834465d8555 100644
 --- a/crates/mhgu-sdk/docs/combat.md
 +++ b/crates/mhgu-sdk/docs/combat.md
-@@ -82,6 +82,10 @@ GU 在任务中持续维护怪物管理器的 10 个槽。SDK 直接读取 `5CEB
+@@ -114,6 +114,10 @@ GU 驱动各阶段。一个判定可访问多个目标，每次访问都有独
  
- 怪物插件可用 [`sound::Bank::play_monster_at`](../src/sound.rs) 提交私有 SRQR 请求。GU 用第 8 类怪物音源检查区域并复制声源的世界坐标。
+ 独立碰撞可用 [`HitPolicy::fixed`](../src/combat/hit.rs) 提交已经计算的固定物理、属性类型和属性值，再由风格提供世界形状。GU 仍应用目标防御和猎人归属，固定物理部分跳过斩打肉质。独立判定初始化后可调用 [`Contact::set_art_gain`](../src/combat/collision/mod.rs) 设置基础狩技积累值。未设置时沿用构造器写入的值，固定伤害判定默认为 0。GU 在确认命中后计算倍率并检查猎人归属、狩技状态和槽位上限。
  
 +私有音效库可在最后一个使用者退出、资源管理器仍可用时，在游戏线程调用 [`Bank::release_cached`](../src/sound.rs)。先退出所有播放回调、释放调用方锁。返回 `true` 表示本次归还了缓存持有的一份引用，重复调用返回 `false`。GU 队列已持有的请求继续独立播放。下次 `preload` 或播放会重新请求资源，未调用时沿用原有缓存寿命。
 +
@@ -321,10 +334,10 @@ index fb201534835feb1aab2ee344e6bf6fd07722795f..41972b36bbc196ccf134242b4fb055e4
  
  独立风格可在注册后调用 `guard::own_private_guard_entry(style_id)`。本地猎人执行该风格登记的私有动作时，SDK 从 GU 命令表移除普通防御行，同时拦截控制器以外的防御切招。控制器仍可依招式派生回盾。防御受击槽按原有格挡结算授权。
 diff --git a/crates/mhgu-sdk/docs/monsters.md b/crates/mhgu-sdk/docs/monsters.md
-index a5e78a99b3a95bf5474007ba82be341757fad723..c534ed0d6ca11debebce952a3a3d76f6da2c2084 100644
+index 55f07fa650f8037851857581caf4567326067424..3a2682c886dd125dbe2e09b6c2aa1d8b3b968e83 100644
 --- a/crates/mhgu-sdk/docs/monsters.md
 +++ b/crates/mhgu-sdk/docs/monsters.md
-@@ -239,3 +239,21 @@ GU `C8DDC` 在各端通过 `72128` 递减 `status + 24076`。若完整持续时
+@@ -270,3 +270,21 @@ GU `C8DDC` 在各端通过 `72128` 递减 `status + 24076`。若完整持续时
  `stage` 模块通过版本化服务 `mhgu::Stage`（`STG2`）向内容插件开放自定义地图注册，并通过 `mhgu::StageUpdateV1`（`STU1`、`StageManager::set_tick`）支持为指定自定义地图登记按帧舞台同步回调；同时暴露 GU 原生 `sStage`（`0x18977A0`）地形绘制组与可破坏物件辅助函数（`set_area_draw_group`、`area_draw_group`、`koware_is_broken`、`koware_is_triggered`、`trigger_koware`、`set_koware_draw_group`）。GU 原版地图占用 `0..=27`（`id + 100` 表示夜晚变体），内容插件可通过 `stage::when_ready` 获取 `StageManager` 并直接注册 `28..=99` 的独立 `MapId`、区域数 `area_count`（`1..=13`）及九语言本地化地图名称，无需指定原版模板地图或资源重定向表；任务数据 `questData.ext`（`+20` 字节）可直接写入该 `MapId`（或 `id + 100` 夜晚变体）。
  
  宿主机离线场景资源编解码（`SBC\xff` 碰撞、`SIS\0`、`rAreaInfo`、`rSetItemData`、静态场景 `MOD`/`MRL`）位于 [mhgu-resource](../../mhgu-resource/src/lib.rs)，边境古迹转换示例见 [mhfz-stage-port](../../../tools/mhfz-stage-port/README.md)。未注册任何自定义地图或当前任务使用原版地图时，所有入口均走 GU 原生路径。
@@ -346,11 +359,24 @@ index a5e78a99b3a95bf5474007ba82be341757fad723..c534ed0d6ca11debebce952a3a3d76f6
 +控制成员留在其他区域时，可用 `yield_to_hunter(slot)` 把活体怪物交给场内存活的任务成员。它要求本机仍是原控制端，先请求 GU 切换归属，再发类型 2 包。返回成功只代表本地切换。内容应等待场内人选稳定且近期无伤害，接收方仍以 GU 的归属变化为准。离线、死亡、当前区域内已有控制者及无效槽位不会移交。此接口不转移建房权，也不重放在途命中。
 +
 +`part_durability(part)` 读取当前剩余硬直耐久。GU 的原生网络包只发送该值的低 12 位。超过 4095 的物种可以在已验证的控制端快照中传高位，接收者校验后调用 `restore_network_durability(part, full)`。该接口只接受联网存活个体，供副本或首次接管同一记录时使用，且要求当前值恰好等于所给数的低 12 位。内容仍须验证序号、上限、硬直计数和原生状态。
+diff --git a/crates/mhgu-sdk/src/lib.rs b/crates/mhgu-sdk/src/lib.rs
+index c433a7f71fa51986696f2a9ed994c99f17b990a8..ea1e90f686fd424f65c3ee20594876f8fbfef377 100644
+--- a/crates/mhgu-sdk/src/lib.rs
++++ b/crates/mhgu-sdk/src/lib.rs
+@@ -32,6 +32,8 @@ pub mod quest;
+ pub(crate) mod resource;
+ pub mod scene;
+ #[cfg(all(target_arch = "arm", target_endian = "little"))]
++pub mod session;
++#[cfg(all(target_arch = "arm", target_endian = "little"))]
+ #[doc(hidden)]
+ pub mod service;
+ #[cfg(all(target_arch = "arm", target_endian = "little"))]
 diff --git a/crates/mhgu-sdk/src/monster/context.rs b/crates/mhgu-sdk/src/monster/context.rs
-index 760a10b86d4729a05a31b32ca586252cf8b3b46f..b02382b21d73e142a500ae3962cb19e3c6178283 100644
+index 634a4c9150ca34e8f1d7f7869e73ddc70bbba0f4..6b793d4eb855d58ebbc4a4f7d42c46fd7a6ff732 100644
 --- a/crates/mhgu-sdk/src/monster/context.rs
 +++ b/crates/mhgu-sdk/src/monster/context.rs
-@@ -335,7 +335,8 @@ impl<'a> MonsterContext<'a> {
+@@ -318,7 +318,8 @@ impl<'a> MonsterContext<'a> {
      /// Synchronize a part stagger/break count byte (`status + 956 + 12 * part`) on the simulation owner.
      pub fn set_part_break_state(&mut self, part: u8, count: u8) {
          if self.locally_owned() && part < 8 {
@@ -360,7 +386,7 @@ index 760a10b86d4729a05a31b32ca586252cf8b3b46f..b02382b21d73e142a500ae3962cb19e3
          }
      }
  
-@@ -445,7 +446,18 @@ impl<'a> MonsterContext<'a> {
+@@ -411,7 +412,18 @@ impl<'a> MonsterContext<'a> {
          self.hunter_positions(false)
      }
  
@@ -379,7 +405,7 @@ index 760a10b86d4729a05a31b32ca586252cf8b3b46f..b02382b21d73e142a500ae3962cb19e3
          let mut points = [None; 4];
          let Some(manager) = (unsafe { crate::memory::singleton(0x1885b58) }) else {
              return points;
-@@ -469,7 +481,7 @@ impl<'a> MonsterContext<'a> {
+@@ -435,7 +447,7 @@ impl<'a> MonsterContext<'a> {
                      && (!airborne
                          || (hunter.airborne() && hunter.evade_invulnerability_remaining() <= 0.))
                  {
@@ -388,7 +414,7 @@ index 760a10b86d4729a05a31b32ca586252cf8b3b46f..b02382b21d73e142a500ae3962cb19e3
                  }
              }
          }
-@@ -795,7 +807,8 @@ impl<'a> MonsterContext<'a> {
+@@ -761,7 +773,8 @@ impl<'a> MonsterContext<'a> {
          let actor = self.actor.addr();
          let owner = parent.actor.addr();
          let mode = self.status.get(LINK_MODE);
@@ -398,7 +424,7 @@ index 760a10b86d4729a05a31b32ca586252cf8b3b46f..b02382b21d73e142a500ae3962cb19e3
              || (mode != 0 && (mode != 4 || self.status.get(LINK_PARENT) != owner))
          {
              return false;
-@@ -808,7 +821,8 @@ impl<'a> MonsterContext<'a> {
+@@ -774,7 +787,8 @@ impl<'a> MonsterContext<'a> {
          }
          // C2100 calls vtable +72 (45884) to populate the model link. The
          // model can clear +48 independently of the enemy status link.
@@ -408,7 +434,7 @@ index 760a10b86d4729a05a31b32ca586252cf8b3b46f..b02382b21d73e142a500ae3962cb19e3
              || self.actor.get::<u32>(Field::at(48)) != owner
          {
              unsafe { bind_external_pose(actor, owner, joint.into(), &[0.0; 3], 4, entry(0xc2100)) };
-@@ -825,7 +839,8 @@ impl<'a> MonsterContext<'a> {
+@@ -791,7 +805,8 @@ impl<'a> MonsterContext<'a> {
      pub fn release_joint_parent(&mut self, parent: u32) {
          if self.status.get(LINK_MODE) == 4 && self.status.get(LINK_PARENT) == parent {
              unsafe {
@@ -418,7 +444,7 @@ index 760a10b86d4729a05a31b32ca586252cf8b3b46f..b02382b21d73e142a500ae3962cb19e3
                  release(self.actor.addr());
              }
              self.status.set(LINK_PARENT, 0);
-@@ -1150,6 +1165,17 @@ impl<'a> MonsterContext<'a> {
+@@ -1094,6 +1109,17 @@ impl<'a> MonsterContext<'a> {
          (hit.get::<u8>(Field::at(5)) != 0).then_some(hit)
      }
  
@@ -436,7 +462,7 @@ index 760a10b86d4729a05a31b32ca586252cf8b3b46f..b02382b21d73e142a500ae3962cb19e3
      /// Change a live channel's HDE power and hunter reaction without restarting
      /// its timing, resetting its hit serial or changing the shared HDE resource.
      pub fn set_attack_channel_hit(&mut self, channel: AttackChannel, power: u16, reaction: u8) {
-@@ -1559,6 +1585,85 @@ impl<'a> MonsterContext<'a> {
+@@ -1497,6 +1523,85 @@ impl<'a> MonsterContext<'a> {
          (current, max)
      }
  
@@ -522,7 +548,7 @@ index 760a10b86d4729a05a31b32ca586252cf8b3b46f..b02382b21d73e142a500ae3962cb19e3
      /// Write the monster's live HP (`status + 880`) clamped to `0..=max_hp` on the simulation owner.
      pub fn set_health(&mut self, hp: u32) {
          if !self.locally_owned() {
-@@ -1633,8 +1738,13 @@ impl<'a> MonsterContext<'a> {
+@@ -1571,8 +1676,13 @@ impl<'a> MonsterContext<'a> {
      /// Restore a cleared discovery bit without extending C9604's countdown.
      /// The caller must validate the hunter's presence in the current area.
      pub fn restore_hunter_detection(&mut self, slot: u8) {
@@ -538,7 +564,7 @@ index 760a10b86d4729a05a31b32ca586252cf8b3b46f..b02382b21d73e142a500ae3962cb19e3
          {
              let mask = Field::<u8>::at(589);
              self.status.set(mask, self.status.get(mask) | (1 << slot));
-@@ -1666,6 +1776,18 @@ impl<'a> MonsterContext<'a> {
+@@ -1604,6 +1714,18 @@ impl<'a> MonsterContext<'a> {
          self.status.get(Field::at(900))
      }
  
@@ -557,7 +583,7 @@ index 760a10b86d4729a05a31b32ca586252cf8b3b46f..b02382b21d73e142a500ae3962cb19e3
      /// Explicitly enter GU's active rage state via BD184 and set its duration.
      /// 711E8 requires a loaded tune object. BD184 also checks the actor flags.
      pub fn start_enrage(&mut self, frames: f32) -> bool {
-@@ -1711,7 +1833,8 @@ impl<'a> MonsterContext<'a> {
+@@ -1649,7 +1771,8 @@ impl<'a> MonsterContext<'a> {
              return;
          }
          if self.status.get(ENRAGED_STATE) != 0 {
@@ -567,7 +593,7 @@ index 760a10b86d4729a05a31b32ca586252cf8b3b46f..b02382b21d73e142a500ae3962cb19e3
              unsafe { end(self.actor_address(), 0) };
          }
          self.status.set(ENRAGED_FRAMES, 0.0f32);
-@@ -1737,6 +1860,32 @@ impl<'a> MonsterContext<'a> {
+@@ -1675,6 +1798,32 @@ impl<'a> MonsterContext<'a> {
          self.status.get(Field::at(956 + 12 * usize::from(part)))
      }
  
@@ -597,14 +623,14 @@ index 760a10b86d4729a05a31b32ca586252cf8b3b46f..b02382b21d73e142a500ae3962cb19e3
 +        true
 +    }
 +
-     /// Quest difficulty with zero-based rank values.
-     #[deprecated(note = "use mhgu_sdk::scene::Scene::quest_rank()")]
-     pub fn quest_rank_raw(&self) -> u8 {
+     /// Active `EMC` table index (`actor+29436`).
+     pub fn emc_table(&self) -> u8 {
+         self.actor.get(EMC_TABLE)
 diff --git a/crates/mhgu-sdk/src/monster/hit.rs b/crates/mhgu-sdk/src/monster/hit.rs
-index 0d493a3a6d4e7c72fa6270d1d83edae2db431d8b..a3cafc64d810e1dde06410b73fd17a96e320eb10 100644
+index 8c1c6b01896c6827fbe970a123fbf818147f386e..7d51ed02d292cc0cf669b16478e8b15edeea240a 100644
 --- a/crates/mhgu-sdk/src/monster/hit.rs
 +++ b/crates/mhgu-sdk/src/monster/hit.rs
-@@ -144,10 +144,29 @@ mod runtime {
+@@ -116,10 +116,29 @@ mod runtime {
              }
          }
  
@@ -741,38 +767,72 @@ index a6a8237f0185bdfbcd1453fb10e82101fe61a9a9..6c21c06a68ef0abc1e0d5bef9e58857b
                          winner
                      }
                  },
+diff --git a/docs/build.md b/docs/build.md
+index 5807d355aaaa2f40b640158874483513a17e51af..44b94796f08f95a28d8247d416c8999ed8c7aa72 100644
+--- a/docs/build.md
++++ b/docs/build.md
+@@ -47,6 +47,8 @@ export MHFZ_PYTHON="$(command -v python3)"
+ 
+ 选择一条命令验证环境。边境武器脚本的两个位置参数依次为边境数据、GU 资源。爆速斧和褪色者依次传源数据目录、GU 资源目录。省略时先读环境变量，再读仓库根目录的 `.env`。源目录分别由 `MHXR_DAT` 和 `ELDENRING_DAT` 指定，GU 目录用 `MHGU_ROMFS`。怪物与地图先传 GU 资源，再传 `--dat`。
+ 
++古迹与天廊共用地图包。生成天廊场地音频时需提供支持 libopus 编码的 FFmpeg，可用环境变量 FFMPEG 指定路径。只编译 SDK 或怪物时无需构建地图。
++
+ ```sh
+ python3 plugins/great-sword-extreme/package.py "$MHFZ_DAT" "$MHGU_ROMFS"
+ python3 plugins/accel-axe/package.py
+@@ -140,7 +142,7 @@ python3 plugins/em090-dalamadur/package.py "$MHGU_ROMFS" --dat "$MH4U_DAT"
+ | --- | --- |
+ | `0-mhgu-sdk` | 共享运行时，内置[道具箱、猎人装备箱和装备组合扩容](../plugins/mhgu-sdk-runtime/README.md#道具箱扩展) |
+ | `1-frontier-weapons` | 六个风格、`common.arc` 与各自私有 ARC。`--include-frontier-equipment` 加入三条名剑路线，`--include-magnet-spike` 和 `--include-tonfa` 各加入一套独立装备与插件 |
+-| `2-frontier-monsters` | `--include-howling-zinogre`、`--include-supremacy-doragyurosu`、`--include-voljang` 或 `--include-varusaburosu` 选择相应怪物与任务 |
++| `2-frontier-monsters` | `--include-howling-zinogre`、`--include-supremacy-doragyurosu`、`--include-voljang`、`--include-varusaburosu` 或 `--include-duremudira` 选择相应怪物与任务 |
+ | `3-frontier-maps` | 用 `--include-frontier-maps` 加入地图包。怪物开关不影响此目录 |
+ | `4-xr-weapons` | 用 `--include-accel-axe` 加入探险爆速斧、独立 ARC、图标和装备清单 |
+ | `5-mhgu-utilities` | 用 `--include-utilities` 加入[实用插件](../plugins/mhgu-utilities/README.md)。伤害数字默认只显示本人的命中，可单独停用该目录 |
+@@ -148,7 +150,7 @@ python3 plugins/em090-dalamadur/package.py "$MHGU_ROMFS" --dat "$MH4U_DAT"
+ | `7-mh4u-maps` | 用 `--include-mh4u-maps`（别名 `--include-speartip-crag`）加入[千剑山](../plugins/mh4u-maps/README.md)地图包。未启用时蛇王龙和蛇帝龙任务因 `required_map: 60` 自动保持锁定 |
+ | `8-er-weapons` | 用 `--include-tarnished` 加入[褪色者](../plugins/tarnished/README.md)、碎星大剑、独立 ARC、图标和装备清单。默认关闭 |
+ 
+-只更新极吼时，可单用 `--include-howling-zinogre`，保留已安装的地图包。要让整合包同时包含古迹，再加 `--include-frontier-maps`。游戏内未登记古迹时，极吼的三个任务保持锁定。
++只更新极吼时，可单用 `--include-howling-zinogre`，保留已安装的地图包。要让整合包同时包含古迹，再加 `--include-frontier-maps`。游戏内未登记古迹时，极吼的三个任务保持锁定。同理，`--include-duremudira` 可单独更新极傲皇冰龙。未登记天廊 m71 时三个天廊任务保持锁定。若同时选择地图和极傲皇冰龙，打包时会检查地图包是否含 m71。需要武器时按[工房说明](../plugins/em114-duremudira/docs/weapons.md)构建并追加 `--include-tenrou-gear`。
+ 
+ `--7z` 默认输出 `dist/mhgu边境-YYYYMMDDHHMM.7z`，也可指定文件或目录。环境需有 `7zz`、`7z` 或支持 7zip 的 `bsdtar`。验收脚本检查合包目录的依赖、引用和加载顺序。交付压缩包时另解压到空目录，用 `diff -qr dist/mods "$EXTRACTED_MODS"` 比对文件树。新增插件时同步修改合包清单和[验证器](../tools/tests/verify_packed_release.py)。
+ 
 diff --git a/docs/content-ids.md b/docs/content-ids.md
-index fd99dff1f6de1edc08cc5af319d8cb38f3586db0..04018adfbe43cf03970f742575defc252c6fc151 100644
+index be466da89ee97459b5e95ce23872542998ce0b2f..fe7633bd208f002a1d7eab7656514c91303c6fa8 100644
 --- a/docs/content-ids.md
 +++ b/docs/content-ids.md
 @@ -8,6 +8,8 @@
  
+ [褪色者](../plugins/tarnished/equipment.json)使用独立类型 `w100` 和风格 ID `100`，图标槽为 `252`。碎星大剑占用全局武器装备 ID `40000`，与道具编号分别管理。
+ 
++[天廊工房](../plugins/em114-duremudira/docs/weapons.md)使用 16700、16720、16740 分别加武器类型号的 51 个编号。只占用 00–04、06–14、16–18 对应的编号。装备类型与升级信息仍从清单读取。
++
  磁斩锤使用 4097、4098，穿龙棍使用 4353、4354。原派生树的 10000–10050 和 10051–10105 已分别停用并保留。[边境装备](../plugins/frontier-equipment/README.md)的原生名剑分别占用大剑 10106–10115、片手剑 10116–10118、双剑 10119–10121。所有派生和分段配方都按清单中的完整 ID 查找。SDK 实例最多七个派生目标，原生旧行最多五个。同一目标的分段配方共用一个选项。
  
-+[天廊工房](../plugins/em114-duremudira/docs/weapons.md)在 14 类原生武器和 3 类独立武器中登记 16700–16704、16706–16714、16716–16718、16720、16724 和 16728。后三个是大剑、重弩和剑斧的第二条路线。联机入门外观不占用新增编号。
-+
  [打包检查](../tools/weapon_ids.py)从所有源清单核对高编号占用，只用本次选中的清单验证派生关系。停用的编号在检查器中保留。已有型号改名、换模型或重新排序都不改变 ID。纯代码注册由运行时检查冲突。
+diff --git a/plugins/README.md b/plugins/README.md
+index 15b924f27863faeb7d836ac7906906314438b5fa..c2870f2d925c5a3805d1383049335d8f184b109c 100644
+--- a/plugins/README.md
++++ b/plugins/README.md
+@@ -48,10 +48,11 @@
+ | [极吼雷狼龙](em057_11-howling-zinogre/README.md) | 146，变种 11，`em146_b.pac` | `em057_11`，`0x0B39` | [选招](em057_11-howling-zinogre/docs/behavior.md) · [攻击](em057_11-howling-zinogre/docs/combat.md) · [验收](em057_11-howling-zinogre/docs/validation.md) |
+ | [霸种冥雷龙](em110-supremacy-doragyurosu/README.md) | 95，变种 9，`em095_c.pac` | `em110_09`，`0x096E` | [原版调查](em110-supremacy-doragyurosu/docs/research.md) · [验收](em110-supremacy-doragyurosu/README.md#验证) |
+ | [红莲狮子](em111-voljang/README.md) | 158，变种 0，`em158.pac` | `em111_00`，`0x006F` | [原版调查](em111-voljang/docs/research.md) · [验收](em111-voljang/README.md#验证) |
++| [极傲皇冰龙](em114-duremudira/README.md) | 167，变种 0，`em167.pac` | `em114_00`，`0x0072` | [选招](em114-duremudira/docs/ai.md) · [攻击](em114-duremudira/docs/combat.md) · [天廊讨伐](em114-duremudira/docs/quest.md) |
+ | [炎角龙](em007_11-varusaburosu/README.md) | 130，标准 `em130.pac` | 角龙族 `em007_11`，`0x0B07` | [原版调查](em007_11-varusaburosu/docs/research.md) · [任务与打法](em007_11-varusaburosu/README.md#任务与打法) · [验收](em007_11-varusaburosu/README.md#验证) |
+ | [狱狼龙](em057_01-stygian-zinogre/README.md) | MH4U `em049` | `em057_01`，`0x0139` | [原版调查](em057_01-stygian-zinogre/docs/research.md) · [验收](em057_01-stygian-zinogre/README.md#验收) |
+ | [蛇王龙与蛇帝龙](em090-dalamadur/README.md) | MH4U `em024 / em083`、`em110 / em111` | `em096_00 / em097_00`、`em096_01 / em097_01` | [原版调查](em090-dalamadur/docs/research.md) · [验收](em090-dalamadur/docs/validation.md) |
+-| [边境地图](frontier-maps/README.md) | `st460`、`st461` | `m70` 古迹 | [区域、石柱、碰撞与材质](frontier-maps/docs/ancient-ruins.md) |
++| [边境地图](frontier-maps/README.md) | `st460`、`st461`、`st414`、`st398` | `m70` 古迹、`m71` 天廊 | [天廊](frontier-maps/docs/tenrou.md) · [区域、石柱、碰撞与材质](frontier-maps/docs/ancient-ruins.md) |
+ | [MH4U 地图](mh4u-maps/README.md) | MH4U `m08`（`m08a00`、`m08a01`） | `m60` 千剑山 | [场景、碰撞与破坏联动](mh4u-maps/docs/speartip-crag.md) |
  
- | 对象 | 边境项目的取值 | 保持一致的位置 |
-diff --git a/docs/validation.md b/docs/validation.md
-index 5cd617bd3a859a773a6da2c25c6fcbba2c96d97b..1ae345a03ba362d843c1ecf4f8c8117fc9905735 100644
---- a/docs/validation.md
-+++ b/docs/validation.md
-@@ -70,3 +70,9 @@
- ```
- 
- 例如验证“收招后突然掉头”，需要记录是哪一招、目标方位、交接前后两帧的朝向和后续动作。静态表匹配、离线选招通过、安装文件一致分别回答不同问题，均不能代替任务内复现。
-+
-+## 任务结算后缺失模型
-+
-+- 雷番要分别验证提前离场、正常讨伐、再次出发和销毁无关怪物。最后一个雷番对象退出时检查 `[em114-return] bank=source`、`tracked=0`、`pulses=0`。对比进任务前、战斗中和回城后的原生资源占用，记录角色和场景的可见性。
-+- 分别验证原生和扩展任务。进入任务后检查委托内容、人数及编号，回城后核对多个视角的玩家、武器、随从和场景。进入准备区再返回，重复两次。从普通集会转去酒馆与在酒馆组队直接往返要分别记录。
-+- 同一机器的多个进程只验证本机联机。跨机复测保留房主、接任务者、控怪端和其他队员相同一场的输出。进入 `town 7`、完成结算及正常退出均不能代替截图。
+ ## 公共运行时
 diff --git a/plugins/frontier-maps/README.md b/plugins/frontier-maps/README.md
-index 6e6d66ccf0c1ce7f5a837cac2e931ab003e1889f..d56653ff0647e7c38961ae98663bc22910fd5a04 100644
+index 6e6d66ccf0c1ce7f5a837cac2e931ab003e1889f..2805eb585fc59d33f03095940e1259e791c7ab7a 100644
 --- a/plugins/frontier-maps/README.md
 +++ b/plugins/frontier-maps/README.md
-@@ -2,27 +2,47 @@
+@@ -2,20 +2,27 @@
  
  MHGU 1.4 的边境地图共用一个 `frontier_maps.nro` 和一个模组目录。插件通过 `mhgu_sdk::stage` 按 `MapId` 注册各张地图的名称和区域数，地图包提供地形、碰撞、营地设施、小地图及场地音频。
  
@@ -782,7 +842,7 @@ index 6e6d66ccf0c1ce7f5a837cac2e931ab003e1889f..d56653ff0647e7c38961ae98663bc229
 +| [古迹](docs/ancient-ruins.md) | `m70` | `st460` 营地 | `st461` 战斗区 |
 +| [天廊](docs/tenrou.md) | `m71` | `st414` 门前走廊 | `st398` 皇冰龙战斗区与楼梯 |
 +
-+新增地图在 `src/lib.rs` 的地图列表登记，并由 `package.py` 转换到同一个资源目录。天廊采用直达战斗区的路线，门外使用 GU 蓝色补给箱，内容取决于任务。地图包只带两区环境音乐，战斗曲和雷番任务由[怪物包](../em114-duremudira/README.md)单独生成。
++新增地图在 `src/lib.rs` 的地图列表登记，并由 `package.py` 转换到同一个资源目录。天廊采用直达战斗区的路线，门外使用 GU 蓝色补给箱，内容取决于任务。地图包只带两区环境音乐，战斗曲和对应的任务由怪物包单独生成。
 +
 +天廊入口保留暖色壁火，战斗区的墙柱使用原模型的顶点明暗重建阴影。天廊 1 区的怪物主灯与上下补光分别使用中性白光，独立于地面和猎人照明。场地光照、怪物主灯、材质、模型和贴图在同一批次生成。单独更新画面时请一起替换 `romfs/nativeNX/arc/stage/m71d/` 下的 `a00.arc`、`a01.arc`、`m71d.arc`。详见[天廊画面与碰撞](docs/tenrou.md#画面与碰撞)。
  
@@ -803,17 +863,7 @@ index 6e6d66ccf0c1ce7f5a837cac2e931ab003e1889f..d56653ff0647e7c38961ae98663bc229
  
  [合包](../../docs/build.md#整合包与归档)时用 `--include-frontier-maps` 加入 `3-frontier-maps/`，无需选择任何怪物。升级时用新版地图包替换此前安装的单地图模组。
  
-+### 只追加天廊
-+
-+若已有只注册古迹 m70 的 `frontier_maps.nro`，使用独立天廊构建。该目录仅包含 `frontier_tenrou.nro` 和 m71 的资源。已有合并注册 70、71 的地图包时保留合并版，避免重复登记。选择追加版之前先核对原版本的登记范围。
-+
-+```sh
-+python3 plugins/frontier-maps/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT" --tenrou-only
-+```
-+
-+输出目录为 `plugins/frontier-maps/dist/frontier-tenrou`。试玩分包将其中的 `romfs` 合并到 `3-frontier-maps`，无需替换公共地图插件或基础包。常规双地图构建不带此参数。
-+
- ## 验证
+@@ -23,6 +30,9 @@ python3 plugins/frontier-maps/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT"
  
  ```sh
  python3 plugins/mhgu-sdk-runtime/tests/verify_stage.py
@@ -841,10 +891,10 @@ index 9050b981fdab71ccad5265570dba3e5a473171a0..efb9e4e5972212526fc6f3763a93a36e
      println!("cargo:rustc-link-arg=-T{dir}/link/switch32.ld");
      println!("cargo:rustc-link-arg=--build-id=sha1");
 diff --git a/plugins/frontier-maps/package.py b/plugins/frontier-maps/package.py
-index b5af300bce71e9888a2977270a0121748c16d7ae..246782cd437fcfba4893db5c46d2c5da4bb416f9 100644
+index b5af300bce71e9888a2977270a0121748c16d7ae..2b7381d3235dfa60dd8f89f88a889c876bf0a05d 100644
 --- a/plugins/frontier-maps/package.py
 +++ b/plugins/frontier-maps/package.py
-@@ -17,28 +17,37 @@ def main():
+@@ -17,28 +17,48 @@ def main():
      parser = argparse.ArgumentParser(description=__doc__)
      parser.add_argument("romfs", type=Path)
      parser.add_argument("--dat", type=Path, default=os.environ.get("MHFZ_DAT"))
@@ -854,6 +904,17 @@ index b5af300bce71e9888a2977270a0121748c16d7ae..246782cd437fcfba4893db5c46d2c5da
      if not args.dat:
          parser.error("supply --dat or MHFZ_DAT")
  
++    # Fail before converting either stage, leaving the installed overlay intact.
++    try:
++        encoders = subprocess.check_output(
++            [os.environ.get("FFMPEG", "ffmpeg"), "-hide_banner", "-encoders"],
++            stderr=subprocess.STDOUT,
++        )
++    except (OSError, subprocess.CalledProcessError) as exc:
++        parser.error(f"set FFMPEG to an FFmpeg executable with libopus support ({exc})")
++    if b"libopus" not in encoders.split():
++        parser.error("FFmpeg needs the libopus encoder for m71")
++
 +    name = "frontier-tenrou" if args.tenrou_only else ROOT.name
 +    output = args.output or ROOT / "dist" / name
 +
@@ -953,8 +1014,225 @@ index 10626d896b028d9cfc083c0980bba945fe161e6b..6c90c948d9f57112e734686fc15c8582
  
  extern "C" fn register() {
      let Some(stage) = StageManager::current() else {
+diff --git a/plugins/mhgu-sdk-runtime/README.md b/plugins/mhgu-sdk-runtime/README.md
+index 314846833de9442cd9f31865a185dc20414b2e72..a05ea8f3feca066e1701feedeff9f133c68a18fc 100644
+--- a/plugins/mhgu-sdk-runtime/README.md
++++ b/plugins/mhgu-sdk-runtime/README.md
+@@ -4,6 +4,7 @@ Forge 插件由 `mhgu-sdk-runtime` 构建，发布为 `mhgu-sdk.nro`。它提供
+ 
+ | 文档 | 适用场景 |
+ | --- | --- |
++| [会话回调](../../crates/mhgu-sdk/docs/session.md) | 共享入口由运行时统一分发，内容插件按需登记事件 |
+ | [场景与怪物查询](../../crates/mhgu-sdk/docs/scene.md) | `mhgu::SceneV1` 为独立 Mod 提供游戏线程只读快照，见[示例](examples/plugins/scene.rs)和[回放](tests/verify_scene.py) |
+ | [任务猎人与多实例](docs/hunter-party.md) | `mhgu::HunterPartyV1` 提供四槽名册、出生前装备与风格绑定、模拟输入和逐人状态管理 |
+ | [猎人交互](../../crates/mhgu-sdk/docs/scene.md#猎人交互) | `mhgu::HunterInteractionV1` 提供动态地面和远端搬运识别的注册入口，两种能力独立启用 |
+diff --git a/plugins/mhgu-sdk-runtime/src/item/storage.rs b/plugins/mhgu-sdk-runtime/src/item/storage.rs
+index 7864889d0fd18e25f411513b3ab9769268580172..00e709da9b08b841e06ea6f1b8883c491d3b747b 100644
+--- a/plugins/mhgu-sdk-runtime/src/item/storage.rs
++++ b/plugins/mhgu-sdk-runtime/src/item/storage.rs
+@@ -174,7 +174,9 @@ unsafe fn box_load(owner: u32, stream: u32) -> u32 {
+ }
+ #[forge::hook(offset = 0x19e180)]
+ unsafe fn pouch_save(owner: u32, stream: u32) -> u32 {
+-    unsafe { Store::Pouch.save(owner, || original!(owner, stream)) }
++    unsafe {
++        crate::session::save_pouch(owner, || Store::Pouch.save(owner, || original!(owner, stream)))
++    }
+ }
+ #[forge::hook(offset = 0x19e0ac)]
+ unsafe fn pouch_load(owner: u32, stream: u32) -> u32 {
+diff --git a/plugins/mhgu-sdk-runtime/src/lib.rs b/plugins/mhgu-sdk-runtime/src/lib.rs
+index 0b8f9f0a0a4a0f47645a20d3925136984b2eaa41..2441e453ae1a9a1a340b5404efa49081bef80cf5 100644
+--- a/plugins/mhgu-sdk-runtime/src/lib.rs
++++ b/plugins/mhgu-sdk-runtime/src/lib.rs
+@@ -31,6 +31,8 @@ mod species;
+ #[cfg(all(target_arch = "arm", target_endian = "little"))]
+ mod stage;
+ 
++#[cfg(all(target_arch = "arm", target_endian = "little"))]
++mod session;
+ #[cfg(all(target_arch = "arm", target_endian = "little"))]
+ mod shortcuts;
+ #[cfg(all(target_arch = "arm", target_endian = "little"))]
+@@ -47,6 +49,7 @@ mod entry {
+     #[forge::entry]
+     fn start() {
+         let base = forge::mem::text_addr();
++        crate::session::install();
+         shortcuts::install(base);
+         if weapon::install(base) {
+             equipment::install_inventory(base);
+diff --git a/plugins/mhgu-sdk-runtime/src/monster.rs b/plugins/mhgu-sdk-runtime/src/monster.rs
+index b6ad4749803dad084f34cfbbb7220b0ac2aab91c..8cdff831a780222a2ac64b7192271ef6b7fee86c 100644
+--- a/plugins/mhgu-sdk-runtime/src/monster.rs
++++ b/plugins/mhgu-sdk-runtime/src/monster.rs
+@@ -1232,9 +1232,24 @@ unsafe fn refresh_attack_rate(actor: u32) -> u32 {
+             }
+         }
+     }
++    if on_game_thread() {
++        for callback in crate::session::observers().filter_map(|e| e.rates) {
++            unsafe { callback(actor) };
++        }
++    }
+     result
+ }
+ 
++pub(crate) fn install_stat_refresh() {
++    if !ATTACK_BONUS_INSTALLED.swap(true, Ordering::AcqRel) {
++        forge::install_hook!(forge::mem::text_addr(), refresh_attack_rate);
++    }
++}
++
++pub(crate) fn install_contact_events() {
++    damage::enable();
++}
++
+ unsafe extern "C" fn register_attack_bonus(kind: MonsterKind, callback: AttackRateBonusFn) -> bool {
+     if !on_game_thread() {
+         return false;
+@@ -1246,8 +1261,8 @@ unsafe extern "C" fn register_attack_bonus(kind: MonsterKind, callback: AttackRa
+             true
+         }
+     });
+-    if registered && !ATTACK_BONUS_INSTALLED.swap(true, Ordering::AcqRel) {
+-        forge::install_hook!(forge::mem::text_addr(), refresh_attack_rate);
++    if registered {
++        install_stat_refresh();
+     }
+     registered
+ }
+diff --git a/plugins/mhgu-sdk-runtime/src/monster/damage.rs b/plugins/mhgu-sdk-runtime/src/monster/damage.rs
+index f22c86912ab7f56decffe66ff171ab3d80bfa4b9..894e90f5215f0ea6d56eed260a0ebe33ebb6e929 100644
+--- a/plugins/mhgu-sdk-runtime/src/monster/damage.rs
++++ b/plugins/mhgu-sdk-runtime/src/monster/damage.rs
+@@ -149,6 +149,11 @@ unsafe fn dispatch(
+         if let Some(recipient) = contact.receipt {
+             recipient.applied(&event);
+         }
++        if event.amount != 0 {
++            for callback in crate::session::observers().filter_map(|e| e.contact) {
++                unsafe { callback(target, hit, event.hunter_slot, event.local) };
++            }
++        }
+         notify(&event);
+     }
+     result
+diff --git a/plugins/mhgu-sdk-runtime/src/weapon/model.rs b/plugins/mhgu-sdk-runtime/src/weapon/model.rs
+index d7aa9d9b04dd85411ebbf2c64acab401049d7ff7..c666aea37495c474a316b887d25af3fe6e102400 100644
+--- a/plugins/mhgu-sdk-runtime/src/weapon/model.rs
++++ b/plugins/mhgu-sdk-runtime/src/weapon/model.rs
+@@ -221,6 +221,16 @@ fn carry_type(kind: u8, requested: u32) -> u32 {
+ #[forge::hook(offset = 0x307f18)]
+ unsafe fn bind(part: u32, args: *const [u32; 10]) -> u32 {
+     unsafe {
++        if part != 0 && !args.is_null() {
++            for callback in crate::session::observers().filter_map(|e| e.model) {
++                let mut selected = *args;
++                if callback(part, &mut selected) && selected[4] != 0 {
++                    let result = original!(part, &selected);
++                    gu!(0x887660, selected[4]);
++                    return result;
++                }
++            }
++        }
+         let manager = read(forge::mem::text_addr() + 0x1885b58);
+         let actor = read(part + 48);
+         if manager == 0 || actor == 0 || args.is_null() {
+diff --git a/plugins/mhgu-sdk-runtime/src/weapon/profile.rs b/plugins/mhgu-sdk-runtime/src/weapon/profile.rs
+index bc012f2b15ed66af91c0535f26d386ed93ca9a95..6bbde049f8b7b3f96bc0365aab1f19e954ce13f9 100644
+--- a/plugins/mhgu-sdk-runtime/src/weapon/profile.rs
++++ b/plugins/mhgu-sdk-runtime/src/weapon/profile.rs
+@@ -325,6 +325,9 @@ unsafe fn receive(process: u32, packet: u32, sender: u32) {
+         let Ok(style) = PeerProfile::decode(packet, sender as usize, manager) else {
+             return;
+         };
++        for callback in crate::session::observers().filter_map(|e| e.profile) {
++            callback(packet, sender);
++        }
+         crate::weapon::party::discard(sender as usize);
+         let prior = ROOM
+             .with(|room| room[sender as usize].profile)
+@@ -405,6 +408,9 @@ fn clear_slot(manager: u32, slot: usize) {
+ 
+ #[forge::hook(offset = 0x2776d4)]
+ unsafe fn remove_player(manager: u32, slot: u32) -> u32 {
++    for callback in crate::session::observers().filter_map(|e| e.leave) {
++        callback(slot);
++    }
+     native::leave(slot as usize);
+     unsafe { controller::remove_player(manager, slot as usize) };
+     crate::weapon::party::clear(Some(slot as usize));
+@@ -414,6 +420,9 @@ unsafe fn remove_player(manager: u32, slot: u32) -> u32 {
+ 
+ #[forge::hook(offset = 0x273be0)]
+ unsafe fn reset_manager(manager: u32) -> u32 {
++    for callback in crate::session::observers().filter_map(|e| e.reset) {
++        callback();
++    }
+     native::reset();
+     unsafe { controller::reset() };
+     crate::weapon::party::clear(None);
+diff --git a/plugins/mhgu-sdk-runtime/src/weapon/style/attack/reaction.rs b/plugins/mhgu-sdk-runtime/src/weapon/style/attack/reaction.rs
+index 0b581c8db2903dc7ca5025fe28f54a1ddbb421dc..1776c83de8a9212d1f12bf7d77ff5302d8d20f23 100644
+--- a/plugins/mhgu-sdk-runtime/src/weapon/style/attack/reaction.rs
++++ b/plugins/mhgu-sdk-runtime/src/weapon/style/attack/reaction.rs
+@@ -49,7 +49,11 @@ unsafe fn clear_damage(actor: u32) -> u32 {
+     // GU clears a monster's accumulated damage before the next collision
+     // batch. A reaction that was bypassed expires with those same hits.
+     take(actor);
+-    original!(actor)
++    let status = original!(actor);
++    for callback in crate::session::observers().filter_map(|e| e.damage_reset) {
++        unsafe { callback(actor, status) };
++    }
++    status
+ }
+ 
+ #[forge::hook(offset = 0x9a828)]
+diff --git a/plugins/mhgu-sdk-runtime/src/weapon/style/guard.rs b/plugins/mhgu-sdk-runtime/src/weapon/style/guard.rs
+index 0016a3953d2104d790ebbf82183db538950f2a1d..42e6735cd111bac9686854c6ca24fcd81a47de58 100644
+--- a/plugins/mhgu-sdk-runtime/src/weapon/style/guard.rs
++++ b/plugins/mhgu-sdk-runtime/src/weapon/style/guard.rs
+@@ -334,7 +334,7 @@ unsafe fn block(actor: u32, angle: u32) -> u32 {
+ 
+ #[forge::hook(offset = 0x2f0670)]
+ unsafe fn settle(actor: u32, kind: u32, damage: *mut i32, special: *mut u8) -> u32 {
+-    unsafe {
++    let result = (|| unsafe {
+         let (group, slot) = action::current(actor);
+         let custom = action::custom(group, slot);
+         if (!custom && group != GROUP) || !mhgu_sdk::weapon::style::input::commands_enabled(actor) {
+@@ -388,7 +388,13 @@ unsafe fn settle(actor: u32, kind: u32, damage: *mut i32, special: *mut u8) -> u
+         let result = original!(actor, kind, damage, special);
+         SETTLING_ACTOR.store(previous, Relaxed);
+         result
++    })();
++    if result == 1 {
++        for callback in crate::session::observers().filter_map(|e| e.guarded) {
++            unsafe { callback(actor) };
++        }
+     }
++    result
+ }
+ 
+ #[forge::hook(offset = 0x2f4b20)]
+diff --git a/plugins/mhgu-sdk-runtime/src/weapon/style/multiplayer/target.rs b/plugins/mhgu-sdk-runtime/src/weapon/style/multiplayer/target.rs
+index 309daa3486e4e862bcde2f90e8833b35e7592b85..f77c3b70b9611268faec661bed6b458081f64675 100644
+--- a/plugins/mhgu-sdk-runtime/src/weapon/style/multiplayer/target.rs
++++ b/plugins/mhgu-sdk-runtime/src/weapon/style/multiplayer/target.rs
+@@ -379,6 +379,9 @@ unsafe fn receive_unique_data(process: u32, packet: u32, incoming: u32, source:
+     let result = original!(process, packet, incoming, source);
+     if result == 1 && incoming == 1 && source < remote::PLAYER_COUNT as u32 && on_game_thread() {
+         unsafe { receive(packet, source) };
++        for callback in crate::session::observers().filter_map(|e| e.received) {
++            unsafe { callback(packet, source) };
++        }
+     }
+     result
+ }
 diff --git a/tools/frontier_monster.py b/tools/frontier_monster.py
-index d9ebd7cb9d3315043e0ee890fcffd828bd80b767..9d1028e4a2731f43c0aee2fb7920b746b5c01264 100644
+index c65d2240dda00460e647c4fccc7c408d918c7467..a34266cdae04deeff15b8b0c3f5a977fe2480712 100644
 --- a/tools/frontier_monster.py
 +++ b/tools/frontier_monster.py
 @@ -59,7 +59,8 @@ def source_species(stem):
@@ -963,7 +1241,7 @@ index d9ebd7cb9d3315043e0ee890fcffd828bd80b767..9d1028e4a2731f43c0aee2fb7920b746
  
 -def package_monster(root, titles, *, map_id=16, spawn=None):
 +def package_monster(root, titles, *, map_id=16, spawn=None, prepare_quests=None, icon_species=None,
-+                    finish_enemy=None):
++                    finish_enemy=None, finish_overlay=None):
      parser = argparse.ArgumentParser(description=f"Build the {root.name} overlay")
      parser.add_argument("romfs", type=Path)
      parser.add_argument("--dat", type=Path, default=os.environ.get("MHFZ_DAT"))
@@ -995,6 +1273,28 @@ index d9ebd7cb9d3315043e0ee890fcffd828bd80b767..9d1028e4a2731f43c0aee2fb7920b746
          for actor in roster:
              arc = enemy.with_name(f"{actor.tag}.arc")
              [commands] = [
+@@ -129,6 +136,8 @@ def package_monster(root, titles, *, map_id=16, spawn=None):
+             bindings = root / "target/assets" / filename
+             bindings.parent.mkdir(parents=True, exist_ok=True)
+             shutil.move(arc.with_suffix(".bindings.rs"), bindings)
++        if finish_overlay is not None:
++            finish_overlay(native, romfs / "nativeNX", dat)
+         build_forge(root)
+         emit(native, f"plugins/{plugin}.nro", (root / f"{plugin}.nro").read_bytes())
+ 
+diff --git a/tools/frontier_package.py b/tools/frontier_package.py
+index 6e1f379f6b4dc7e4245c3d8ec020e003410ddc1f..5d6e5212a322e1f11a353a8c025ed1a1bbafc4d5 100644
+--- a/tools/frontier_package.py
++++ b/tools/frontier_package.py
+@@ -49,6 +49,8 @@ def build_forge(plugin_root: Path) -> None:
+     """Build a Forge plugin NRO in release mode without toolchain overrides."""
+     env = os.environ.copy()
+     env.pop("RUSTUP_TOOLCHAIN", None)
++    # cargo-forge 1.5 resolves the ELF from the plugin's own target directory.
++    env.pop("CARGO_TARGET_DIR", None)
+     subprocess.run(["cargo", "forge", "build", "--release"], cwd=plugin_root, env=env, check=True)
+ 
+ 
 diff --git a/tools/frontier_quest.py b/tools/frontier_quest.py
 index 83c7c39f4cddb9f9730b4c863dd1f3c3bacb0197..6abfc8692f9ca06e12b76e4b3c1024349fd994cf 100644
 --- a/tools/frontier_quest.py
@@ -1040,10 +1340,10 @@ index 83c7c39f4cddb9f9730b4c863dd1f3c3bacb0197..6abfc8692f9ca06e12b76e4b3c102434
                  new_label = f"questData_{new}".encode("ascii")
                  payload = "\0".join(fields).encode()
 diff --git a/tools/mhfz-monster-port/README.md b/tools/mhfz-monster-port/README.md
-index 5777367543d5bdeaacd058160dcf2d45d5fa77cb..ae52f22462967078b0be1d84116d009fe70aec69 100644
+index d5f1d22aff9534f8aaeeb79867067e273b326375..adcb3fb1e5d5ee642c6b0d72de784b2e1dc8778a 100644
 --- a/tools/mhfz-monster-port/README.md
 +++ b/tools/mhfz-monster-port/README.md
-@@ -30,9 +30,11 @@ cargo run --release --manifest-path tools/mhfz-monster-port/Cargo.toml -- \
+@@ -28,9 +28,11 @@ cargo run --release --manifest-path tools/mhfz-monster-port/Cargo.toml -- \
  复制 [em143.toml](examples/em143.toml)，按[公共配置](../monster-port/README.md)填写 `source`、`target` 和可选 `target_variant`。`source = "em146_b"` 自动定位 `emmodel/em146_b.pac`。
  
  - `--output` 指定主实体 ARC。附属实体按目标名写入同一目录。每份 ARC 都有独立的 `*.bindings.rs`，声明 `SPECIES` 和 `RESOURCES`。打包时主实体写入 `target/assets/bindings.rs`，其他角色写入 `target/assets/bindings.<角色名>.rs`。
@@ -1057,7 +1357,7 @@ index 5777367543d5bdeaacd058160dcf2d45d5fa77cb..ae52f22462967078b0be1d84116d009f
  
  独立资源检查见[模型与动作](docs/model.md#动作通道与空槽)。按[构建说明](../../docs/build.md)导出 `MHFZ_DAT` 和 `MHGU_ROMFS`，用对应插件的 `package.py` 生成开发成品。
 diff --git a/tools/mhfz-monster-port/docs/behavior.md b/tools/mhfz-monster-port/docs/behavior.md
-index 1c369e7aadb6c2d04d0735699766cda37c9d77ca..da2ce95afaae663696a9955e916a167ad27e14ed 100644
+index 1c369e7aadb6c2d04d0735699766cda37c9d77ca..170f850b0411c6a27d0cc09a2f7e416d2af7468d 100644
 --- a/tools/mhfz-monster-port/docs/behavior.md
 +++ b/tools/mhfz-monster-port/docs/behavior.md
 @@ -49,6 +49,8 @@ Vita `8168D472` 从 `mhfemd.bin` 的 `root[2]` 按物种号取 52 字节公共
@@ -1076,21 +1376,21 @@ index 1c369e7aadb6c2d04d0735699766cda37c9d77ca..da2ce95afaae663696a9955e916a167a
 +
 +## 共用攻击
 +
-+`Attack::shared_sdt` 可显式选择物种目录之外的攻击族。调用者需指定源反应和 GU 目标反应，由构建器核对原始值。参见[皇冰龙配置](../../../plugins/em114-duremudira/assets/src/main.rs)读取的共用表 154。独立攻击的反应 202、217 则分别映射为 GU 上挑 3 和水平吹飞 2。受击位移和时长由 GU 动作决定。
-diff --git a/tools/mhfz-monster-port/docs/rewards.md b/tools/mhfz-monster-port/docs/rewards.md
-index 1daf5cfeac2bb32ab682a3df76115f94d2330f07..9691b7f1caded3e7971b8d8a96ac56d57aa5d9ce 100644
---- a/tools/mhfz-monster-port/docs/rewards.md
-+++ b/tools/mhfz-monster-port/docs/rewards.md
-@@ -29,7 +29,8 @@
++`Attack::shared_sdt` 可显式选择物种目录之外的攻击族。调用者需指定源反应和 GU 目标反应，由构建器核对原始值。可用于共用表 154。内容方可用 Script::expect 校验角度分支，再调用 Script::weights 逐行展开抽选权重。独立攻击的反应 202、217 则分别映射为 GU 上挑 3 和水平吹飞 2。受击位移和时长由 GU 动作决定。
+diff --git a/tools/mhfz-monster-port/src/behavior.rs b/tools/mhfz-monster-port/src/behavior.rs
+index 15e2c015e0784438cce050dbe0a182faa86b5e9e..d2b942295eb6c3fce16f1fde126e8d2e5f344d81 100644
+--- a/tools/mhfz-monster-port/src/behavior.rs
++++ b/tools/mhfz-monster-port/src/behavior.rs
+@@ -183,7 +183,8 @@ impl Script<'_> {
+         Ok(())
+     }
  
- - 每个部位用 `count` 指定次数（1–255），所有任务共享一份 DTP。`items` 是默认表，`low`、`high`、`g` 可分别覆盖整个部位的下位、上位、G 位掉落。GU `70D20` 加载五个库，`ABA9C` 根据 `499A0(1)` 取得的 EXT 字节 48 选用 1、2、4 号库，0 和 3 号库保留默认表。
- - `item` 直接写 GU 物品编号。原生物品范围为 `1..=2990`。边境自定义物品须在插件的 [materials.json](../../../plugins/em110-supremacy-doragyurosu/materials.json) 中声明 `20000..=39999` 范围内的唯一 ID、属性及多语言文本。打包器按原样发布到 `nativeNX/table/item/`。只使用 GU 物品时省略该文件。
--- 每行的 `quantity` 为 1–99，`weight` 为正整数，每张非空表合计 100。剥取表不能为空，每个库内各部位的行数连同各自的终止行合计最多 80。
-+- 每行的 `quantity` 为 1–99，`weight` 为正整数，每张非空表合计 100。每个库内各部位的行数连同各自的终止行合计最多 80。
-+- 常规剥取表需有物品。仅需保留尸体剥取动作的测试任务可在 `body` 显式设定 `"no_item": true`、`"items": []` 和正数 `count`，此时不能指定分级覆盖。见[皇冰龙清单](../../../plugins/em114-duremudira/gathering.json)。GU `ABA9C` 将缺省索引 255 导向备用道具 1716，因此此模式的五张 PSB 均给尸体分配明确的终止行。原生 `31B290` 扣除次数，`31B37C` 见首行权重 255 直接返回无道具。
- 
- ### 任务与主报酬
- 
+-    fn expect(&mut self, bytes: &[u8]) -> Result<()> {
++    /// Consume one known opcode sequence, checking the complete prefix.
++    pub fn expect(&mut self, bytes: &[u8]) -> Result<()> {
+         self.0 = self.0.strip_prefix(bytes).with_context(|| {
+             format!(
+                 "expected FZ bytes {bytes:02x?}, found {:02x?}",
 diff --git a/tools/mhfz-monster-port/src/combat.rs b/tools/mhfz-monster-port/src/combat.rs
 index 77b68719fcb735aba006adb46ba99f52034348fa..f4b7cf974b28e3a38720460705a136a333ae7719 100644
 --- a/tools/mhfz-monster-port/src/combat.rs
@@ -1718,7 +2018,7 @@ index fa70f797293ab5575d697336763da52131a2e136..8db1d6afafdce8f025003417e83a8942
                  );
                  ensure!(
 diff --git a/tools/mhfz-monster-port/src/lib.rs b/tools/mhfz-monster-port/src/lib.rs
-index b4c0f2a46cdc89f2629c40b2c4a38541bba82d5d..981585f0a4f74d324c788fe1e39a19561998e0b1 100644
+index b4c0f2a46cdc89f2629c40b2c4a38541bba82d5d..bee7c6dcc655e2da125ae8f87ebae70373d668ac 100644
 --- a/tools/mhfz-monster-port/src/lib.rs
 +++ b/tools/mhfz-monster-port/src/lib.rs
 @@ -4,6 +4,7 @@ pub mod behavior;
@@ -1899,7 +2199,7 @@ index b4c0f2a46cdc89f2629c40b2c4a38541bba82d5d..981585f0a4f74d324c788fe1e39a1956
 +                .with_context(|| format!("HD object {i}"))?;
 +        }
 +    }
-+    let hd_skin = hd.is_some() && entity.source == "em167";
++    let hd_skin = hd.is_some();
 +    let decode = |i: usize| image::decode(&pac::member(&textures, i)?);
 +    let mut finished = Vec::new();
 +    if hd_skin {
@@ -3317,85 +3617,8 @@ index 6e35653b363689af2e52f1f6e937310618a644d7..7faf7c4bc04285aed114f2554d9dc248
      );
      Ok(())
  }
-diff --git a/tools/monster-port/README.md b/tools/monster-port/README.md
-index b3b268d1affdade1fc5b7ecac09db94181564f4a..c68c3de86a01d039621a7226c7ddbcb7f8bcdd13 100644
---- a/tools/monster-port/README.md
-+++ b/tools/monster-port/README.md
-@@ -61,6 +61,8 @@ GU `5575C` 读取 77 字节头。偏移 8 是破坏行数，偏移 77 起每行
- 
- `gathering.json` 属于主实体，`gathering.<角色名>.json` 属于对应附属实体。每份清单都可以包含尸体 `body` 和断尾 `tail`，二者分别提供 `count`、`items` 及可选 `low`、`high`、`g`。角色名和剥取点是两个独立概念。例如[蛇王龙后半身](../../plugins/em090-dalamadur/gathering.tail.json)本身同时有尸体和断尾剥取。
- 
-+仅在需要保留尸体剥取动作但不给道具时，才使用 `body` 的 `"no_item": true`，同时提供空 `items` 并省略分档覆盖，见[试玩任务示例](../../plugins/em114-duremudira/gathering.json)。这样所有 PSB 均指向明确的空行。完全省略该字段仍按原有物品和权重规则处理。
-+
- MH4U 插件可另填 `shiny`，使用相同的分阶掉落格式。`count` 是每只怪物的地面掉落上限（1–127），写入 GU 的 DTB。PSB 第 14 字节指向普通掉落行。由内容插件在对应动作中通过 `MonsterContext::drop_material` 请求，例见[狱狼龙采集清单](../../plugins/em057_01-stygian-zinogre/gathering.json)。
- 
- [掉落清单解析和 PSB 写入器](src/gathering.rs)核对物品登记、权重、数量和槽位容量。系列转换器或插件提供 `CarveGeometry`。一个实体的几何点位与掉落必须对应。GU `5575C` 读取 DTP 的点位，`70D20` 读取五个 PSB，`ABA9C` 用第 5、8 字节分别索引本体与断尾。掉落清单不接受 `joint`、`radius` 或 `object`。
-diff --git a/tools/monster-port/src/gathering.rs b/tools/monster-port/src/gathering.rs
-index 13139c84f71a4b4b212466c2224cd6212041b5ec..b117f79a0267f00bf0e8209711e75a48ee098639 100644
---- a/tools/monster-port/src/gathering.rs
-+++ b/tools/monster-port/src/gathering.rs
-@@ -16,6 +16,8 @@ struct Drop {
- struct Point {
-     count: NonZeroU8,
-     items: Vec<Drop>,
-+    #[serde(default)]
-+    no_item: bool,
-     low: Option<Vec<Drop>>,
-     high: Option<Vec<Drop>>,
-     g: Option<Vec<Drop>>,
-@@ -134,6 +136,21 @@ impl Gathering {
-                 "PSB bank {bank} exceeds 80 rows including terminators"
-             );
-             data[header] = rows as u8;
-+            if point.no_item {
-+                ensure!(
-+                    header == 5
-+                        && point.items.is_empty()
-+                        && point.low.is_none()
-+                        && point.high.is_none()
-+                        && point.g.is_none(),
-+                    "no_item requires a body with empty items and no rank overrides"
-+                );
-+                // ABA9C maps an absent (255) slot to a real fallback item.
-+                // Point explicitly at a terminator so 31B37C returns no drop.
-+                data.extend(END);
-+                rows += 1;
-+                continue;
-+            }
-             let mut total = 0u32;
-             for drop in drops {
-                 ensure!(
-@@ -168,6 +185,28 @@ impl Gathering {
- #[cfg(test)]
- mod tests {
-     use super::*;
-+    #[test]
-+    fn only_explicit_empty_body_uses_an_immediate_terminator() {
-+        use serde_json::json;
-+        let empty = json!({"count":4,"items":[],"no_item":true});
-+        let gathering: Gathering = serde_json::from_value(json!({"body":empty})).unwrap();
-+        for bank in 0..5 {
-+            let psb = gathering.psb(bank).unwrap();
-+            assert_eq!((psb.len(), psb[4], psb[5], psb[8]), (346, 1, 0, 255));
-+            assert!(psb[26..].chunks_exact(4).all(|r| r == [255, 255, 0, 0]));
-+        }
-+        for manifest in [
-+            json!({"tail":empty}),
-+            json!({"shiny":empty}),
-+            json!({"body":{"count":4,"items":[]}}),
-+            json!({"body":{"count":4,"items":[],"no_item":true,"low":[]}}),
-+            json!({"body":{"count":4,"items":[{"item":1,"quantity":1,"weight":100}],"no_item":true}}),
-+        ] {
-+            let invalid: Gathering = serde_json::from_value(manifest).unwrap();
-+            assert!(invalid.psb(0).is_err());
-+        }
-+    }
-+
-     #[test]
-     fn shiny_uses_a_separate_ranked_psb_row() {
-         let gathering: Gathering = serde_json::from_value(serde_json::json!({
 diff --git a/tools/package_release.py b/tools/package_release.py
-index db479b149748d94888370fee6a0486a44e6ee995..22f2936fcbac89b0da3d6049f59c23e00530ed8c 100644
+index 8b65f439ae0435df3e4ec70e7ecac2f863bffb06..2b2466877081f2007933d0f14d183ea563a473cb 100644
 --- a/tools/package_release.py
 +++ b/tools/package_release.py
 @@ -37,6 +37,7 @@ HOWLING_ZINOGRE = "em057_11-howling-zinogre"
@@ -3406,14 +3629,22 @@ index db479b149748d94888370fee6a0486a44e6ee995..22f2936fcbac89b0da3d6049f59c23e0
  FRONTIER_MAPS = "frontier-maps"
  MH4U_MONSTERS_FOLDER = "6-mh4u-monsters"
  MH4U_MAPS_FOLDER = "7-mh4u-maps"
-@@ -175,12 +176,38 @@ def write_arc(path, resources):
+@@ -177,13 +178,47 @@ def write_arc(path, resources):
      path.write_bytes(out)
  
  
-+def tenrou_gear(native):
++def tenrou_gear(native, enabled):
 +    """Validate the monster-owned loadouts without copying them to a second overlay."""
 +    owner = PLUGINS / DUREMUDIRA
-+    files = set()
++    linked = b"[em114-gear]" in (native / "plugins/em114_duremudira.nro").read_bytes()
++    manifests = set(native.glob("table/equipment/weapon/w*/no55.json"))
++    archives = set(native.glob("arc/frontier/no55/*.arc"))
++    if linked != enabled or enabled != bool(manifests) or enabled != bool(archives):
++        raise ValueError("Match DUREMUDIRA_GEAR=1 with --include-tenrou-gear or rebuild the body alone")
++    if not enabled:
++        return set()
++    present = {p.relative_to(native).as_posix() for p in manifests | archives}
++    files = {"arc/frontier/no55/hands.arc"}
 +    manifests = []
 +    for source in sorted((owner / "weapon").glob("w*.json")):
 +        table = f"table/equipment/weapon/{source.stem}/no55.json"
@@ -3427,7 +3658,7 @@ index db479b149748d94888370fee6a0486a44e6ee995..22f2936fcbac89b0da3d6049f59c23e0
 +            if item["archive"].replace("\\", "/") != stem or not (native / arc).is_file():
 +                raise ValueError(f"Rebuild {DUREMUDIRA} to supply {arc}")
 +            files.add(arc)
-+    if not manifests:
++    if not manifests or present != files:
 +        raise ValueError(f"Missing {DUREMUDIRA} weapon sources")
 +    check_weapons(manifests, sources=weapon_sources())
 +    return files
@@ -3435,18 +3666,28 @@ index db479b149748d94888370fee6a0486a44e6ee995..22f2936fcbac89b0da3d6049f59c23e0
 +
  def package(
      *, include_frontier_equipment=False, include_magnet_spike=False, include_tonfa=False, include_accel_axe=False,
+     include_tarnished=False,
      include_howling_zinogre=False, include_supremacy_doragyurosu=False,
 -    include_voljang=False, include_varusaburosu=False, include_frontier_maps=False, include_utilities=False,
-+    include_voljang=False, include_varusaburosu=False, include_duremudira=False,
++    include_voljang=False, include_varusaburosu=False, include_duremudira=False, include_tenrou_gear=False,
 +    include_frontier_maps=False, include_utilities=False,
      include_stygian_zinogre=False, include_dalamadur=False, include_mh4u_maps=False,
  ):
-+    if include_duremudira and not include_frontier_maps:
-+        raise ValueError("--include-duremudira requires --include-frontier-maps for Tenrou (m71)")
++    if include_tenrou_gear and not include_duremudira:
++        raise ValueError("--include-tenrou-gear requires --include-duremudira")
      weapons = {tag: read_overlay(f"{name}-extreme") for name, tag in WEAPONS.items()}
      standalone = {SDK_FOLDER: SDK}
      if include_utilities:
-@@ -263,6 +290,7 @@ def package(
+@@ -197,6 +232,8 @@ def package(
+         (ACCEL_AXE, include_accel_axe, XR_WEAPONS_FOLDER, "xr"),
+         (TARNISHED, include_tarnished, ER_WEAPONS_FOLDER, "er"),
+     ):
++        if include_tenrou_gear and name in (MAGNET_SPIKE, TONFA, ACCEL_AXE) and not enabled:
++            print(f"Tenrou equipment needs the separately installed {name} controller", file=sys.stderr)
+         if enabled:
+             tag = name.replace("-", "_")
+             root = PLUGINS / name / "dist" / name / "romfs/nativeNX"
+@@ -267,6 +304,7 @@ def package(
              (include_supremacy_doragyurosu, SUPREMACY_DORAGYUROSU, "supremacy_doragyurosu", monsters_nx),
              (include_varusaburosu, VARUSABUROSU, "varusaburosu", monsters_nx),
              (include_voljang, VOLJANG, "voljang", monsters_nx),
@@ -3454,8 +3695,23 @@ index db479b149748d94888370fee6a0486a44e6ee995..22f2936fcbac89b0da3d6049f59c23e0
              (include_stygian_zinogre, STYGIAN_ZINOGRE, "stygian_zinogre", mh4u_monsters_nx),
              (include_dalamadur, DALAMADUR, "dalamadur", mh4u_monsters_nx),
          ):
-@@ -305,9 +333,19 @@ def package(
+@@ -277,6 +315,8 @@ def package(
+             for required in (nro, f"table/quest/{manifest}.json"):
+                 if not (source / required).is_file():
+                     raise ValueError(f"Build {plugin} before assembling the release (missing {required})")
++            if plugin == DUREMUDIRA:
++                tenrou_gear(source, include_tenrou_gear)
+             materials = PLUGINS / plugin / "materials.json"
+             table = source / f"table/item/{manifest}.json"
+             published = table.read_bytes() if table.is_file() else None
+@@ -307,11 +347,20 @@ def package(
+                     continue
+                 dst.parent.mkdir(parents=True, exist_ok=True)
                  shutil.copy2(file, dst)
++        if include_duremudira:
++            for name in ("bgm_em114_00.stqr", "wav/bgm_em114_00_p1.opus"):
++                if not (monsters_nx / "sound/bgm/em" / name).is_file():
++                    raise ValueError(f"Rebuild {DUREMUDIRA} to supply {name}")
          if include_frontier_maps:
              source = PLUGINS / FRONTIER_MAPS / "dist" / FRONTIER_MAPS / native
 -            for required in ("plugins/frontier_maps.nro", "loc/arc/stage/map_com/m70.arc"):
@@ -3467,28 +3723,26 @@ index db479b149748d94888370fee6a0486a44e6ee995..22f2936fcbac89b0da3d6049f59c23e0
                      raise ValueError(f"Build {FRONTIER_MAPS} before assembling the release (missing {required})")
 +            if (source / "sound/bgm/em").is_dir() or (source / "arc/enemy").is_dir():
 +                raise ValueError(f"Rebuild {FRONTIER_MAPS} to remove monster resources")
-+            if include_duremudira:
-+                for name in ("bgm_em114_00.stqr", "wav/bgm_em114_00_p1.opus"):
-+                    if not (monsters_nx / "sound/bgm/em" / name).is_file():
-+                        raise ValueError(f"Rebuild {DUREMUDIRA} to supply {name}")
-+                tenrou_gear(monsters_nx)
              shutil.copytree(source, release / MAPS_FOLDER / native,
                              ignore=shutil.ignore_patterns(".DS_Store", "._*"))
          if include_mh4u_maps:
-@@ -377,6 +415,8 @@ if __name__ == "__main__":
+@@ -382,6 +431,10 @@ if __name__ == "__main__":
                          help="include Varusaburosu and its three Hub quests")
      parser.add_argument("--include-voljang", action="store_true",
                          help="include Voljang and its three Hub quests")
++    parser.add_argument("--include-tenrou-gear", action="store_true",
++                        help="include the optional Duremudira weapons (install any omitted controllers separately)")
 +    parser.add_argument("--include-duremudira", action="store_true",
-+                        help="include Duremudira and its Tenrou quest (requires --include-frontier-maps with m71)")
++                        help="include Duremudira and its three quests (add --include-frontier-maps to bundle Tenrou)")
      parser.add_argument("--include-frontier-maps", "--include-ancient-ruins", action="store_true",
                          help="include the independent Frontier map pack")
      parser.add_argument("--include-stygian-zinogre", action="store_true",
-@@ -401,6 +441,7 @@ if __name__ == "__main__":
+@@ -407,6 +460,8 @@ if __name__ == "__main__":
          include_supremacy_doragyurosu=args.include_supremacy_doragyurosu,
          include_voljang=args.include_voljang,
          include_varusaburosu=args.include_varusaburosu,
 +        include_duremudira=args.include_duremudira,
++        include_tenrou_gear=args.include_tenrou_gear,
          include_frontier_maps=args.include_frontier_maps,
          include_stygian_zinogre=args.include_stygian_zinogre,
          include_dalamadur=args.include_dalamadur,
@@ -3511,41 +3765,50 @@ index 7d9ff9ecdb2d07ddd2e473f569e34c34cd9a425c..0f8901aba61dfcb732627d87a2270917
      assert sorted(indices) == list(range(len(rows)))
      return result
 diff --git a/tools/tests/test_package_release.py b/tools/tests/test_package_release.py
-index 2a3f1cbdd889fd27b5a0c92e4fc498852d639856..4ea76b7ca07deb78cfe60a16b979f5ef14f12866 100644
+index 63dc73f03fb52f1699fc450b6b0c75f79faecb9f..1291b6e925eb8c3a3c239cd6607cde7d617328be 100644
 --- a/tools/tests/test_package_release.py
 +++ b/tools/tests/test_package_release.py
-@@ -1,6 +1,7 @@
- """Check optional content selection without game data."""
- 
- from pathlib import Path
-+import json
- import sys
- import tempfile
- import unittest
-@@ -153,6 +154,74 @@ class ReleaseSelection(unittest.TestCase):
+@@ -168,6 +168,62 @@ class ReleaseSelection(unittest.TestCase):
                  self.assertEqual((packed / "table/quest/howling_zinogre.json").exists(), howling)
                  self.assertFalse((output / release.MAPS_FOLDER).exists())
  
-+    def test_duremudira_requires_the_frontier_map_pack(self):
-+        with self.assertRaisesRegex(ValueError, "requires --include-frontier-maps"):
++    def test_tenrou_gear_needs_matching_monster_build(self):
++        with self.assertRaisesRegex(ValueError, "requires --include-duremudira"):
++            release.package(include_tenrou_gear=True)
++        monster = self.overlay(release.DUREMUDIRA)
++        quest = monster / "table/quest/duremudira.json"
++        quest.parent.mkdir(parents=True)
++        quest.write_text("[]")
++        with self.assertRaisesRegex(ValueError, "DUREMUDIRA_GEAR"):
++            release.package(include_duremudira=True, include_tenrou_gear=True)
++        (monster / "plugins/em114_duremudira.nro").write_bytes(b"[em114-gear]")
++        with self.assertRaisesRegex(ValueError, "DUREMUDIRA_GEAR"):
 +            release.package(include_duremudira=True)
 +        self.assertFalse(release.RELEASE_DIR.exists())
 +
-+    def test_duremudira_is_opt_in_and_requires_m71(self):
++    def test_duremudira_update_and_combined_release(self):
 +        monster = self.overlay(release.DUREMUDIRA)
 +        quest = monster / "table/quest/duremudira.json"
 +        quest.parent.mkdir(parents=True)
 +        quest.write_text('[{"quest_id":11010015,"required_species":114,"required_map":71}]')
++        with self.assertRaisesRegex(ValueError, "bgm_em114"):
++            release.package(include_duremudira=True)
++        bgm = monster / "sound/bgm/em"
++        (bgm / "wav").mkdir(parents=True)
++        (bgm / "bgm_em114_00.stqr").touch()
++        (bgm / "wav/bgm_em114_00_p1.opus").touch()
++        native = Path("romfs/nativeNX")
++        output = release.package(include_duremudira=True)
++        monsters_nx = output / release.MONSTERS_FOLDER / native
++        maps_nx = output / release.MAPS_FOLDER / native
++        self.assertFalse(maps_nx.exists())
++        self.assertEqual((monsters_nx / quest.relative_to(monster)).read_bytes(), quest.read_bytes())
++
 +        maps = self.overlay(release.FRONTIER_MAPS)
 +        stage = maps / "loc/arc/stage/map_com/m71.arc"
 +        stage.parent.mkdir(parents=True)
 +        stage.with_name("m70.arc").touch()
-+
-+        # Existing m70-only builds remain valid without Duremudira.
-+        output = release.package(include_frontier_maps=True)
-+        native = Path("romfs/nativeNX")
-+        monsters_nx = output / release.MONSTERS_FOLDER / native
-+        maps_nx = output / release.MAPS_FOLDER / native
++        release.package(include_frontier_maps=True)
 +        self.assertFalse(monsters_nx.exists())
 +        with self.assertRaisesRegex(ValueError, r"Build frontier-maps .*m71\.arc"):
 +            release.package(include_duremudira=True, include_frontier_maps=True)
@@ -3553,42 +3816,13 @@ index 2a3f1cbdd889fd27b5a0c92e4fc498852d639856..4ea76b7ca07deb78cfe60a16b979f5ef
 +        self.assertFalse(monsters_nx.exists())
 +
 +        stage.write_bytes(b"Tenrou")
-+        with self.assertRaisesRegex(ValueError, "bgm_em114"):
-+            release.package(include_duremudira=True, include_frontier_maps=True)
-+        bgm = monster / "sound/bgm/em"
-+        (bgm / "wav").mkdir(parents=True)
-+        (bgm / "bgm_em114_00.stqr").touch()
-+        (bgm / "wav/bgm_em114_00_p1.opus").touch()
-+        source = Path(__file__).resolve().parents[2] / "plugins" / release.DUREMUDIRA
-+        folder = release.PLUGINS / release.DUREMUDIRA / "weapon"
-+        folder.mkdir()
-+        for path in sorted((source / "weapon").glob("w*.json")):
-+            table = monster / "table/equipment/weapon" / path.stem / "no55.json"
-+            table.parent.mkdir(parents=True)
-+            table.write_bytes(path.read_bytes())
-+            (folder / path.name).write_bytes(path.read_bytes())
-+            for item in json.loads(path.read_bytes())["equipments"]:
-+                arc = monster / (item["archive"].replace("\\", "/") + ".arc")
-+                arc.parent.mkdir(parents=True, exist_ok=True)
-+                arc.write_bytes(b"mesh")
-+        table.write_bytes(b"{}")
-+        with self.assertRaisesRegex(ValueError, "no55.json"):
-+            release.package(include_duremudira=True, include_frontier_maps=True)
-+        table.write_bytes(path.read_bytes())
-+        arc.unlink()
-+        with self.assertRaisesRegex(ValueError, "arc/frontier/no55"):
-+            release.package(include_duremudira=True, include_frontier_maps=True)
-+        arc.write_bytes(b"mesh")
-+        release.package(include_duremudira=True, include_frontier_maps=True)
-+        self.assertEqual(len(release.tenrou_gear(monsters_nx)), 37)
-+        self.assertTrue((monsters_nx / "plugins/em114_duremudira.nro").is_file())
-+        self.assertEqual((monsters_nx / quest.relative_to(monster)).read_bytes(), quest.read_bytes())
-+        self.assertEqual((maps_nx / stage.relative_to(maps)).read_bytes(), stage.read_bytes())
-+        self.assertFalse((monsters_nx / stage.relative_to(maps)).exists())
-+        self.assertTrue((monsters_nx / "sound/bgm/em/bgm_em114_00.stqr").is_file())
-+        self.assertFalse((maps_nx / "sound/bgm/em").exists())
-+        release.package(include_frontier_maps=True)
-+        self.assertTrue((maps_nx / stage.relative_to(maps)).is_file())
++        for include in (True, False):
++            release.package(include_duremudira=include, include_frontier_maps=True)
++            self.assertEqual((monsters_nx / "plugins/em114_duremudira.nro").is_file(), include)
++            self.assertEqual((maps_nx / stage.relative_to(maps)).read_bytes(), b"Tenrou")
++            self.assertFalse((monsters_nx / stage.relative_to(maps)).exists())
++            self.assertEqual((monsters_nx / "sound/bgm/em/bgm_em114_00.stqr").is_file(), include)
++            self.assertFalse((maps_nx / "sound/bgm/em").exists())
 +        self.assertFalse(monsters_nx.exists())
 +        (maps / "sound/bgm/em").mkdir(parents=True)
 +        with self.assertRaisesRegex(ValueError, "remove monster resources"):
@@ -3598,45 +3832,45 @@ index 2a3f1cbdd889fd27b5a0c92e4fc498852d639856..4ea76b7ca07deb78cfe60a16b979f5ef
          self.howling_overlay()
          stygian = self.overlay(release.STYGIAN_ZINOGRE)
 diff --git a/tools/tests/test_weapon_ids.py b/tools/tests/test_weapon_ids.py
-index c95a2e0aaa3635ef7d9c6fd6a5513dc7960e9941..2ce3fa6aadfe1e6322d59a52fbe229d3789fdb4f 100644
+index 60f3cba8b06dde3f5a107395e10c8c74ee4b7943..8268824a18bb5be635c2a96c9ac936dd7e58ece3 100644
 --- a/tools/tests/test_weapon_ids.py
 +++ b/tools/tests/test_weapon_ids.py
 @@ -22,7 +22,7 @@ class WeaponIds(unittest.TestCase):
  
      def test_published_routes_and_sdk_example(self):
          files = list(weapon_sources())
--        self.assertEqual(check_weapons(files + files, sources=files), 26)
-+        self.assertEqual(check_weapons(files + files, sources=files), 46)
+-        self.assertEqual(check_weapons(files + files, sources=files), 27)
++        self.assertEqual(check_weapons(files + files, sources=files), 78)
          by_kind = {}
          for owner, path in files:
              data = json.loads(path.read_text())
-@@ -34,6 +34,8 @@ class WeaponIds(unittest.TestCase):
+@@ -35,6 +35,8 @@ class WeaponIds(unittest.TestCase):
              ("frontier-equipment", 0): list(range(10106, 10116)),
              ("frontier-equipment", 1): list(range(10116, 10119)),
              ("frontier-equipment", 11): list(range(10119, 10122)),
-+            **{("em114-duremudira", k): [16700 + k, 16720 + k] if k in (0, 4, 8) else [16700 + k]
++            **{("em114-duremudira", k): [16700 + k, 16720 + k, 16740 + k]
 +               for k in range(19) if k not in (5, 15)},
          })
          for plugin, expected in [("magnet-spike", [(4097, 8), (4098, 3)]),
-                                  ("tonfa", [(4353, 8), (4354, 4)])]:
+                                  ("tonfa", [(4353, 8), (4354, 4)]),
 diff --git a/tools/tests/verify_packed_release.py b/tools/tests/verify_packed_release.py
-index 6f89688978e25080017a3f5bad1d207c206297e2..5c0686972c955b45a6ac978fd2ef52f844a29dce 100644
+index dd39f6ecdb16671eed7b7c21744502ecdd24961f..2a52db9166b1781961578aa4058346f34e9331e4 100644
 --- a/tools/tests/verify_packed_release.py
 +++ b/tools/tests/verify_packed_release.py
 @@ -11,10 +11,10 @@ TOOLS = Path(__file__).resolve().parents[1]
  sys.path.insert(0, str(TOOLS))
  from monster_effect_routes import effect_routes
  from package_release import (
--    ACCEL_AXE, DALAMADUR, FRONTIER_EQUIPMENT, FRONTIER_MAPS, HOWLING_ZINOGRE, KINDS, MAGNET_SPIKE, MAPS_FOLDER,
-+    ACCEL_AXE, DALAMADUR, DUREMUDIRA, FRONTIER_EQUIPMENT, FRONTIER_MAPS, HOWLING_ZINOGRE, KINDS, MAGNET_SPIKE, MAPS_FOLDER,
+-    ACCEL_AXE, DALAMADUR, ER_WEAPONS_FOLDER, FRONTIER_EQUIPMENT, FRONTIER_MAPS, HOWLING_ZINOGRE, KINDS, MAGNET_SPIKE, MAPS_FOLDER,
++    ACCEL_AXE, DALAMADUR, DUREMUDIRA, ER_WEAPONS_FOLDER, FRONTIER_EQUIPMENT, FRONTIER_MAPS, HOWLING_ZINOGRE, KINDS, MAGNET_SPIKE, MAPS_FOLDER,
      MH4U_MAPS, MH4U_MAPS_FOLDER, MH4U_MONSTERS_FOLDER, MONSTERS_FOLDER,
      PLUGINS, RELEASE_DIR, REPO, SDK_FOLDER, STYGIAN_ZINOGRE, SUPREMACY_DORAGYUROSU, TONFA, UTILITIES, UTILITIES_FOLDER,
--    VARUSABUROSU, VOLJANG, WEAPONS, WEAPONS_FOLDER, XR_WEAPONS_FOLDER,
-+    VARUSABUROSU, VOLJANG, WEAPONS, WEAPONS_FOLDER, XR_WEAPONS_FOLDER, tenrou_gear,
+-    TARNISHED, VARUSABUROSU, VOLJANG, WEAPONS, WEAPONS_FOLDER, XR_WEAPONS_FOLDER,
++    TARNISHED, VARUSABUROSU, VOLJANG, WEAPONS, WEAPONS_FOLDER, XR_WEAPONS_FOLDER, tenrou_gear,
  )
  
  sys.path.insert(0, str(PLUGINS / "great-sword-extreme/tests"))
-@@ -232,6 +232,10 @@ def verify_private_sounds(resources):
+@@ -235,6 +235,10 @@ def verify_private_sounds(resources):
                      if role == "plus":
                          assert local in rows and row[2] == rows[local][2]
              else:
@@ -3647,7 +3881,7 @@ index 6f89688978e25080017a3f5bad1d207c206297e2..5c0686972c955b45a6ac978fd2ef52f8
                  expected = {"common": (1, 0x4601), "blade": (3, 0x460B)}.get(role, (2, 0x4602))
                  assert (mode, k1) == expected and k2 >= 0, (name, cue, mode, k1, k2, k3)
                  # Only the switch axe selects common01's two-tag request 2.
-@@ -272,7 +276,9 @@ def verify_model_effects(resources, ordered, namespace, expected, *, bank="parti
+@@ -275,7 +279,9 @@ def verify_model_effects(resources, ordered, namespace, expected, *, bank="parti
  
  def verify_monster_effects(native, plugin, species, banks):
      routes = effect_routes((PLUGINS / plugin / "target/assets/bindings.rs").read_text())
@@ -3658,12 +3892,12 @@ index 6f89688978e25080017a3f5bad1d207c206297e2..5c0686972c955b45a6ac978fd2ef52f8
      assert totals == banks, (species, totals)
      resources = assets(native / f"arc/enemy/{species}.arc")
      verify_private_sounds(resources)
-@@ -345,12 +351,14 @@ def verify_payloads(
+@@ -348,12 +354,14 @@ def verify_payloads(
      release, *, include_frontier_equipment=False, include_magnet_spike=False, include_tonfa=False,
-     include_accel_axe=False,
+     include_accel_axe=False, include_tarnished=False,
      include_howling_zinogre=False, include_supremacy_doragyurosu=False,
 -    include_voljang=False, include_varusaburosu=False, include_frontier_maps=False, include_utilities=False,
-+    include_voljang=False, include_varusaburosu=False, include_duremudira=False,
++    include_voljang=False, include_varusaburosu=False, include_duremudira=False, include_tenrou_gear=False,
 +    include_frontier_maps=False, include_utilities=False,
      include_stygian_zinogre=False, include_dalamadur=False, include_mh4u_maps=False,
  ):
@@ -3675,12 +3909,13 @@ index 6f89688978e25080017a3f5bad1d207c206297e2..5c0686972c955b45a6ac978fd2ef52f8
          folders.append(MONSTERS_FOLDER)
      if include_frontier_maps:
          folders.append(MAPS_FOLDER)
-@@ -436,6 +444,25 @@ def verify_payloads(
+@@ -441,6 +449,26 @@ def verify_payloads(
          for relative in files:
              assert (destination / relative).read_bytes() == (source / relative).read_bytes(), relative
          monster_files.update(files)
++    if include_tenrou_gear:
++        assert include_duremudira
 +    if include_duremudira:
-+        assert include_frontier_maps, "Duremudira requires Tenrou (m71)"
 +        source = PLUGINS / DUREMUDIRA / "dist" / DUREMUDIRA / native
 +        files = {
 +            "plugins/em114_duremudira.nro", "arc/enemy/em114_00.arc",
@@ -3688,7 +3923,7 @@ index 6f89688978e25080017a3f5bad1d207c206297e2..5c0686972c955b45a6ac978fd2ef52f8
 +            "table/quest/duremudira.json", "table/item/duremudira.json",
 +            "sound/bgm/em/bgm_em114_00.stqr", "sound/bgm/em/wav/bgm_em114_00_p1.opus",
 +        }
-+        files.update(tenrou_gear(source))
++        files.update(tenrou_gear(source, include_tenrou_gear))
 +        for quest in (11010015, 11010016, 11010017):
 +            files.update((f"loc/arc/quest/q{quest}.arc", f"loc/quest/questData/questData_{quest}.ext",
 +                          f"loc/quest/questLink/questLink_{quest}.qdl"))
@@ -3701,7 +3936,7 @@ index 6f89688978e25080017a3f5bad1d207c206297e2..5c0686972c955b45a6ac978fd2ef52f8
      assert {p.relative_to(destination).as_posix() for p in destination.rglob("*") if p.is_file()} == monster_files
      if (destination / "table/item").is_dir():
          verify_item_manifests((REPO / "research/mhgu/main.elf").read_bytes(), destination / "table/item")
-@@ -450,6 +477,8 @@ def verify_payloads(
+@@ -455,6 +483,8 @@ def verify_payloads(
              files.update((f"{lang}/arc/stage/map_com/m70_{lang}.arc",
                            f"{lang}/arc/stage/mapUI/m70d/a00_ui_{lang}.arc",
                            f"{lang}/arc/stage/mapUI/m70d/a01_ui_{lang}.arc"))
@@ -3710,10 +3945,11 @@ index 6f89688978e25080017a3f5bad1d207c206297e2..5c0686972c955b45a6ac978fd2ef52f8
          assert {p.relative_to(maps).as_posix() for p in maps.rglob("*") if p.is_file()} == files
          for relative in files:
              assert (maps / relative).read_bytes() == (source / relative).read_bytes(), relative
-@@ -867,6 +896,7 @@ if __name__ == "__main__":
+@@ -896,6 +926,8 @@ if __name__ == "__main__":
      parser.add_argument("--include-supremacy-doragyurosu", action="store_true")
      parser.add_argument("--include-varusaburosu", action="store_true")
      parser.add_argument("--include-voljang", action="store_true")
++    parser.add_argument("--include-tenrou-gear", action="store_true")
 +    parser.add_argument("--include-duremudira", action="store_true")
      parser.add_argument("--include-frontier-maps", "--include-ancient-ruins", action="store_true")
      parser.add_argument("--include-stygian-zinogre", action="store_true")

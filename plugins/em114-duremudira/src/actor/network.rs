@@ -7,7 +7,7 @@ use mhgu_sdk::monster::{
     context::MonsterContext,
     network::{self, CheckedCodec, Words},
 };
-pub(super) use peer::local_hit;
+pub(super) use peer::{local_hit, receipt};
 
 pub(super) const INTRO: ActionId = ActionId::new(3, ai::OPENER);
 type Health = (u32, u16, [u16; 7]);
@@ -82,7 +82,7 @@ extern "C" fn receive(ctx: &MonsterContext<'_>, data: &Words) {
         let received = state(ctx, |s| {
             s.sync.parts.set_maximum(maximum);
             s.sync.parts.receive(peer, *data);
-            s.reactions.receive(peer, *data);
+            s.reactions.receive(peer, *data, maximum);
             s.sync.parts.diagnostic()
         });
         if let Some((from, serial, record)) = received {
@@ -217,9 +217,7 @@ fn record(ctx: &MonsterContext<'_>, hp: u32, online: bool) -> Record {
 // GU 17260C clears the previous collision pass here. Restore only the
 // accepted part totals once, before fresh collisions. GU 97DDC applies them
 // with the native part modifiers. Never invoke it or the hit reporter twice.
-#[forge::hook(offset = 0x9d67c)]
-unsafe fn clear_damage(actor: u32) -> u32 {
-    let status = original!(actor);
+pub(super) unsafe extern "C" fn clear_damage(actor: u32, status: u32) {
     let hit = ACTORS.with(|m| m.get_mut(&actor)?.sync.parts.take_hits());
     if let Some((slot, before, damage, effect)) = hit
         && status != 0
@@ -245,12 +243,6 @@ unsafe fn clear_damage(actor: u32) -> u32 {
             );
         }
     }
-    status
-}
-
-pub(super) fn install() {
-    peer::install();
-    forge::install_hook!(forge::mem::text_addr(), clear_damage);
 }
 
 // Yielding to GU ends this callback. Do not step a motion as the old owner.
@@ -270,15 +262,22 @@ pub(super) fn update(
     let role = (ctx.network_controller(), ctx.locally_owned());
     let owner = role.0.filter(|&slot| slot < 4 && role.1 && !dead);
     let mut record = record(ctx, hp, role.0.is_some() && !dead);
-    let (previous_role, next) = state(ctx, |s| {
+    let (previous_role, next, echo) = state(ctx, |s| {
         s.sync.controllers.observe(role.0);
         s.sync.parts.set_maximum(maximum);
         s.sync.parts.transfer(role, party.live, record, dt);
         (
             s.sync.authority.replace(role),
             s.sync.parts.inherit(role, record, dt),
+            s.sync.parts.echo(party.live),
         )
     });
+    if !dead
+        && !role.1
+        && let Some(proof) = echo
+    {
+        peer::echo(ctx, proof);
+    }
     let handoff = previous_role.is_some_and(|old| old != role);
     if let Some(next) = next
         && handoff

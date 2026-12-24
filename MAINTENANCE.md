@@ -11,18 +11,84 @@ $upstream = "../mhgu-mods"
 $base = (Get-Content -Raw -LiteralPath scope.json | ConvertFrom-Json).base
 py -3.12 -B maintenance/source.py $upstream --export ../no55-export
 git -C $upstream worktree add -b monster-port/no55-review ../no55-review $base
-git -C ../no55-review apply --index --check --whitespace=error ../no55-export/No55.patch
-git -C ../no55-review apply --index --whitespace=error ../no55-export/No55.patch
+git -C ../no55-review apply --index --check --whitespace=error ../no55-export/No55-review.patch
+git -C ../no55-review apply --index --whitespace=error ../no55-export/No55-review.patch
 git -C ../no55-review diff --cached --check
 git -C ../no55-review diff --cached --stat
 git -C ../no55-review write-tree
 ```
 
-最后一条命令应与 `release.json` 的 `tree` 一致。脚本校验的是提交内容，未读取上游工作区的游戏文件。可在另一目录重复运行，输出的补丁应有相同 SHA-256。若为浅克隆且没有基准对象，需先在剑王仓库补齐对应提交。
+最后一条命令应与 `release.json` 的 `review_tree` 一致。脚本校验的是提交内容，未读取上游工作区的游戏文件。可在另一目录重复运行，输出的补丁应有相同 SHA-256。若为浅克隆且没有基准对象，需先在剑王仓库补齐对应提交。
 
-## 在本地重建原表
+## 11.5.0 审查、独立编译和本地原表
 
-纯源码验证和审查补丁无需游戏数据。实际构建前在同一终端按首页说明选择 `--emd`，并将 `NO55_SELECTOR_RS` 设为生成文件的绝对路径。它仅传给本地编译器和验收脚本。命令行指定的 `--emd` 是已经解包的 `mhfemd`，不能用未展开的压缩包代替。向上游准备 PR 时，必须同步提供本地生成方法并与维护者确定生成入口，避免提交原始表或私人数据。其余地图、怪物模型、纹理、音频、动作、命中和派生绑定由原有工具按插件 README 从本地游戏输入生成。
+上述预演只还原审查版。要恢复玩家兼容版，请在独立开发树从固定提交应用 `No55.patch`，或从审查树再叠加 `player-only.patch` 得到 `tree`。完整补丁与分拆补丁不能重复叠加。导出工具在临时索引中复核这两条路径。
+
+建议按天廊地图、通用会话、转换工具、怪物与任务、装备、侵灭与手部特效、高清与联机改进依次审查。地图可先独立构建。检查无注册时原有行为及回滚路径，避免私有兼容入口再次占用共享挂钩。独立 QuestIndex、装备助手与第三方包不进入这组 PR。公开前核对 [SOURCES.md](SOURCES.md)。
+
+构建前按插件说明配置本地资源。命令参数 `--emd` 只用来交叉验证原始 EMD 的摘要，实际构建由 Rust 资源工具读取本地数据。下面是玩家版的独立构建入口。主机 Python 需满足插件依赖，完整模型处理需配置 `DUREMUDIRA_BLENDER`。审查版地图使用上游默认构建方式，省略独立模式参数。
+
+```powershell
+$env:DUREMUDIRA_GEAR = "1"
+py -3.12 -B plugins/frontier-maps/package.py $env:MHGU_ROMFS --tenrou-only
+py -3.12 -B plugins/em114-duremudira/package.py $env:MHGU_ROMFS
+py -3.12 -B plugins/em114-duremudira/tests/host.py
+```
+
+## 轻量回放
+
+默认在这个源码库的根目录执行第一行。只需 Python 3.11 以上、支持 2024 版的 Rust 工具链和本机链接器。命令在临时目录编译一份测试程序，以单线程运行协议和粒子生命周期测试，用完自动清理。另两行检查发布保护和四端日志复核本身。
+
+```powershell
+py -3.12 -B maintenance/replay.py
+py -3.12 -B -m unittest discover -s maintenance -p test_source.py
+py -3.12 -B -m unittest discover -s maintenance -p test_party_logs.py
+```
+
+[命中序列](maintenance/verify_volley.rs)只含座位、部位和数值。实测部分取实际应用顺序。以不同控制者、接管者、血量、数据顺序和已结算状态逐发断开属于模拟。回放直接引用玩家源码中实际的 `PartStream`，不启动游戏，也不读取存档。
+
+已在单独目录还原、构建玩家版并备好本地 GU 1.4 ELF 时，可继续用剑王的 ARM 测试框架运行已编译的 SDK 和怪物插件。设置 `NO55_PLAYER` 指向玩家版工作树，`NO55_SDK_NRO` 指向要验证的 SDK 文件。`--sdt` 和 `--emd` 两项可选，后者还需要本地 Vita 测试输入。按插件测试说明安装 Unicorn 等依赖。
+
+```powershell
+py -3.12 -B maintenance/replay.py --tree $env:NO55_PLAYER --sdk $env:NO55_SDK_NRO --romfs $env:MHGU_ROMFS --sdt $env:MHFZ_SDT --emd $env:MHFZ_EMD
+```
+
+脚本会核对玩家版 Rust 源码和插件测试目录的 Python 文件，打印实际 NRO 的 SHA-256，并检查结束时文件没有变化。扩展回放在三档任务上运行猫车、保险、门、楼梯与缺员超时结算。变更后按影响范围加测四人真实组队、控制权交接、楼梯、渲染及多次回酒馆。只读日志工具见下文。轻量测试无法判断显卡驱动重置、画面缺失、传输层断线或跨机体验。
+
+### 共享 SDK 的独立提案
+
+先在未经改动的剑王运行时上验证玩家版。只有在单独的上游工作树里才考虑 [WID2 补丁](maintenance/wid2-guest.patch)。这份差异只触及 SDK 和它的回归测试，未写进上游、七批补丁或玩家包。可先用 `git apply --check` 对照目标版本，再在临时独立工作树验证。用 `maintenance/verify_lobby.py <玩家树> <独立修订的SDK> --sdk-only` 跑不加载雷番插件的对照。正常静态及联机测试一律使用未修改的 SDK，不能将实验 NRO 覆盖玩家安装。
+
+## 新版 SDK 与旧装备
+
+十四个 GU 原生类别由剑王 WID2 处理。保留两个姓名字段、等级及武器专用数据。玩家版在旧 WID1 环境下单独处理兼容显示。请分别验证两套环境，不根据单机显示推断混合版本可用。审查版保留剑王的 WID2 实现，旧协议兼容文件和单独地图的打包选项仅在玩家增量中出现。
+
+[只读装备核对](maintenance/equipment/save_guard.py)支持 V1、V2、V3。V3 多出轻弩、重弩或猎虫专用数据。检查配件组合、猎虫字节边界和清单类别，始终保留原始角色文件。不要把 V3 附档交给旧版装备助手 1.1.0 或旧 SDK。助手仍使用原始验证清单，遇到 V3 停止自动安装。运行下面的合成样例不会打开正式游戏。
+
+~~~powershell
+py -3.12 -B -m unittest discover -s maintenance/equipment -p test_save_guard.py
+~~~
+
+## 同一场四人任务的复核
+
+[多人复核脚本](maintenance/party_logs.py)仅在维护者电脑上离线读取文本或 gzip 日志。队友不用安装它。请按猎人槽位 0 到 3 提供同一局日志，保留原件在本地，勿提交带昵称、地址或存档路径的日志。各端系统时间可以不同。可先用下列命令生成仅含游戏字段的摘要。
+
+```powershell
+py -3.12 -B maintenance/party_logs.py 0.log 1.log 2.log 3.log
+py -3.12 -B -m unittest discover -s maintenance -p test_party_logs.py
+```
+
+默认选最后一次雷番启动，添加 `--hunt 1` 可选首场。脚本通过本地命中或控怪记录核对端号，并比较版本、档位、模式、部位耐久、硬直次数和伤害报告。需由维护者先核实是同一局。同配置的不同房间没有通用的唯一任务标识。
+
+退出值为 0 表示可见记录一致且四人都已回到飞行酒馆。1 表示存在需复核的差异或证据不足，2 表示输入不可用。离队、使用了其他来源的伤害、关停补偿、最后一击溢出、缺少日志等情形需要结合原记录。换主时原报告可能转入补偿队列，不能把差集直接算成漏伤或把排队当成已补。工具不会根据电脑时钟推算跨机延迟，也不能代替回城后的画面检查。
+
+`release_ms` 只用同一份日志里 HP 首次归零到插件退场的时间差，可跨午夜。四端分别计算后最大差超过三秒时提示复核。缺少时间戳时该项可能为 `null`。角色从任务退出时各客户端清除队友模型的顺序可能不同。`post_kill_rosters` 保留此类名单变动，战斗交接只看击杀前的变化。仅凭退场时间无法判断楼梯触发或 GPU 是否释放了所有资源。
+
+以下各版内容用于追溯历史，当前的武器数量、编译流程和验收以本节和[版本记录](VALIDATION.md)为准。
+
+## 历史资料
+
+下列 11.2 至 11.3 的包体、命令、路径数和旧版兼容条件仅供版本追溯。当前规则以本页开头的 11.5.0 说明、[版本清单](release.json)和[实测范围](VALIDATION.md)为准。
 
 ## 11.3.0 的武器和补给
 
@@ -119,36 +185,28 @@ $Mods 指向待检查的 mods 目录，$FrontierPackage 直接包含剑王七个
 3. 单独任务索引只有在导出的 `quest-index/` 中才含完整 Forge 模板。在该目录按照其 README 构建与测试。该模块未写入 `No55.patch`，有需要时另行审查。
 4. 检查安装包相对路径。禁止把游戏数据、个人日志、测试角色和本地兼容层带进源码增量。游戏运行时使用的共享组件版本须由全队再确认。
 
-## 最小主机测试
+## 主机测试
 
-需要本地 Rust 稳定版编译器和上面的 `NO55_SELECTOR_RS`。以下命令从维护仓库根目录运行，输出在先前导出的 `no55-build` 目录中。
-
-```powershell
-rustc --edition=2024 --test plugins/em114-duremudira/src/ai.rs -o ../no55-build/test-ai.exe
-& ../no55-build/test-ai.exe
-rustc --edition=2024 --test ../no55-build/quest-index/tests/filter.rs -o ../no55-build/test-index.exe
-& ../no55-build/test-index.exe
-```
-
-测试中不设置 `GU_INDEX_TEST_DIR` 时，索引仅检查合成输入。需要核对真实预载资源时，按任务索引 README 指向本地 GU 原始任务索引。
+在完整重放树里构建插件后运行 `plugins/em114-duremudira/tests/host.py`。纯网络模块还可用 Rust 2024 测试模式单独检查。使用同一份模型的完整和分档 ARC，运行 `verify_atlas.py` 比较非贴图资源和保留的每一层。ARM 回放必须使用用户本机的 GU ELF，不能把这些输入上传。
 
 ## 日常维护
 
-推荐在完整剑王工作树开发。保留 `HEAD` 为上游固定提交，把目标改动放在该目录的工作区。待本轮验收完成后，返回本仓库，用 `--refresh` 收录源码。脚本读取完整工作区中白名单路径，验证正常后更新本地维护库，保留手动提交步骤。
+推荐在完整剑王工作树开发。在上游固定版本上建立独立分支，提交审查版和玩家适配层。待本轮验收完成后，返回本仓库，用 `--refresh` 收录源码。脚本读取完整工作区中白名单路径，验证正常后更新本地维护库，保留手动提交步骤。
 
 ```powershell
-py -3.12 -B maintenance/source.py ../no55-review --refresh 11.2.1-jw1
+py -3.12 -B maintenance/source.py ../no55-player --refresh 11.5.0
 py -3.12 -B maintenance/source.py ../mhgu-mods
 git status --short
 git diff --stat
 git diff --check
 ```
 
-请把示例版本替换成实际版本。维护库的新增源码、`release.json` 与 `shared.patch` 在刷新前须保持干净。若手工编辑了独立索引或范围清单，先自行复核其内容。变更包含新路径时，在 `scope.json` 按上游是否已有对应文件，分别登记 `modified` 或 `added`。撤销旧路径时也要移除不再使用的本地源码。若上游已合入某段功能，先逐项核对冲突，避免重放时重新覆盖。不要把生成物加入清单。
+请把示例版本替换成实际版本。刷新前先校验待写内容和路径。若待替换文件含手工变更，工具会列明文件并在写入前退出。重复执行相同的刷新会报告 `Updated 0 local files`，保留尚未提交的内容。若手工编辑了独立索引或范围清单，先自行复核其内容。变更包含新路径时，在 `scope.json` 按上游是否已有对应文件，分别登记 `modified` 或 `added`。撤销旧路径时也要移除不再使用的本地源码。若上游已合入某段功能，先逐项核对冲突，避免重放时重新覆盖。不要把生成物加入清单。
 
 ## 跟进剑王
 
 - 在剑王历史所在仓库确认上游远端和分支，再执行 `git fetch upstream main`。远端名以本地配置为准。
-- 把原有雷番改动作为独立提交保留下来，从新的上游提交创建另一份工作树，将雷番提交逐个用 `git cherry-pick --no-commit` 移植。解决冲突并复查新 SDK、内容编号、来源和资源生命周期。不要直接把两个无共同祖先的仓库合并。
-- 完成回归后，用 `py -3.12 -B maintenance/source.py ../no55-next --refresh 11.2.1-jw1 --base <完整上游提交号>` 更新本地源仓库。基准必须等于指定工作树的 HEAD。再次导出，在另一份干净上游工作树应用，比较完整树和检查结果。
+- 把原有雷番改动作为独立提交保留下来，从新的上游提交创建另一份工作树，将雷番提交逐个用 `git cherry-pick` 移植。解决冲突并复查新 SDK、内容编号、来源和资源生命周期。不要直接把两个无共同祖先的仓库合并。
+- 将通过审查的玩家改动提交到本地分支，再刷新维护库。上游固定提交必须是该分支的祖先。更新 `scope.json`，逐项核对新增、修改、复用模板以及玩家独有路径。用 `git diff --full-index --no-renames <review> <player> -- <player_modified 中的路径>` 更新 `maintenance/player.patch`，以 UTF-8 无 BOM 和 LF 保存。它只记录 `player_modified` 所列共用文件的差异，玩家独有文件由 `player_added` 列表控制。请根据清单复核数量，避免按旧版文件数截断。
+- 运行 `py -3.12 -B maintenance/source.py ../no55-next --refresh 11.5.0 --base <完整上游提交号>`。复核变更清单，再导出并将两棵树与实际编译的审查和玩家分支比对。暂不提交上游，先完成验收与授权核对。
 - PR 预演在剑王历史的工作树内进行，运行 `git diff --cached` 查看全部改动。把公共接口、转换工具和怪物内容分开说明。整理测试证据时去掉设备名、角色名、绝对路径和存档。未决定提交前，停在本地审查步骤，无需点击网页上的创建请求按钮。

@@ -3,14 +3,38 @@ from pathlib import Path
 import struct
 
 from tenrou import TIERS
-from tenrou_replay import TenrouGame, replay_parser
-from gu_replay import QUEST
+from tenrou_replay import TenrouGame, replay_parser, boot
+from gu_replay import QUEST, SDK_NRO
 from monster_replay import member
 
 
-def replay(elf, native, arc, number, bank_id):
+def attach(g, sdk, native):
+    hooks = {0x31B37C, 0x3ABC00}
+    g.prepare(hooks)
+    boot(g, sdk, 0x9000000)
+    boot(g, native / "plugins/em114_duremudira.nro", 0x5000000)
+    assert hooks <= g.trampolines.keys(), g.logs
+    g.replace(g.trampolines[0x3ABC00])
+    panel, pad = g.alloc(4096), g.alloc(0x7000)
+    g.put(0x188C670, pad)
+    g.put(pad + 0x6BFC, 0x2000)
+    g.put(panel, 0x1772C88)
+    for addr in (0x54ECC0, 0x54F260, 0x5E635C, 0x65E5BC):
+        g.replace(addr)
+
+    def depart(policy):
+        for off, value in ((24, 1), (89, 3), (92, 3), (116, 2), (124, policy)):
+            g.write(panel + off, "B", value)
+        g.run(g.get(0x1772C88 + 76), panel)
+        assert g.get(panel + 116) == 1
+        g.run(0x3ABC00, QUEST)
+    return depart
+
+
+def replay(elf, native, arc, number, bank_id, sdk):
     g = TenrouGame(elf)
     c, stub = g.cpu, g.replace
+    depart = attach(g, sdk, native)
     quest = native / f"loc/arc/quest/q{number}.arc"
     g.decode(native, number)
     assert g.run(0x499A0, 1) == bank_id
@@ -55,12 +79,12 @@ def replay(elf, native, arc, number, bank_id):
         expected = [(item, n) for i in range(rem[9])
                     for item, n, weight in [struct.unpack_from("<HBB", rem, 24 + 4*i)]
                     for _ in range(weight)]
-        assert len(expected) == 100 and expected[0] == ((34893, 15), (21426, 5))[lane]
+        assert len(expected) == 100 and expected[0] == ((34893, 15), ((21426, 21411, 21402)[number - 11010015], 5))[lane]
         for roll, pair in enumerate(expected):
             g.run(0x381D30, owner, lane, out, 2)
             assert struct.unpack("<4H", c.mem_read(entries, 8)) == (*expected[0], *pair)
             found.add(pair[0])
-    assert len(found) == 24 and 30674 not in found
+    assert len(found) == 21 and found.isdisjoint({30674, 21321, 31466})
 
     actor, status = g.alloc(52000), g.alloc(30000)
     g.put(actor + 5160, status)
@@ -96,6 +120,24 @@ def replay(elf, native, arc, number, bank_id):
     for roll, ident in enumerate(expected):
         assert g.run(0x319318, point, item, quantity) == 1
         assert g.half(item) == ident and c.mem_read(quantity, 1)[0] == 1
+    original = g.get(point + 56)
+    g.put(QUEST + 224, number)
+    g.put(QUEST + 80, 2)
+    for policy in [1, 0, 2, 1]:
+        depart(policy)
+        samples = []
+        weights = (20, 11, 55, 74, 40, 25, 25) if policy == 1 else (8, 4, 22, 30, 16, 10, 10)
+        for roll, expected_item in enumerate([20000 + x for x, w in zip(fz, weights)
+                                              for _ in range(w)]):
+            assert g.run(0x319318, point, item, quantity) == 1
+            assert g.half(item) == expected_item, (number, policy, roll, expected_item, g.half(item))
+            samples.append(g.half(item))
+        assert g.get(point + 56) == original
+        assert samples.count(31466) == (11 if policy == 1 else 4)
+    roll = 30
+    g.put(QUEST + 224, 11408)
+    assert g.run(0x319318, point, item, quantity) == 1 and g.half(item) == expected[roll]
+    g.put(QUEST + 224, number)
     hunter, methods = g.alloc(13100), g.alloc(944)
     award, message = g.alloc(4), g.alloc(4)
     g.put(hunter, methods)
@@ -126,14 +168,15 @@ def replay(elf, native, arc, number, bank_id):
     assert g.run(0x319318, point, item, quantity) == 1
     assert g.half(item) == 1716 and c.mem_read(quantity, 1)[0] == 1
     print(f"{number}: 200 reward rolls, PSB {bank_id}, body radius 450, "
-          "100 body rolls, 4 uses, 4 drops, fallback control 1716.")
+          "800 body rolls (4/100 and 11/250), 4 uses, 4 drops, fallback control 1716.")
 
 
 if __name__ == "__main__":
     parser = replay_parser(__doc__, "native")
+    parser.add_argument("--sdk", type=Path, default=SDK_NRO)
     parser.add_argument("--arc", type=Path, help="Override the packaged em114_00.arc")
     args = parser.parse_args()
     elf = args.elf.read_bytes()
     arc = args.arc or args.native / "arc/enemy/em114_00.arc"
     for tier in TIERS:
-        replay(elf, args.native, arc, tier.number, tier.bank)
+        replay(elf, args.native, arc, tier.number, tier.bank, args.sdk)

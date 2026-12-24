@@ -1,0 +1,66 @@
+diff --git a/plugins/mhgu-sdk-runtime/src/weapon/profile.rs b/plugins/mhgu-sdk-runtime/src/weapon/profile.rs
+index bc012f2b15ed66af91c0535f26d386ed93ca9a95..ffdb7c5d1482b54acaf8ec9c0f036d043baaa7ff 100644
+--- a/plugins/mhgu-sdk-runtime/src/weapon/profile.rs
++++ b/plugins/mhgu-sdk-runtime/src/weapon/profile.rs
+@@ -303,9 +303,31 @@ unsafe fn broadcast(process: u32, equipment: u32, flags: u32) -> u32 {
+     unsafe { send_equipment(equipment, flags, |eq, attr| original!(process, eq, attr)) }
+ }
+ 
++// While a guest is moving from GU's town slot zero to its assigned
++// slot, an early directed reply can be cleared by the peer's join
++// cleanup (2776D4). That retires the WID2 session before its first
++// regular broadcast. Wait for binding, without relaxing Peer::accept.
++unsafe fn guest_binding(equipment: u32) -> bool {
++    let base = forge::mem::text_addr();
++    unsafe {
++        let manager = read::<u32>(base + MANAGER);
++        let session = read::<u32>(base + 0x188ca48);
++        manager != 0
++            && equipment == manager + 124
++            && session != 0
++            && read::<u32>(session + 28) == 2
++            && (1..4).contains(&read::<u32>(session + 48))
++            && matches!(read::<[u32; 4]>(manager + 28), [actor, 0, 0, 0] if actor != 0)
++            && inventory::selected_native().is_some()
++    }
++}
++
+ #[forge::hook(offset = 0x202764)]
+ unsafe fn unicast(process: u32, equipment: u32, flags: u32, target: u32) -> u32 {
+     unsafe {
++        if flags == 0 && target < 4 && guest_binding(equipment) {
++            return 0;
++        }
+         send_equipment(equipment, flags, |eq, attr| {
+             original!(process, eq, attr, target)
+         })
+diff --git a/plugins/mhgu-sdk-runtime/tests/verify_weapon_ids.py b/plugins/mhgu-sdk-runtime/tests/verify_weapon_ids.py
+index a833945130fb45e42d9ea54dd786c0080be47cd6..89bdfbac53ffa5692c3ce7b81db946154ba3d16e 100644
+--- a/plugins/mhgu-sdk-runtime/tests/verify_weapon_ids.py
++++ b/plugins/mhgu-sdk-runtime/tests/verify_weapon_ids.py
+@@ -316,7 +316,25 @@ def verify_wire(elf, previous=None):
+     def equipment(p):
+         return struct.unpack_from("<H", p, 102)[0]
+ 
++    # A newly allocated guest still has its town actor in slot zero.
++    # The first bound broadcast must be the first WID2 advertisement.
++    scene = g.get(0x188CA48)
++    if not scene:
++        scene = g.alloc(256)
++        g.put(0x188CA48, scene)
++    state, me = g.get(scene + 28), g.get(scene + 48)
++    actor = g.alloc(128)
++    g.put(scene + 28, 2)
++    g.put(manager + 28, actor)
++    for guest in (1, 2, 3):
++        g.put(scene + 48, guest)
++        g.run(0x202764, process, local, 0, 0)
++        assert not sent, "sent WID2 before the guest's town slot was bound"
++    g.put(manager + 28, 0)
++    g.put(scene + 28, state)
++    g.put(scene + 48, me)
+     hello, = broadcast()
++    assert struct.unpack_from("<H", hello, 100)[0] == 1
+     assert hello[92:96] == b"WID2" and equipment(hello) == FIRST+11
+     assert hello[1244] == 11 and hello[1249] == 5 and struct.unpack_from("<I", hello, 1400)[0] == 0x4D7000A0
+     assert struct.unpack_from("<I", hello, 36)[0] == 18 | (1 << 16)

@@ -78,8 +78,9 @@ pub(super) fn bake_overlay_diffuse(
     let mut mask = vec![0u8; if lit { pixels.len() } else { 0 }];
     if lit {
         ensure!(
-            index == 27 && image.width == 512 && image.height == 512,
-            "unexpected em167 shared atlas"
+            image.width > 0 && image.height > 0
+                && (image.width as usize).checked_mul(image.height as usize) == Some(pixels.len()),
+            "invalid shared HD atlas size"
         );
         for group in groups {
             for (&id, strip) in &group.strips {

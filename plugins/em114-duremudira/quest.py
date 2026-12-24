@@ -75,15 +75,17 @@ def supplies(number, original):
     return data
 
 
-def second_rewards():
-    """Share the common Flying Wyvern Thorn with the Sword King monster pack."""
+def second_rewards(number):
+    """GU guarantees the first item in each reward lane, even on a short roll."""
     root = Path(__file__).resolve().parent
-    shared = root.parent / "em110-supremacy-doragyurosu/materials.json"
-    if not any(r["id"] == 21321 for r in json.loads(shared.read_bytes())["items"]):
-        raise ValueError("missing shared Frontier thorn 21321")
     items = json.loads((root / "materials.json").read_bytes())["items"]
-    rows = json.loads((root / "quest_rewards.json").read_bytes())["second"]
-    return reward_table(rows, {21321, *(r["id"] for r in items if not r.get("supply"))})
+    config = json.loads((root / "quest_rewards.json").read_bytes())
+    tier = config["tier"]
+    if (set(map(int, tier)) != set(RANKS) or len(set(tier.values())) != len(RANKS)
+            or set(tier.values()) & {row["item"] for row in config["second"]}):
+        raise ValueError("tier materials must be disjoint")
+    first = {"item": tier[str(number)], "quantity": 5, "weight": 12}
+    return reward_table([first, *config["second"]], {r["id"] for r in items if not r.get("supply")})
 
 
 def prepare_quests(native, quests):
@@ -141,7 +143,7 @@ def prepare_one(native, quest):
                 seen.add("main")
             if leaf == extra:
                 seen.add("second")
-                return name, second_rewards()
+                return name, second_rewards(quest.target)
         if kind not in (EXT, LINK):
             return None
         was, now = (original, updated) if kind == EXT else (qdl, links)

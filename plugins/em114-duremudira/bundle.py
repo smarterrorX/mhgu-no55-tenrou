@@ -14,7 +14,7 @@ from quest import titles
 from gear.catalogue import SKINS, KINDS, verify as verify_gear
 from package_release import DUREMUDIRA, FRONTIER_MAPS, MAPS_FOLDER, MONSTERS_FOLDER
 
-VERSION = "11.3.0"
+VERSION = "11.5.0"
 INDEX = "No55-QuestIndex/romfs/nativeNX/plugins/quest_index.nro"
 INDEX_SHA256 = "c5b7c379862aa26b76eb991719c80aecc10f0b663dceb96cc109a00c9be1789b"
 BASE = "romfs/nativeNX/"
@@ -61,7 +61,7 @@ def collect(trees):
     files = {f"{MONSTERS_FOLDER}/No55.md": ROOT / "PLAY.md"}
     paths = set()
     for folder, tree, plugin, count in zip(
-        (MONSTERS_FOLDER, MAPS_FOLDER), trees, (DUREMUDIRA, TENROU), (38 + len(SKINS) + len(KINDS), 28), strict=True
+        (MONSTERS_FOLDER, MAPS_FOLDER), trees, (DUREMUDIRA, TENROU), (39 + len(SKINS) + len(KINDS), 28), strict=True
     ):
         native = tree.resolve() / BASE
         overlay = {p.relative_to(native).as_posix(): p for p in native.rglob("*") if p.is_file()}

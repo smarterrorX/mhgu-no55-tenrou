@@ -9,6 +9,29 @@ from struct import pack_into, unpack_from
 from frontier_quest import archive, members
 
 
+# Only the authored 1024² planes have a removable mip. Keep the close-up
+# scales, head, paws, crest and both alpha cutouts. Source masks stay 1:1.
+HD_PLANES = frozenset((0, 9, 12, 13, 15, 16, 21, 24, 27))
+NATIVE_PLANES = {i for i in range(30) if i % 3 != 2} - HD_PLANES
+
+
+def native_grid(tex):
+    """Reuse the PC-referenced level and its mip tail without resampling."""
+    if tex[:4] != b"TEX\0" or tex[12:16] != bytes((1, 7, 1, 0)):
+        raise ValueError("Expected a single RGBA8 No.55 atlas")
+    size, = unpack_from("<I", tex, 8)
+    length, *offsets = unpack_from("<12I", tex, 16)
+    if (size != (1024 << 19 | 1024 << 6 | 11) or len(tex) != 64 + length
+            or offsets[:2] != [0, 4 * 1024**2]
+            or any(a >= b or a % 512 for a, b in zip(offsets, offsets[1:] + [length]))):
+        raise ValueError("Unexpected No.55 top level or mip layout")
+    skip = offsets[1]
+    header = bytearray(tex[:60])
+    pack_into("<I", header, 8, 512 << 19 | 512 << 6 | 10)
+    pack_into("<11I", header, 16, length - skip, *(v - skip for v in offsets[1:]))
+    return bytes(header) + tex[64 + skip:]
+
+
 def coat(data):
     if data[:3] != b"MRL" or unpack_from("<I", data, 8)[0] != 33:
         raise ValueError("Expected the 33-material HD No.55 body")
@@ -89,9 +112,19 @@ def detail(path, root, blender):
                     Path(__file__).resolve().parent / "assets/mesh.py", "--", root],
                    env=environment, check=True)
 
+    compact = os.getenv("DUREMUDIRA_FULL_ATLAS") != "1"
+    pending = {rf"enemy\em114\em114_00\tex\em114_00_{i:02}" for i in NATIVE_PLANES} if compact else set()
+
     def replace(name, kind, unpack):
         part = files.get((name, kind))
+        if kind == 0x241F5DEB and name in pending:
+            pending.remove(name)
+            raw = part.with_suffix(".refined").read_bytes() if part else unpack()
+            return name, native_grid(raw)
         if part:
             return name, part.with_suffix(".refined").read_bytes()
 
-    path.write_bytes(archive(path, replace, level=8))
+    data = archive(path, replace, level=8)
+    if pending:
+        raise ValueError(f"Missing No.55 planes: {sorted(pending)}")
+    path.write_bytes(data)

@@ -1,52 +1,13 @@
-//! Appearance-only path for named human records, which cannot carry WID1.
-//! Leave GU's active equipment, cosmetics, skill and damage lookups untouched.
+//! Named human records can carry the T55b appearance tag instead of WID1.
+//! Keep GU's starter row. Validate the live actor again for each direct strike.
 //! Hold the two meshes only for the lifetime of the peer's current selection.
+use super::resource::Resource;
 use super::{ATTR, LOOK, OWNER, TAG, VTABLE, named_tail, starter_row, word};
 use alloc::ffi::CString;
-use core::{ffi::CStr, mem::transmute};
 use mhgu_sdk::{equipment::EquipmentManager, sync::Shared, weapon::EquipmentId};
 
 const MANAGER: u32 = 0x1885b58;
 static ROOM: Shared<[Option<Look>; 4]> = Shared::new([const { None }; 4]);
-
-// GU resource loader and owned references, as in mhgu-sdk resource.rs.
-// Do not call a filesystem loader in the model binding worker.
-struct Resource(u32);
-impl Resource {
-    fn acquire(kind: u32, path: &CStr) -> Option<Self> {
-        let base = forge::mem::text_addr();
-        unsafe {
-            let manager = word(base + 0x2126a64);
-            if manager == 0 {
-                return None;
-            }
-            let load: unsafe extern "C" fn(u32, u32, *const core::ffi::c_char, u32) -> u32 =
-                transmute(word(word(manager) + 48));
-            let p = load(manager, base + kind, path.as_ptr(), 1);
-            if p == 0 {
-                return None;
-            }
-            let owned = Self(p);
-            (word(p + 80) & 0x51 == 1).then_some(owned)
-        }
-    }
-
-    fn retain(&self) -> Self {
-        unsafe {
-            let retain: unsafe extern "C" fn(u32) = transmute(forge::mem::text_addr() + 0x887648);
-            retain(self.0);
-        }
-        Self(self.0)
-    }
-}
-impl Drop for Resource {
-    fn drop(&mut self) {
-        unsafe {
-            let release: unsafe extern "C" fn(u32) = transmute(forge::mem::text_addr() + 0x887660);
-            release(self.0);
-        }
-    }
-}
 
 struct Look {
     manager: u32,
@@ -105,14 +66,15 @@ fn swap(slot: usize, next: Option<Look>) {
 
 // The SDK has its own room membership and WID1 checks. Only observe the
 // extra visual marker after the NUL in an otherwise plain GU record.
-#[forge::hook(offset = 0x202894)]
-unsafe fn receive(process: u32, p: u32, sender: u32) {
+pub(super) unsafe extern "C" fn receive(p: u32, sender: u32) {
     let base = forge::mem::text_addr();
     if sender < 4 && p != 0 && unsafe { word(p) == base + VTABLE && word(p + 4) == 0 } {
         let slot = sender as usize;
         let manager = unsafe { word(base + MANAGER) };
         let mut item = 0;
         if manager != 0
+            && !crate::actor::compat::profile::local_v2()
+            && !unsafe { super::wid2(p) }
             && unsafe {
                 word(p + ATTR) & 0xfe00_0000 != TAG && word(p + OWNER + 24) == LOOK && named_tail(p)
             }
@@ -128,13 +90,11 @@ unsafe fn receive(process: u32, p: u32, sender: u32) {
             swap(slot, Look::open(manager, item));
         }
     }
-    original!(process, p, sender)
 }
 
-unsafe fn remote(part: u32, hand: usize) -> Option<(Resource, u8)> {
+unsafe fn remote<T>(actor: u32, pick: impl FnOnce(&Look, u8) -> Option<T>) -> Option<T> {
     unsafe {
         let manager = word(forge::mem::text_addr() + MANAGER);
-        let actor = word(part + 48);
         if manager == 0 || actor == 0 || word(actor + 5068) & 8 != 0 {
             return None;
         }
@@ -152,54 +112,56 @@ unsafe fn remote(part: u32, hand: usize) -> Option<(Resource, u8)> {
             if look.manager != manager || !matches_row(eq, look.item, u32::from(row)) {
                 return None;
             }
-            Some((look.parts.get(hand)?.as_ref()?.retain(), kind))
+            pick(look, kind)
         })
     }
 }
 
-// All fourteen starter rows already use the GU skeleton for their class.
-// 307F18 retains its mesh via 939DA4. Only replace this temporary argument.
-#[forge::hook(offset = 0x307f18)]
-unsafe fn bind(part: u32, params: *const [u32; 10]) -> u32 {
-    if part != 0
-        && !params.is_null()
-        && unsafe { (*params)[4] != 0 }
-        && let Some((mesh, kind)) = unsafe { remote(part, (*params)[0] as usize) }
-    {
-        let mut args = unsafe { *params };
-        (args[1], args[2]) = match kind {
-            3 => (0, 3),
-            8 => (20, 3),
-            10 => (20, 0),
-            _ => (0, 0),
-        };
-        args[3] = 0;
-        args[4] = mesh.0;
-        args[5..].fill(0);
-        return original!(part, &args);
+/// Only a live guest whose row, roster slot, session and loaded model agree.
+/// The marker alone is never a damage report or an instruction to add stacks.
+pub(super) fn confirmed(member: mhgu_sdk::hunter::party::Member) -> Option<u16> {
+    if member.role != mhgu_sdk::hunter::party::Role::Remote {
+        return None;
     }
-    original!(part, params)
+    unsafe { remote(member.actor, |look, _| Some(look.item)) }
 }
 
-#[forge::hook(offset = 0x2776d4)]
-unsafe fn leave(manager: u32, slot: u32) -> u32 {
+// All fourteen starter rows already use the GU skeleton for their class.
+// 307F18 retains its mesh via 939DA4. Only replace this temporary argument.
+pub(super) unsafe extern "C" fn bind(part: u32, args: &mut [u32; 10]) -> bool {
+    if part == 0 || args[4] == 0 {
+        return false;
+    }
+    let hand = args[0] as usize;
+    let Some((mesh, kind)) = (unsafe {
+        remote(word(part + 48), |look, kind| {
+            Some((look.parts.get(hand)?.as_ref()?.retain(), kind))
+        })
+    }) else {
+        return false;
+    };
+    (args[1], args[2]) = match kind {
+        3 => (0, 3),
+        8 => (20, 3),
+        10 => (20, 0),
+        _ => (0, 0),
+    };
+    args[3] = 0;
+    args[4] = mesh.0;
+    // The provider holds this reference until 307F18 has retained its own.
+    core::mem::forget(mesh);
+    args[5..].fill(0);
+    true
+}
+
+pub(super) extern "C" fn leave(slot: u32) {
     if slot < 4 {
         swap(slot as usize, None);
     }
-    original!(manager, slot)
 }
 
-#[forge::hook(offset = 0x273be0)]
-unsafe fn reset(manager: u32) -> u32 {
+pub(super) extern "C" fn reset() {
     for i in 0..4 {
         swap(i, None);
     }
-    original!(manager)
-}
-
-pub(super) fn install(base: u32) {
-    forge::install_hook!(base, receive);
-    forge::install_hook!(base, bind);
-    forge::install_hook!(base, leave);
-    forge::install_hook!(base, reset);
 }

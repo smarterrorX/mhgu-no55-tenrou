@@ -1,0 +1,371 @@
+diff --git a/plugins/em114-duremudira/src/actor.rs b/plugins/em114-duremudira/src/actor.rs
+index fbe1be6f366559646f0c8277d064087d5e549ddb..c0af7518afb224cac9e8f7634f088468a0fccf78 100644
+--- a/plugins/em114-duremudira/src/actor.rs
++++ b/plugins/em114-duremudira/src/actor.rs
+@@ -2,6 +2,7 @@
+ use crate::{ai, frost, port};
+ mod arrival;
+ mod combat;
++pub(crate) mod compat;
+ mod control;
+ mod geometry;
+ mod launch;
+@@ -125,27 +126,28 @@ extern "C" fn hunter_hit(
+ extern "C" fn battle_music(_: u16) -> u32 {
+     1
+ }
+-pub extern "C" fn register() {
+-    static EVENTS: mhgu_sdk::session::SessionCallbacks = {
+-        let events = mhgu_sdk::session::SessionCallbacks {
+-            damage_reset: Some(network::clear_damage),
+-            guarded: Some(crate::toxin::gu::guarded),
+-            received: Some(network::receipt),
+-            pouch: Some(crate::encounter::supply::save),
+-            profile: None,
+-            leave: None,
+-            reset: None,
+-            model: None,
+-            rates: None,
+-            contact: None,
+-            reserved: None,
+-        };
+-        #[cfg(tenrou_gear)]
+-        let events = crate::gear::callbacks(events);
+-        events
++static EVENTS: mhgu_sdk::session::SessionCallbacks = {
++    let events = mhgu_sdk::session::SessionCallbacks {
++        damage_reset: Some(network::clear_damage),
++        guarded: Some(crate::toxin::gu::guarded),
++        received: Some(network::receipt),
++        pouch: Some(crate::encounter::supply::save),
++        profile: None,
++        leave: None,
++        reset: None,
++        model: None,
++        rates: None,
++        contact: None,
++        reserved: None,
+     };
+-    if unsafe { mhgu_sdk::session::subscribe(&EVENTS) } != Some(true) {
+-        forge::log::prelude::error!("No.55 requires SessionEventsV1");
++    #[cfg(tenrou_gear)]
++    let events = crate::gear::callbacks(events);
++    events
++};
++pub extern "C" fn register() {
++    let events = unsafe { mhgu_sdk::session::subscribe(&EVENTS) };
++    if events == Some(false) {
++        forge::log::prelude::error!("No.55 rejected by SessionEventsV1");
+         return;
+     }
+     if let Err(e) = mhfz_sdk::monster::register_port(&DEF) {
+@@ -162,6 +164,9 @@ pub extern "C" fn register() {
+     if !mhgu_sdk::combat::damage::observe_hunter_damage(damage) {
+         forge::log::prelude::warn!("No.55 hunter damage observer unavailable");
+     }
++    if events.is_none() {
++        compat::install();
++    }
+     if !mhgu_sdk::sound::bgm::register(port::SPECIES, c"sound\\bgm\\em\\bgm_em114_00", battle_music)
+     {
+         forge::log::prelude::warn!("No.55 battle BGM service unavailable");
+@@ -171,6 +176,7 @@ pub extern "C" fn register() {
+ 
+ // The three quests spawn a single em114. Avoid attribution on mixed spawns.
+ extern "C" fn damage(hit: &mhgu_sdk::combat::damage::HunterDamage) {
++    compat::observed(hit);
+     if hit.kind == port::SPECIES {
+         if hit.local
+             && (hit.source.is_none() || matches!(hit.source.get(), Some((0x314b5346, 518 | 525))))
+diff --git a/plugins/em114-duremudira/src/gear.rs b/plugins/em114-duremudira/src/gear.rs
+index e7019807ff2c50da15ae0de46c53822b72dca3f4..26ced0390ec6a2a4f6a8647b096cc2f483519973 100644
+--- a/plugins/em114-duremudira/src/gear.rs
++++ b/plugins/em114-duremudira/src/gear.rs
+@@ -1,8 +1,10 @@
+-//! High native weapons use the SDK's complete WID2 record.
+-//! Only the nine independent weapons need a registered trial fallback.
++//! High-ID native weapons use the runtime's WID2. Only the distribution
++//! supports the previous WID1 runtime. Never wrap a WID2 packet twice.
+ mod erosion;
+ mod hands;
+ pub(crate) mod hunt;
++pub(crate) mod labels;
++mod named;
+ mod resource;
+ use core::ptr::{read_unaligned, write_unaligned};
+ 
+@@ -11,6 +13,7 @@ const TAG: u32 = 0x9800_0000;
+ const OWNER: u32 = 1436;
+ const ATTR: u32 = 1400;
+ const STAMP: u32 = u32::from_le_bytes(*b"T55a");
++const LOOK: u32 = u32::from_le_bytes(*b"T55b");
+ const TAIL: usize = (OWNER as usize + 24) / 4;
+ const WID1: u32 = u32::from_le_bytes(*b"WID1");
+ 
+@@ -29,9 +32,17 @@ const PAIRS: [(u16, u16); 9] = [
+ 
+ use mhgu_sdk::session::SessionCallbacks;
+ 
++pub(crate) extern "C" fn supports_named(equipment: u16) -> bool {
++    equipment == 0 || starter_row(equipment).is_some()
++}
++
+ pub const fn callbacks(mut events: SessionCallbacks) -> SessionCallbacks {
+     events.contact = Some(hunt::contact);
+     events.rates = Some(hunt::rates);
++    events.profile = Some(named::receive);
++    events.leave = Some(named::leave);
++    events.reset = Some(named::reset);
++    events.model = Some(named::bind);
+     events
+ }
+ 
+@@ -84,8 +95,11 @@ unsafe fn empty_tail(p: u32) -> bool {
+     }
+ }
+ 
++// The SDK keeps its stock class and sends the true ID only after peer
++// negotiation. Substitute a known GU 1.4 starter row on the wire. On the
++// receiving side restore the SDK's row 1 for the SDK's WID1 checks.
+ // Base indices come from weaponNNMsgData (six consecutive text records).
+-fn starter_row(item: u16) -> Option<(u8, u16)> {
++pub(crate) fn starter_row(item: u16) -> Option<(u8, u16)> {
+     Some(match item {
+         16700 | 16720 | 16740 => (0, 11), // Iron Sword
+         16701 | 16721 | 16741 => (1, 11),
+@@ -105,8 +119,62 @@ fn starter_row(item: u16) -> Option<(u8, u16)> {
+     })
+ }
+ 
++// WID2 stores a validated native snapshot in an otherwise inactive
++// armor union (cEquip + 24, stride 44, mParam + 16). The SDK alone
++// decides whether to accept it, including an empty or mismatched ID.
++pub(crate) unsafe fn wid2(p: u32) -> bool {
++    (1..=5).any(|i| unsafe { word(p + 48 + 44 * i) == u32::from_le_bytes(*b"WID2") })
++}
++
++unsafe fn native_carrier(p: u32, sending: bool) -> Option<(u16, u16)> {
++    unsafe {
++        if p == 0
++            || word(p) != forge::mem::text_addr() + VTABLE
++            || word(p + 4) != 0
++            || word(p + ATTR) & 0xfe00_0000 == TAG
++            || crate::actor::compat::profile::local_v2()
++            || wid2(p)
++        {
++            return None;
++        }
++        let labels = read_unaligned((p + OWNER - 32) as *const labels::Labels);
++        let block = match labels::decode(labels) {
++            Some((_, block)) => block,
++            None if labels[1][0] != 0 && sending => [0; 32],
++            None if word(p + OWNER) == 0
++                && word(p + OWNER + 4) == WID1
++                && word(p + OWNER + 8) != 0 =>
++            {
++                labels[1]
++            }
++            None => return None,
++        };
++        let announced = u16::from_le_bytes([block[18], block[19]]);
++        let id = if announced == 0 && sending {
++            mhgu_sdk::equipment::EquipmentManager::current()?
++                .weapons()
++                .equipped_instance()?
++                .equipment
++                .get()
++        } else {
++            announced
++        };
++        let (kind, row) = starter_row(id)?;
++        if *((p + 1244) as *const u8) != kind
++            || (announced != 0 && (block[21] != kind || block[20] > 2 || block[12..16] == [0; 4]))
++        {
++            return None;
++        }
++        let expected = if sending { 1 } else { u32::from(row) };
++        (word(p + 36) & !0x8000 == ((u32::from(kind) + 7) | (expected << 16)))
++            .then_some((if sending { row } else { 1 }, id))
++    }
++}
++
+ #[forge::hook(offset = 0x1e4d14)]
+ unsafe fn write_profile(p: u32, stream: u32) -> u32 {
++    let outgoing = unsafe { crate::actor::compat::profile::packet(p) };
++    let p = outgoing.as_ref().map_or(p, |v| v.as_ptr() as u32);
+     if stream != 0
+         && let Some(flags) = unsafe { profile(p) }
+         && let Some(&(_, trial)) = PAIRS.iter().find(|pair| pair.0 == equip(flags))
+@@ -121,12 +189,33 @@ unsafe fn write_profile(p: u32, stream: u32) -> u32 {
+         copy[ATTR as usize / 4] = TAG | u32::from(trial) << 1 | (flags & 1);
+         return original!(copy.as_ptr() as u32, stream);
+     }
++    if stream != 0
++        && let Some((row, id)) = unsafe { native_carrier(p, true) }
++    {
++        let mut copy = unsafe { read_unaligned(p as *const [u32; 368]) };
++        copy[9] = (copy[9] & 0xffff) | (u32::from(row) << 16);
++        if unsafe {
++            named_tail(p) && labels::decode(read_unaligned((p + OWNER - 32) as *const _)).is_none()
++        } && copy[TAIL..TAIL + 2] == [0, 0]
++        {
++            // Identity only. No raw model pointers, player state or file
++            // paths on the network. Match the class and starter on receipt.
++            copy[TAIL] = LOOK;
++            copy[TAIL + 1] = u32::from(id) | (u32::from(row) << 16);
++        }
++        return original!(copy.as_ptr() as u32, stream);
++    }
+     original!(p, stream)
+ }
+ 
+ #[forge::hook(offset = 0x1e4f84)]
+ unsafe fn read_profile(p: u32, stream: u32) -> u32 {
+     let result = original!(p, stream);
++    if stream != 0
++        && let Some((row, _)) = unsafe { native_carrier(p, false) }
++    {
++        unsafe { write_unaligned((p + 38) as *mut u16, row) };
++    }
+     if stream != 0
+         && let Some(flags) = unsafe { profile(p) }
+         && (flags >> 17) as u8 == 0
+diff --git a/plugins/em114-duremudira/src/gear/hands.rs b/plugins/em114-duremudira/src/gear/hands.rs
+index 4a51f6faaf71c4a55d8f659c65f0a730538de6c6..4d6da94db61110dea74a815e40ee9bf0bf872fa8 100644
+--- a/plugins/em114-duremudira/src/gear/hands.rs
++++ b/plugins/em114-duremudira/src/gear/hands.rs
+@@ -117,7 +117,10 @@ pub(super) fn update(requests: [Display; PLAYER_COUNT], dt: f32) {
+     for (slot, request) in requests.into_iter().enumerate() {
+         let actor = request.and_then(|(owner, level)| {
+             let member = roster.get(slot)?;
+-            if member.generation != owner.generation || member.loadout()?.equipment != owner.item {
++            if member.generation != owner.generation
++                || (member.loadout()?.equipment != owner.item
++                    && super::named::confirmed(member) != Some(owner.item))
++            {
+                 return None;
+             }
+             let hunter = unsafe { member.hunter() }?;
+diff --git a/plugins/em114-duremudira/src/gear/hunt.rs b/plugins/em114-duremudira/src/gear/hunt.rs
+index 86adda81d1f0d84ce26117bf9fb85f2f4d26feaf..b1d3b5f709b3b6868159b893469fdd3018ece73f 100644
+--- a/plugins/em114-duremudira/src/gear/hunt.rs
++++ b/plugins/em114-duremudira/src/gear/hunt.rs
+@@ -28,14 +28,15 @@ struct Target {
+ static TRACKED: Shared<[Option<Target>; MONSTER_CAPACITY]> = Shared::new([None; MONSTER_CAPACITY]);
+ static ACTIVE: AtomicBool = AtomicBool::new(false);
+ 
+-// Resolve the current roster entry on every direct hit. Its identity is
+-// the SDK-validated display, including high-ID weapons from a peer.
++// A named guest may have to keep GU's iron weapon row. The equipment
++// manager then sees that row instead of the wide ID. Resolve it only
++// against the live, validated profile already used to draw this actor.
+ fn weapon(member: Member) -> Option<Owner> {
+     let load = member.loadout()?;
+     if load.upgrade > 2 {
+         return None;
+     }
+-    let item = load.equipment;
++    let item = super::named::confirmed(member).unwrap_or(load.equipment);
+     let kind = starter_row(item).map(|(k, _)| u16::from(k)).or_else(|| {
+         PAIRS
+             .iter()
+diff --git a/plugins/em114-duremudira/src/gear/resource.rs b/plugins/em114-duremudira/src/gear/resource.rs
+index 2f56f76fb20430ca48e364017eb6e47428f7fb17..f9c7078ed1cfbc8d9219a01fa53b9c55919e1699 100644
+--- a/plugins/em114-duremudira/src/gear/resource.rs
++++ b/plugins/em114-duremudira/src/gear/resource.rs
+@@ -4,7 +4,7 @@ use core::{ffi::CStr, mem::transmute};
+ 
+ // GU resource loader and owned references, as in mhgu-sdk resource.rs.
+ // Do not call a filesystem loader in the model binding worker.
+-pub(super) struct Resource(u32);
++pub(super) struct Resource(pub(super) u32);
+ impl Resource {
+     pub(super) fn acquire(kind: u32, path: &CStr) -> Option<Self> {
+         let base = forge::mem::text_addr();
+@@ -23,6 +23,13 @@ impl Resource {
+             (word(p + 80) & 0x51 == 1).then_some(owned)
+         }
+     }
++    pub(super) fn retain(&self) -> Self {
++        unsafe {
++            let retain: unsafe extern "C" fn(u32) = transmute(forge::mem::text_addr() + 0x887648);
++            retain(self.0);
++        }
++        Self(self.0)
++    }
+ }
+ impl Drop for Resource {
+     fn drop(&mut self) {
+diff --git a/plugins/frontier-maps/build.rs b/plugins/frontier-maps/build.rs
+index 9050b981fdab71ccad5265570dba3e5a473171a0..efb9e4e5972212526fc6f3763a93a36eae43c1b0 100644
+--- a/plugins/frontier-maps/build.rs
++++ b/plugins/frontier-maps/build.rs
+@@ -4,6 +4,12 @@ fn main() {
+     {
+         return;
+     }
++    // cargo-forge exposes only the build profile. The package selects its map set.
++    println!("cargo:rerun-if-env-changed=MHGU_TENROU_ONLY");
++    println!("cargo:rustc-check-cfg=cfg(tenrou_only)");
++    if std::env::var("MHGU_TENROU_ONLY").as_deref() == Ok("1") {
++        println!("cargo:rustc-cfg=tenrou_only");
++    }
+     let dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
+     println!("cargo:rustc-link-arg=-T{dir}/link/switch32.ld");
+     println!("cargo:rustc-link-arg=--build-id=sha1");
+diff --git a/plugins/frontier-maps/package.py b/plugins/frontier-maps/package.py
+index a95c1c16d99b6203321db37ef13086081aa81805..2b7381d3235dfa60dd8f89f88a889c876bf0a05d 100644
+--- a/plugins/frontier-maps/package.py
++++ b/plugins/frontier-maps/package.py
+@@ -17,6 +17,8 @@ def main():
+     parser = argparse.ArgumentParser(description=__doc__)
+     parser.add_argument("romfs", type=Path)
+     parser.add_argument("--dat", type=Path, default=os.environ.get("MHFZ_DAT"))
++    parser.add_argument("--tenrou-only", action="store_true", help="add m71 without replacing the installed map plugin")
++    parser.add_argument("--output", type=Path)
+     args = parser.parse_args()
+     if not args.dat:
+         parser.error("supply --dat or MHFZ_DAT")
+@@ -32,9 +34,14 @@ def main():
+     if b"libopus" not in encoders.split():
+         parser.error("FFmpeg needs the libopus encoder for m71")
+ 
++    name = "frontier-tenrou" if args.tenrou_only else ROOT.name
++    output = args.output or ROOT / "dist" / name
++
+     def build(native):
+         # Each map's converter writes its own map-ID paths into the same overlay.
+         for source, map_id in (("ancient-ruins", 70), ("tenrou", 71)):
++            if args.tenrou_only and map_id != 71:
++                continue
+             subprocess.run(
+                 [
+                     "cargo", "run", "--quiet", "--release", "--manifest-path",
+@@ -45,12 +52,13 @@ def main():
+                 cwd=REPO,
+                 check=True,
+             )
++        os.environ["MHGU_TENROU_ONLY"] = "1" if args.tenrou_only else "0"
+         build_forge(ROOT)
+         plugins = native / "plugins"
+         plugins.mkdir()
+-        shutil.copy2(ROOT / "frontier_maps.nro", plugins)
++        shutil.copy2(ROOT / "frontier_maps.nro", plugins / f"{name.replace('-', '_')}.nro")
+ 
+-    print(stage_overlay(ROOT / "dist" / ROOT.name, build))
++    print(stage_overlay(output.resolve(), build))
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/plugins/frontier-maps/src/lib.rs b/plugins/frontier-maps/src/lib.rs
+index c18f0d8476c3fdfd5ffcbee7c703ff0dfc0f110e..6c90c948d9f57112e734686fc15c8582bf5b644f 100644
+--- a/plugins/frontier-maps/src/lib.rs
++++ b/plugins/frontier-maps/src/lib.rs
+@@ -10,6 +10,7 @@ struct Map {
+ }
+ 
+ const MAPS: &[Map] = &[
++    #[cfg(not(tenrou_only))]
+     Map {
+         id: MapId(70),
+         areas: 2,

@@ -1,4 +1,4 @@
-"""Read-only SDK V1/V2 weapon checks. Never generate, migrate or repair a save."""
+"""Read-only SDK V1/V2/V3 weapon checks. Never generate, migrate or repair a save."""
 from pathlib import Path
 import json
 import os
@@ -121,13 +121,31 @@ def catalog(paths):
     # Low native IDs are per class. Only IDs >= 256 are shared by SDK instances.
     result = {}
     for path in paths:
-        for row in parse(Path(path))["equipments"]:
+        doc = parse(Path(path))
+        for row in doc["equipments"]:
             key = row["id"]
             require(uint(key, 65536), "武器编号无效")
             if key >= 256:
                 require(key not in result, f"生效武器清单存在重复编号 {key}")
-                result[key] = row["levels"]
+                result[key] = doc.get("weapon"), row["levels"]
     return result
+
+
+def valid_parameters(kind, params):
+    """Check the tagged GU 1.4 bytes used by the 92d91185 save reader."""
+    if not uint(kind) or type(params) is not dict or len(params) != 1:
+        return False
+    name, value = next(iter(params.items()))
+    if kind == 13:
+        return (name == "kinsect" and isinstance(value, list) and len(value) == 22
+                and all(uint(n, 256) for n in value) and 0 < value[0] < 32
+                and value[1] < 18 and max(value[2:5]) < 20)
+    if not uint(value, 256):
+        return False
+    # Bit 3 is the optional scope. Only one barrel attachment may be fitted.
+    accessory = value & ~8
+    return ((kind == 4 and name == "heavy_bowgun" and accessory in (0, 4, 16))
+            or (kind == 6 and name == "light_bowgun" and accessory in (0, 2, 4)))
 
 
 def jewel_costs(game):
@@ -177,12 +195,15 @@ def inspect(data, version, bank, levels, costs, warn):
         rank = item.get("upgrade", 0)
         require(uint(key, 65536) and key in levels, f"{where}的武器编号 {key} 在生效清单中缺失")
         require(uint(rank, 65536), f"武器 {key} 的强化值无效")
-        require(rank < len(levels[key]), f"武器 {key} 已强化至 Lv{rank+1}，当前清单只有 {len(levels[key])} 级")
-        return levels[key][rank].get("slots", 0)
+        _, rows = levels[key]
+        require(rank < len(rows), f"武器 {key} 已强化至 Lv{rank+1}，当前清单只有 {len(rows)} 级")
+        return rows[rank].get("slots", 0)
 
+    typed = 0
     for ident, item in instances.items():
         require(0 < number(ident) < limit, "实例编号越界")
         if not v1 and "native_slot" in item:
+            require(item.get("parameters") is None, f"原生实例 {ident} 不应附带扩展武器参数")
             n = item["native_slot"]
             require(uint(n, 2000) and "equipment" not in item, f"实例 {ident} 原生位置无效")
             slots[int(ident)] = n
@@ -195,6 +216,11 @@ def inspect(data, version, bank, levels, costs, warn):
                 native_changes += item.get("fingerprint") != max(mark, 1)
             continue
         capacity = weapon(item, f"实例 {ident}")
+        if item.get("parameters") is not None:
+            require(version == 3, f"实例 {ident} 含有与存档版本不符的 V3 参数")
+            kind, _ = levels[item["equipment"]]
+            require(valid_parameters(kind, item["parameters"]), f"实例 {ident} 的弩配件或猎虫参数与武器类别不符")
+            typed += 1
         require(uint(capacity, 4), "武器清单的孔位数量无效")
         jewels = external.get(ident, [0]*3) if v1 else item.get("decorations", [])
         require(not v1 or len(jewels) == 3, f"实例 {ident} 的旧版装饰珠记录不完整")
@@ -205,6 +231,7 @@ def inspect(data, version, bank, levels, costs, warn):
         unknown_cost += sum(bool(j) and j not in costs for j in jewels)
         require(used <= capacity, f"实例 {ident} 的装饰珠至少需 {used} 孔，当前武器仅 {capacity} 孔")
         weapons[int(ident)] = capacity
+    require(version != 3 or typed, "V3 存档中缺少带参数的武器实例")
     if native_changes:
         warn(f"{native_changes} 个原生装备指纹与当前栏位不同，可能已重新排序，请核对旧配装")
     if unknown_cost:
@@ -294,7 +321,7 @@ def check(save: Path, effective: list[Path], *, game=None) -> dict:
                 try:
                     doc = parse(file)
                     version = doc.get("version")
-                    if type(version) is not int or version not in (1, 2):
+                    if type(version) is not int or version not in (1, 2, 3):
                         result["warnings"].append(label+"存档版本未知，未核验")
                         continue
                     require(uint(doc.get("slot")) and doc["slot"] == slot, "存档角色序号与文件名不符")

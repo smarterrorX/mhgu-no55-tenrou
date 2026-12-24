@@ -8,6 +8,8 @@
 !/CHANGELOG.md
 !/scope.json
 !/shared.patch
+!/maintenance/player.patch
+!/maintenance/wid2-guest.patch
 !/release.json
 !/maintenance/*.py
 !/maintenance/equipment/stage_equipment.pyw

@@ -4,19 +4,55 @@
     {
       "id": 16717,
       "name": "皇冰穿龙棍【流电】",
-      "details": "以天廊发现的未知技术制成的穿龙棍。\n构造便于改装。\n冰晶下的机关将冲力注入拳锋。",
+      "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 9600,
       "archive": "arc\\frontier\\no55\\t16717",
       "model": "weapon\\frontier\\no55\\t16717",
-      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [26754, 2]]},
       "offhand_model": "weapon\\frontier\\no55\\t16717_off",
       "effects": ["frontier_tf:trial_sound"],
       "element": 5,
       "levels": [
-        {"attack": 110, "affinity": 15, "slots": 0, "element_value": 19, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 5], [26758, 2], [329, 3]]}},
-        {"attack": 195, "affinity": 15, "slots": 1, "element_value": 28, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 7], [21411, 2], [31661, 1], [334, 3]]}},
-        {"attack": 300, "affinity": 15, "slots": 2, "element_value": 38, "sharpness_type": 129, "sharpness_level": 10}
+        {"attack": 121, "affinity": 15, "slots": 0, "element_value": 21, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21272, 3], [31662, 1]]}},
+        {"attack": 215, "affinity": 15, "slots": 1, "element_value": 31, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
+        {"attack": 330, "affinity": 15, "slots": 2, "element_value": 43, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    },
+    {
+      "id": 16737,
+      "name": "冥毒穿龙棍【流电】",
+      "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
+      "rarity": 7,
+      "price": 10400,
+      "archive": "arc\\frontier\\no55\\t16737",
+      "model": "weapon\\frontier\\no55\\t16737",
+      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21421, 2]]},
+      "offhand_model": "weapon\\frontier\\no55\\t16737_off",
+      "effects": ["frontier_tf:trial_sound"],
+      "element": 6,
+      "levels": [
+        {"attack": 121, "affinity": 15, "slots": 0, "element_value": 21, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26756, 3], [31467, 1]]}},
+        {"attack": 215, "affinity": 15, "slots": 1, "element_value": 30, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [26753, 2], [31466, 1]]}},
+        {"attack": 330, "affinity": 15, "slots": 2, "element_value": 40, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    },
+    {
+      "id": 16757,
+      "name": "极雷穿龙棍【流电】",
+      "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
+      "rarity": 7,
+      "price": 10000,
+      "archive": "arc\\frontier\\no55\\t16757",
+      "model": "weapon\\frontier\\no55\\t16757",
+      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21272, 2]]},
+      "offhand_model": "weapon\\frontier\\no55\\t16757_off",
+      "effects": ["frontier_tf:trial_sound"],
+      "element": 3,
+      "levels": [
+        {"attack": 121, "affinity": 15, "slots": 0, "element_value": 21, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21090, 3], [31469, 1]]}},
+        {"attack": 215, "affinity": 15, "slots": 1, "element_value": 31, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
+        {"attack": 330, "affinity": 15, "slots": 2, "element_value": 43, "sharpness_type": 129, "sharpness_level": 10}
       ]
     }
   ]

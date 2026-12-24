@@ -1,4 +1,5 @@
 //! Read local Frontier archives with the same resource loaders as the upstream converter.
+mod aura;
 mod pack;
 mod skin;
 use anyhow::{Context, Result, ensure};
@@ -74,6 +75,13 @@ fn extract(dat: &Path, name: &str, dest: &Path) -> Result<()> {
 
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
+    if args.len() == 4 && args[0] == "aura" {
+        return aura::build(
+            Path::new(&args[1]),
+            Path::new(&args[2]),
+            Path::new(&args[3]),
+        );
+    }
     if args.len() == 4 && args[0] == "pack" {
         return pack::build(
             Path::new(&args[1]),

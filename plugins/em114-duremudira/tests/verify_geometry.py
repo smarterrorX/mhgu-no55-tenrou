@@ -46,8 +46,9 @@ def replay(args):
     exports = g.load(args.sdk, 0x6000000)
     for name in ("forge_onLoad", "forge_onInit"):
         g.run(exports[name], MANAGER)
-    create, cancel = unpack_from("<II", g.cpu.mem_read(find_service(
-        g, b"mhgu::MonsterWorldAttack", b"MWA1"), 8))
+    service = find_service(g, b"mhgu::MonsterWorldV1", b"MWD1")
+    world = g.get(service)
+    create, cancel = unpack_from("<II", g.cpu.mem_read(world, 8))
 
     def write(addr, fmt, *values):
         g.cpu.mem_write(addr, pack("<" + fmt, *values))
@@ -113,9 +114,9 @@ def replay(args):
             g.run(cancel, owner, shot)
             checks += 1
     # Use the exact endpoints the content callback submits through
-    # MWA1.keep and MWH2. No old leg, extra sweep or fresh hit serial.
-    keep = g.get(find_service(g, b"mhgu::MonsterWorldAttack", b"MWA1") + 8)
-    move = g.get(find_service(g, b"mhgu::MonsterWorldAttack::HdeSweep", b"MWH2"))
+    # MonsterWorldV1.world.keep and .swept. No old leg, extra sweep or fresh hit serial.
+    keep = g.get(world + 8)
+    move = g.get(g.get(service + 16))
     record, geometry = swept
     g.put(groups + 4 * record[25], group)
     g.cpu.mem_write(shape, geometry)

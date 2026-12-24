@@ -124,14 +124,35 @@ fn appearance(source: &appearance::Source<'_>) -> anyhow::Result<Plan> {
     Ok(plan)
 }
 
+// Expand the original EMD programs while the converter owns the decoded
+// table. Branch tags, angles, total weights and macro bounds are checked here.
+fn selector(source: &Source<'_>, slot: u16) -> anyhow::Result<[[u8; 32]; 9]> {
+    let mut script = source.emd_script(slot)?;
+    script.expect(&[0x83, 0, 4, 0x83, 1])?;
+    let mut rows = [[0; 32]; 9];
+    rows[0] = script.weights()?;
+    for (i, pair) in rows[1..].chunks_exact_mut(2).enumerate() {
+        script.expect(&[0x83, i as u8 + 2, 0x14, 0, 120])?;
+        pair[0] = script.weights()?;
+        script.expect(&[0x14, 1])?;
+        pair[1] = script.weights()?;
+        script.expect(&[0x14, 2])?;
+    }
+    script.expect(&[0x83, 255, 255, 1])?;
+    anyhow::ensure!(rows.iter().flatten().all(|&n| n < 21), "unexpected macro in EMD {slot}");
+    Ok(rows)
+}
+
 fn dispatch(source: &Source<'_>) -> anyhow::Result<Program> {
     let rage = source.rage()?;
     anyhow::ensure!(
         rage.threshold == 600 && rage.ticks == 5400 && rage.gains == [1.5; 11],
         "unexpected em167 rage parameters"
     );
+    let rows = [selector(source, 435)?, selector(source, 436)?];
     let bindings = format!(
-        "pub const RAGE_THRESHOLD: u16 = {};\npub const RAGE_FRAMES: f32 = {}.;\n\
+        "pub const SELECTOR: [[[u8; 32]; 9]; 2] = {rows:?};\n\
+         pub const RAGE_THRESHOLD: u16 = {};\npub const RAGE_FRAMES: f32 = {}.;\n\
          pub const RAGE_GAINS: [f32; 11] = {:?};\n",
         rage.threshold,
         u32::from(rage.ticks) * 2,

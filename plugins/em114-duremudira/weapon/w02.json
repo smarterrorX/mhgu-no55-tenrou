@@ -4,19 +4,55 @@
     {
       "id": 16702,
       "name": "迪奥古尼亚",
-      "details": "仿照那头肆虐四方、将破坏穷尽\n到极致的凶恶怪物打造的大锤。",
+      "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 9600,
       "archive": "arc\\frontier\\no55\\t16702",
       "model": "weapon\\frontier\\no55\\t16702",
-      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21412, 2]]},
       "final_name": "迪奥维尔吉斯",
       "sound_request": 23,
       "element": 5,
       "levels": [
-        {"attack": 145, "affinity": 5, "slots": 0, "element_value": 17, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 5], [25324, 2], [329, 3]]}},
-        {"attack": 230, "affinity": 5, "slots": 0, "element_value": 26, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 7], [21402, 2], [31465, 1], [334, 3]]}},
-        {"attack": 335, "affinity": 5, "slots": 1, "element_value": 35, "sharpness_type": 129, "sharpness_level": 10}
+        {"attack": 160, "affinity": 5, "slots": 0, "element_value": 19, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26759, 3], [31468, 1]]}},
+        {"attack": 253, "affinity": 5, "slots": 0, "element_value": 29, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
+        {"attack": 369, "affinity": 5, "slots": 1, "element_value": 39, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    },
+    {
+      "id": 16722,
+      "name": "冥毒大锤【断穹】",
+      "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
+      "rarity": 7,
+      "price": 10400,
+      "archive": "arc\\frontier\\no55\\t16722",
+      "model": "weapon\\frontier\\no55\\t16722",
+      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [25747, 2]]},
+      "final_name": "冥毒大锤【断穹・绝】",
+      "sound_request": 23,
+      "element": 6,
+      "levels": [
+        {"attack": 160, "affinity": 5, "slots": 0, "element_value": 19, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21417, 3], [31661, 1]]}},
+        {"attack": 253, "affinity": 5, "slots": 0, "element_value": 28, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [26753, 2], [31466, 1]]}},
+        {"attack": 369, "affinity": 5, "slots": 1, "element_value": 37, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    },
+    {
+      "id": 16742,
+      "name": "极雷大锤【断穹】",
+      "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
+      "rarity": 7,
+      "price": 10000,
+      "archive": "arc\\frontier\\no55\\t16742",
+      "model": "weapon\\frontier\\no55\\t16742",
+      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [26759, 2]]},
+      "final_name": "极雷大锤【断穹・绝】",
+      "sound_request": 23,
+      "element": 3,
+      "levels": [
+        {"attack": 160, "affinity": 5, "slots": 0, "element_value": 19, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26755, 3], [31465, 1]]}},
+        {"attack": 253, "affinity": 5, "slots": 0, "element_value": 29, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
+        {"attack": 369, "affinity": 5, "slots": 1, "element_value": 39, "sharpness_type": 129, "sharpness_level": 10}
       ]
     }
   ]

@@ -314,13 +314,8 @@ impl Party {
         let mut sight = None;
         let mut draw = None;
         let next = if ai::home::turning(slot) {
-            // A hunter may have arrived while the no-target return was
-            // turning. Do not commit another jump to the empty arena.
-            if simulate && self.present(ctx) != 0 {
-                ai::IDLE
-            } else {
-                state(ctx, |s| s.brain.choose(slot, hp, max, 0., 0))
-            }
+            let present = simulate && self.present(ctx) != 0;
+            state(ctx, |s| s.brain.resume_home(slot, hp, max, present))
         } else if simulate && ai::running(slot) {
             // 1015E6C0 traces 1000 forward, 50 above the origin. Do not rotate
             // to another hunter or consume another selection roll mid-charge.

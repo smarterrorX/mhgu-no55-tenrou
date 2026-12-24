@@ -1,22 +1,27 @@
 """Shared weapon stems, model paths and release checks."""
 import json
+import struct
 from pathlib import Path
 
 # Archive stems are independent of translated names and existing low IDs.
-SKINS = {
+SOURCES = {
     0: "wi784", 1: "wi284", 2: "wk541", 3: "wi290", 4: "wi786",
     6: "wi293", 7: "wi287", 8: "wi788", 9: "wi291", 10: "wi294",
     11: "wi285", 12: "wi289", 13: "wi290", 14: "wi284", 16: "wk451",
-    17: "wi295", 18: "acaxe003", 20: "wi785", 24: "wi787", 28: "wi789",
+    17: "wi295", 18: "acaxe003",
 }
+SKINS = {k + offset: stem for k, stem in SOURCES.items() for offset in (0, 20, 40)}
+SKINS.update({20: "wi785", 24: "wi787", 28: "wi789"})
 ORIGINAL = {0, 2, 4, 8, 20, 24, 28}
+EFFECT = "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计"
+TIER = (21426, 21411, 21402)
 HANDS = {1, 3, 7, 9, 10, 11, 14, 17}
 MODEL = r"weapon\frontier\no55\t"
 ARCHIVE = r"arc\frontier\no55\t"
 
 
 ROOT = Path(__file__).resolve().parents[1]
-KINDS = sorted({k % 20 for k in SKINS})
+KINDS = sorted(SOURCES)
 
 
 def tables():
@@ -30,9 +35,10 @@ def tables():
 def verify(native):
     """Check exact paths, both hand models, texture dependencies and tiers."""
     from frontier_quest import members
+    validate_hands(members, native / 'arc/frontier/no55/hands.arc')
     mod, mrl, tex = 0x58A15856, 0x2749C8A8, 0x241F5DEB
     known = {v["id"] for v in json.loads((ROOT / "materials.json").read_bytes())["items"]}
-    allowed = (known - {30674}) | {21321, 329, 334}
+    allowed = known - {30674}
     consumed = set()
     found = set()
     for kind, src, relative in tables():
@@ -40,6 +46,9 @@ def verify(native):
         data = json.loads(raw)
         if raw != src.read_bytes() or data["weapon"] != kind:
             raise ValueError(f"Stale manifest {relative}")
+        if [e["id"] for e in data["equipments"]] != [16700 + kind + v for v in (0, 20, 40)]:
+            raise ValueError(f"Incomplete weapon family {kind}")
+        distinct = set()
         for weapon in data["equipments"]:
             ident = weapon["id"]
             code = ident - 16700
@@ -51,15 +60,34 @@ def verify(native):
                     or len(weapon["levels"]) != 3 or weapon.get("shop")
                     or "upgrade_recipe" in weapon["levels"][2]):
                 raise ValueError(f"Unexpected weapon {ident}")
+            if weapon["details"] != EFFECT:
+                raise ValueError(f"Effect text lost on {ident}")
+            line = code // 20
+            if kind not in (4, 6):
+                if weapon["element"] != (5, 6, 3)[line] or not all(
+                        0 < lvl["element_value"] <= 255 for lvl in weapon["levels"]):
+                    raise ValueError(f"Invalid element on {ident}")
+            else:
+                for lvl in weapon["levels"]:
+                    if not lvl["load_shell_count"][(18, 21, 17)[line]]:
+                        raise ValueError(f"Missing specialised ammo on {ident}")
             found.add(code)
             recipes = [weapon["forge_recipe"], *(r["upgrade_recipe"] for r in weapon["levels"][:2])]
-            for need, recipe in zip((3, 5, 7), recipes, strict=True):
+            for step, (need, recipe) in enumerate(zip((5, 8, 12), recipes, strict=True)):
                 if recipe["materials"][0] != [34893, need]:
                     raise ValueError(f"Unexpected iron cost on {ident}")
-                consumed.update(k for k, _ in recipe["materials"])
+                ids = dict(recipe["materials"])
+                if (len(ids) != len(recipe["materials"]) or set(ids) & set(TIER) != {TIER[step]}
+                        or ids.get(31466, 0) != int(step == 2)):
+                    raise ValueError(f"Wrong tier on {ident}, step {step}")
+                consumed.update(ids)
             arc = native / f"arc/frontier/no55/t{ident}.arc"
             entries = {(n, k): unpack() for n, k, _, _, unpack in members(arc.read_bytes())}
             actual = {n for n,k in entries if k == mod}
+            # Remove path-specific material hashes. Compare actual geometry.
+            body = entries[primary, mod]
+            vertex_start, index_start = struct.unpack_from("<II", body, 52)
+            distinct.add(body[vertex_start:index_start])
             if actual != set(model) or {n for n,k in entries if k == mrl} != actual:
                 raise ValueError(f"Missing weapon part {ident} {set(entries)}")
             for (name, filetype), binary in entries.items():
@@ -68,5 +96,27 @@ def verify(native):
                 if filetype == tex and (not binary.startswith(b"TEX\0") or
                     any(name.encode()+b"\0" not in entries[p,mrl] for p in model)):
                     raise ValueError(f"Texture not bound {name}")
+        if len(distinct) != 3:
+            raise ValueError(f"Reused primary draw in {kind}")
     if consumed != allowed or found != SKINS.keys():
         raise ValueError("Unused material, unregistered ingredient or missing weapon")
+
+def validate_hands(members, arc):
+    # No sound resources, scene references or monster archive dependencies.
+    rows = list(members(arc.read_bytes()))
+    kinds = {0x241F5DEB: 2, 0x2749C8A8: 2, 0x58A15856: 2, 0x6D5AE854: 10, 0x5A525C16: 1}
+    if len(rows) != sum(kinds.values()):
+        raise ValueError(f"Unexpected aura asset count in {arc}")
+    for kind, count in kinds.items():
+        items = [(p, f()) for p, k, _, _, f in rows if k == kind]
+        if len(items) != count or any(not p.startswith("effect\\frontier_no55_hands\\") for p, _ in items):
+            raise ValueError(f"Missing hand resource {kind:x}")
+        if kind == 0x6D5AE854:
+            for i in (0, 1):
+                variants = [data for _, data in items[i::2]]
+                if len(set(variants)) != 5:
+                    raise ValueError(f"Lost hand gradient on layer {i}")
+                for b in variants:
+                    at = 48 + (struct.unpack_from("<I", b, 56)[0] >> 8)
+                    if struct.unpack_from("<I", b, at + 4)[0] != 60:
+                        raise ValueError("Unexpected plume life")

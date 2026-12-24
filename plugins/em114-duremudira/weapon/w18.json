@@ -4,17 +4,49 @@
     {
       "id": 16718,
       "name": "皇冰爆速斧【鸣雷】",
-      "details": "将天廊的鬼冻铁锻为斧刃，\n装在爆速斧的推进机关上。\n破空之声犹如塔顶的雷鸣。",
+      "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 9600,
       "archive": "arc\\frontier\\no55\\t16718",
       "model": "weapon\\frontier\\no55\\t16718",
-      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [26755, 2]]},
       "element": 5,
       "levels": [
-        {"attack": 135, "affinity": 5, "slots": 0, "element_value": 19, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 5], [26756, 2], [329, 3]]}},
-        {"attack": 220, "affinity": 5, "slots": 1, "element_value": 28, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 7], [21090, 2], [31662, 1], [334, 3]]}},
-        {"attack": 325, "affinity": 5, "slots": 2, "element_value": 38, "sharpness_type": 129, "sharpness_level": 10}
+        {"attack": 149, "affinity": 5, "slots": 0, "element_value": 21, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [25747, 3], [31465, 1]]}},
+        {"attack": 242, "affinity": 5, "slots": 1, "element_value": 31, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
+        {"attack": 358, "affinity": 5, "slots": 2, "element_value": 43, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    },
+    {
+      "id": 16738,
+      "name": "冥毒爆速斧【星焰】",
+      "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
+      "rarity": 7,
+      "price": 10400,
+      "archive": "arc\\frontier\\no55\\t16738",
+      "model": "weapon\\frontier\\no55\\t16738",
+      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21412, 2]]},
+      "element": 6,
+      "levels": [
+        {"attack": 149, "affinity": 5, "slots": 0, "element_value": 21, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26757, 3], [31468, 1]]}},
+        {"attack": 242, "affinity": 5, "slots": 1, "element_value": 30, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [26753, 2], [31466, 1]]}},
+        {"attack": 358, "affinity": 5, "slots": 2, "element_value": 40, "sharpness_type": 129, "sharpness_level": 10}
+      ]
+    },
+    {
+      "id": 16758,
+      "name": "极雷爆速斧【星焰】",
+      "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
+      "rarity": 7,
+      "price": 10000,
+      "archive": "arc\\frontier\\no55\\t16758",
+      "model": "weapon\\frontier\\no55\\t16758",
+      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [25747, 2]]},
+      "element": 3,
+      "levels": [
+        {"attack": 149, "affinity": 5, "slots": 0, "element_value": 21, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21386, 3], [31661, 1]]}},
+        {"attack": 242, "affinity": 5, "slots": 1, "element_value": 31, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
+        {"attack": 358, "affinity": 5, "slots": 2, "element_value": 43, "sharpness_type": 129, "sharpness_level": 10}
       ]
     }
   ]

@@ -62,13 +62,14 @@ def inspect(native, base_hp, nan, entry, tier):
     rem = {n.split("\\")[-1]: data for n, data in resources.items() if n.startswith("quest\\rem\\")}
     assert set(rem) == set(names[8:13])
     rewards = set()
-    for lane, first in zip(lanes[:2], [(34893, 15), (21426, 5)], strict=True):
+    for lane, first in zip(lanes[:2], [(34893, 15), ((21426, 21411, 21402)[number - 11010015], 5)], strict=True):
         data = rem[lane]
-        assert data[8:10] == bytes((1, 12))
-        rows = [struct.unpack_from("<HBB", data, 24 + 4 * i) for i in range(12)]
+        assert data[8:10] == bytes((1, 12 if lane == lanes[0] else 9))
+        rows = [struct.unpack_from("<HBB", data, 24 + 4 * i) for i in range(data[9])]
         assert rows[0][:2] == first and sum(w for _, _, w in rows) == 100
         rewards.update(x for x, _, _ in rows)
-    assert len(rewards) == 24 and 30674 not in rewards and 21321 in rewards
+    assert len(rewards) == 21 and rewards.isdisjoint({30674, 21321, 31466})
+    assert rewards & {21426, 21411, 21402} == {first[0]}
     assert all(rem[k] == struct.pack("<fI", 1., 1) + bytes(176) for k in (lanes[2], "rem_000000"))
     for lang in ("eng", "fre", "ger", "ita", "spa", "chS", "chT"):
         label = f"{number}_{lang}"
@@ -91,7 +92,11 @@ def main():
     assert (actor.species, actor.tag, icon) == (114, "em114_00", 10167)
     config = json.loads((PLUGIN / "quest.json").read_bytes())
     base_hp = actor.profile["combat"]["base_hp"]
-    quests, manifest = quest_data(config, actor.species, icon, 71, material_ids((PLUGIN / "materials.json").read_bytes()))
+    ids = material_ids((PLUGIN / "materials.json").read_bytes())
+    materials = ids - {30674}  # the supply-only medicine is never a reward
+    assert len(materials) == 30 and 30674 in ids
+    assert {31466, 34893} <= materials and 21321 not in ids
+    quests, manifest = quest_data(config, actor.species, icon, 71, ids)
     nan = difficulty_table(original)
     with TemporaryDirectory() as directory:
         native = Path(directory)
@@ -99,7 +104,8 @@ def main():
         prepare_quests(native, quests)
         emit(native, MANIFEST, manifest)
         expected = validate(native, config, base_hp, nan)
-        print("Built three Tenrou quests. Checked unlocks, time, five faints, map, NAN, empty initial supplies, 24 materials, zero zenny, all REMs and 7 locales.")
+        print("Built three Tenrou quests. Checked unlocks, time, five faints, map, NAN, "
+              f"empty initial supplies, {len(materials)} registered materials, zero zenny, all REMs and 7 locales.")
     if args.native:
         assert validate(args.native, config, base_hp, nan) == expected
         tex = args.native / "GUI/frontier/species/em114_00.tex"

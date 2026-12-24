@@ -54,6 +54,10 @@ def inputs(mods, original):
 def check_saves(root, files):
     report = save_guard.check(save_guard.save_location(root), files, game=root)
     require(not report["blockers"], "\n".join(report["blockers"][:8]))
+    # This legacy installer pins a pre-WID2 runtime. Reading a V3 save for
+    # diagnostics does not make that runtime safe to launch with the save.
+    require(not any(r["version"] == 3 for r in report["characters"]),
+            "角色使用 V3 附档。旧版装备助手不能用于这个 SDK，请保留原有存档和配装")
     require(not any("未知，未核验" in x or "无法识别的 SDK" in x for x in report["warnings"]),
             "检测到未支持的存档版本，请保留原档并先人工复核")
     return report

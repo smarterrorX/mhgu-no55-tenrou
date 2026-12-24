@@ -125,11 +125,11 @@ impl BeamClock {
         Some((self.phase + self.age as u8) % 30)
     }
 
-    // Keep the warning and visual tail. End the damaging carrier four GU
+    // Keep the warning and visual tail. End the damaging carrier three GU
     // frames earlier. For 132/134 the SDT lifetime wins over the MOT end.
     pub fn contact_end(self, end: u32, lifetime: u32) -> f32 {
         let exit = (end as f32).min(self.start + self.stride * lifetime as f32);
-        (exit - 2. * self.stride * TEMPO).max(self.start)
+        (exit - 1.5 * self.stride * TEMPO).max(self.start)
     }
 
     // 1021F010 initializes +176 to zero. 1021FA90 adds 0.2 before the
@@ -315,7 +315,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn four_gu_frames_leave_every_visual_window_and_warning_unchanged() {
+    fn all_ten_beams_gain_one_gu_frame_without_moving_the_warning() {
         let mut n = 0;
         for clip in 0..=220 {
             for &(a, end, _) in beams(clip) {
@@ -324,7 +324,7 @@ mod tests {
                 let stop = clock.contact_end(end, 49);
                 let old = (end as f32).min(a as f32 + 98. * speed(clip));
                 let stride = speed(clip) * TEMPO;
-                assert!((old - stop - 4. * stride).abs() < 0.0001);
+                assert!((old - stop - 3. * stride).abs() < 0.0001);
                 assert!(stop > a as f32);
                 if matches!(clip, 132 | 134) {
                     assert_eq!(old, 160.);
@@ -337,7 +337,8 @@ mod tests {
                             .filter(|&i| start + i as f32 * stride < limit)
                             .count()
                     };
-                    assert_eq!(count(old), count(stop) + 4, "clip={clip} start={a}");
+                    assert_eq!(count(stop), count(old - 4. * stride) + 1);
+                    assert_eq!(count(old), count(stop) + 3, "clip={clip} start={a}");
                 }
             }
         }

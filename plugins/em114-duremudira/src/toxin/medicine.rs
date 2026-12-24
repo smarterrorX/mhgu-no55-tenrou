@@ -71,8 +71,8 @@ pub fn install() {
     // slots already owned by another extension. Exclude title actors.
     let mut installed = false;
     for table in [
-        0x1749a88, 0x174a354, 0x174ac20, 0x174b4f0, 0x174bdc4, 0x174c694, 0x174cf64,
-        0x174d838, 0x174e110, 0x174e9e0, 0x174f2b4, 0x174fb80, 0x1750450, 0x1750d20,
+        0x1749a88, 0x174a354, 0x174ac20, 0x174b4f0, 0x174bdc4, 0x174c694, 0x174cf64, 0x174d838,
+        0x174e110, 0x174e9e0, 0x174f2b4, 0x174fb80, 0x1750450, 0x1750d20,
     ] {
         let slot = (base + table + 1464) as *mut u32;
         unsafe {

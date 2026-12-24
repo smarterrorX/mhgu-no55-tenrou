@@ -8,6 +8,10 @@ pub(super) const RECEIPT: u32 = 0xe800_0000;
 pub(super) const SCALED: u32 = 0xe900_0000;
 pub(super) const BASE_HP: u32 = 30_000;
 pub(super) const EXTENDED: u32 = 1 << 23;
+#[path = "wire/late.rs"]
+mod late;
+pub(super) use late::Late;
+
 const LIFE: f32 = 45.;
 // Age of a previously settled status and age of a fresh hunter report
 // measure different things. A quiet owner refreshes once per 90 frames.
@@ -384,6 +388,25 @@ impl Claim {
             })
     }
 
+    // Retire only spend GU had already acknowledged while this hit was
+    // live. A later, same-size hit must never make an expired hit payable.
+    fn covered(self, native: Record) -> bool {
+        self.effect == PartEffect::NORMAL
+            && self.base.hp.checked_sub(native.hp).is_some_and(|hp| {
+                let mut debit = 0;
+                for (i, amount) in self.amounts.into_iter().enumerate() {
+                    let Some(spent) = self.base.parts[i].checked_sub(native.parts[i]) else {
+                        return false;
+                    };
+                    if amount > spent {
+                        return false;
+                    }
+                    debit += u32::from(spent);
+                }
+                hp == debit
+            })
+    }
+
     fn push(&mut self, part: u8, amount: u32, effect: PartEffect) -> Option<()> {
         let total = self.amounts.get_mut(usize::from(part))?;
         *total = total.checked_add(u16::try_from(amount).ok()?)?;
@@ -409,6 +432,7 @@ pub(super) struct LocalHits {
     elapsed: [f32; 4],
     claims: [Option<Claim>; 4],
     newest: [u8; 4],
+    echo: Option<u32>,
     ready: Option<(Record, Parts, PartEffect)>,
 }
 
@@ -427,6 +451,33 @@ fn valid_cost(amounts: Parts, base: Record) -> bool {
 }
 
 impl LocalHits {
+    fn active(&self, slot: usize) -> Option<Claim> {
+        self.claims[slot].filter(|_| self.elapsed[slot] <= HIT_LIFE)
+    }
+
+    fn active_claims(&self) -> impl Iterator<Item = Claim> + '_ {
+        (0..4).filter_map(|seat| self.active(seat))
+    }
+
+    // During a four-seat burst an older, already debited hit may expire
+    // just before the final debit. It can explain spend at the same
+    // receipt, never grant credit, extend a volley, or set its modifier.
+    fn outstanding_spend(&self, anchor: Claim, mut spent: Parts) -> Option<Parts> {
+        for (&age, claim) in self.elapsed.iter().zip(self.claims) {
+            if age > HIT_LIFE
+                && let Some(c) = claim
+                && c.base == anchor.base
+                && c.serial == anchor.serial
+                && c.effect == PartEffect::NORMAL
+            {
+                for (n, old) in spent.iter_mut().zip(c.amounts) {
+                    *n = n.checked_sub(old)?;
+                }
+            }
+        }
+        Some(spent)
+    }
+
     // Four fixed seats, newest first. An ignored duplicate must not change
     // the modifier of a batch if its most recent seat has been settled.
     fn accepted(&mut self, slot: u8) {
@@ -456,7 +507,7 @@ impl LocalHits {
             return false;
         }
         let mut matched = false;
-        for c in self.claims.iter().flatten() {
+        for c in self.active_claims() {
             if c.base != base {
                 return false;
             }
@@ -479,16 +530,11 @@ impl LocalHits {
     // same HP change once for every distinct starting receipt.
     fn remaining(&self, next: Record) -> Option<(Parts, PartEffect)> {
         let mut total = [0; 7];
-        for anchor in self.claims.iter().flatten() {
+        for anchor in self.active_claims() {
             let mut amounts = [0; 7];
             let mut effect = anchor.effect;
             let mut unit = true;
-            for c in self
-                .claims
-                .iter()
-                .flatten()
-                .filter(|c| c.base.hp <= anchor.base.hp)
-            {
+            for c in self.active_claims().filter(|c| c.base.hp <= anchor.base.hp) {
                 anchor.base.unpaid(c.base, [0; 7], PartEffect::NORMAL)?;
                 add(&mut amounts, c.amounts)?;
                 unit &= c.effect == PartEffect::NORMAL;
@@ -501,8 +547,9 @@ impl LocalHits {
                 // A mixed-part burst is attributable only when the native
                 // debits are covered on every part and exactly sum to HP.
                 let spent: Parts = core::array::from_fn(|i| anchor.base.parts[i] - next.parts[i]);
-                if spent.into_iter().zip(amounts).all(|(d, n)| d <= n)
-                    && spent.into_iter().map(u32::from).sum::<u32>() == anchor.base.hp - next.hp
+                if spent.into_iter().map(u32::from).sum::<u32>() == anchor.base.hp - next.hp
+                    && let Some(spent) = self.outstanding_spend(anchor, spent)
+                    && spent.into_iter().zip(amounts).all(|(d, n)| d <= n)
                 {
                     unpaid = core::array::from_fn(|i| amounts[i] - spent[i]);
                 }
@@ -514,7 +561,7 @@ impl LocalHits {
         // GU keeps the last contact's fields for a batch. A shot that
         // has already settled on another part must not supply them.
         let effect = self.newest.iter().find_map(|&slot| {
-            let claim = self.claims[slot as usize]?;
+            let claim = self.active(slot as usize)?;
             claim
                 .amounts
                 .iter()
@@ -573,6 +620,7 @@ impl PartStream {
             elapsed: [0.; 4],
             claims: [None; 4],
             newest: [0, 1, 2, 3],
+            echo: None,
             ready: None,
         });
         (h.slot == slot && h.from == from && h.roster == roster && h.ready.is_none()).then_some(h)
@@ -619,9 +667,16 @@ impl PartStream {
         Some(shot)
     }
 
-    pub fn local_hit(&mut self, slot: u8, roster: u8, part: u8, amount: u32, effect: PartEffect) {
+    pub fn local_hit(
+        &mut self,
+        slot: u8,
+        roster: u8,
+        part: u8,
+        amount: u32,
+        effect: PartEffect,
+    ) -> bool {
         let Some((from, serial, base)) = self.last_complete() else {
-            return;
+            return false;
         };
         if part >= 7
             || amount == 0
@@ -635,13 +690,13 @@ impl PartStream {
             })
             || !self.current_checkpoint()
         {
-            return;
+            return false;
         }
         let Some(h) = self.pending_hits(slot, roster, from) else {
-            return;
+            return false;
         };
-        let entry = &mut h.claims[slot as usize];
-        let mut claim = entry
+        let mut claim = h
+            .active(slot as usize)
             .filter(|c| {
                 let distance = serial.wrapping_sub(c.serial);
                 c.base == base
@@ -658,16 +713,65 @@ impl PartStream {
         if claim.base == base {
             claim.serial = serial;
         }
+        let entry = &mut h.claims[slot as usize];
         *entry = claim.push(part, amount, effect).map(|()| claim);
         if entry.is_some() {
             h.accepted(slot);
+            h.echo = None;
+            return true;
         }
+        false
     }
     pub fn shot(&self, slot: u8, route: u32) -> Option<Shot> {
         let h = self.local.as_ref()?;
-        let claim = h.claims.get(slot as usize).copied().flatten()?;
-        (h.slot == slot && h.ready.is_none()).then(|| claim.encode(self.maximum(), route))
+        if slot != h.slot || h.ready.is_some() {
+            return None;
+        }
+        Some(h.active(slot as usize)?.encode(self.maximum(), route))
     }
+    // One additional copy of the final direct gunner proof, never another
+    // native hit. A newer local contact supersedes the scheduled copy.
+    pub fn queue_shot(&mut self, slot: u8, route: u32) -> Option<Shot> {
+        let proof = self.shot(slot, route)?;
+        let h = self.local.as_mut()?;
+        if route as u8 != (slot << 6 | h.from << 4 | h.roster) {
+            return None;
+        }
+        h.echo = Some(route);
+        Some(proof)
+    }
+
+    // Called after transfer and inherit. Both native HP and the most
+    // recent sealed record must still allow an outstanding debit. Waiting
+    // four ticks lets a missing first receipt catch up without a new tag.
+    pub fn echo(&mut self, live: u8) -> Option<(u8, u32, Shot)> {
+        let h = self.local.as_mut()?;
+        let age = h.elapsed[h.slot as usize];
+        if age < 4. {
+            return None;
+        }
+        let route = h.echo.take()?;
+        let (from, slot, roster) = (h.from, h.slot, h.roster);
+        let c = h.claims[slot as usize]?;
+        let (owner, native) = self.previous?;
+        let (peer, serial, settled) = self.last_complete()?;
+        if age > HIT_LIFE / 2.
+            || from != owner
+            || from != peer
+            || self.shot_roster(live) != Some(roster)
+            || !self.current_checkpoint()
+            || serial.wrapping_sub(c.serial) >= SHOT_WINDOW
+        {
+            return None;
+        }
+        for record in [native, settled] {
+            if c.base.unpaid(record, c.amounts, c.effect)? == [0; 7] {
+                return None;
+            }
+        }
+        Some((slot, route, self.shot(slot, route)?))
+    }
+
     pub fn observe_shot(&mut self, slot: u8, roster: u8, peer: u8, route: u32, shot: Shot) -> bool {
         self.observe(slot, roster, peer, route, shot, false)
     }
@@ -792,6 +896,7 @@ impl PartStream {
             }
             _ => None,
         };
+        let departing = self.previous_roster.filter(|&(_, _, age)| age > 0.);
         self.previous_roster = match role {
             (Some(from @ 0..=3), false) if live < 16 && live & (1 << from) != 0 => {
                 Some((from, live, 0.))
@@ -805,6 +910,10 @@ impl PartStream {
             }),
             _ => None,
         };
+        self.late = self
+            .late
+            .take()
+            .and_then(|t| t.advance(role, live, native, dt));
         let Some(mut h) = self.local.take() else {
             return;
         };
@@ -816,29 +925,43 @@ impl PartStream {
         {
             return;
         }
-        // A newer cumulative report supersedes only that hunter's
-        // previous report. Duplicates and other seats cannot renew it.
-        for (age, claim) in h.elapsed.iter_mut().zip(&mut h.claims) {
-            *age += dt;
-            if *age > HIT_LIFE {
+        let remaining = h.roster & !(1 << h.from);
+        // Count the first roster change and the transfer tick as usual.
+        // Only consecutive frames waiting on the *same* absent controller
+        // use the independent, bounded roster clock. Never resume after
+        // a rejoin, a second departure or an overdue role assignment.
+        if let Some((peer, roster, age)) = departing
+            && (peer != h.from || roster != h.roster || live != remaining || age + dt > HIT_LIFE)
+        {
+            return;
+        }
+        let waiting = departing.is_some() && role == (Some(h.from), false);
+        for (i, (age, claim)) in h.elapsed.iter_mut().zip(&mut h.claims).enumerate() {
+            // A scheduled echo keeps its real four-frame timer.
+            if !waiting || (i == usize::from(h.slot) && h.echo.is_some()) {
+                *age += dt;
+            }
+            if *age > LIFE || (*age > HIT_LIFE && claim.is_some_and(|c| !c.covered(native))) {
                 *claim = None;
             }
         }
-        if h.claims.iter().all(Option::is_none) {
+        if h.active_claims().next().is_none() {
             return;
         }
-        let remaining = h.roster & !(1 << h.from);
         if role == (Some(h.from), false) && (live == h.roster || live == remaining) {
             self.local = Some(h);
         } else if role == (Some(h.slot), true)
             && live == remaining
-            && let Some((from, _, base)) = self.last_complete()
+            && let Some((from, seq, base)) = self.last_complete()
             && from == h.from
             && let Some(balance) = self.settlement(&h, role, native, base, dt)
-            && let Some((amounts, effect)) = h.remaining(balance)
         {
-            h.ready = Some((balance, amounts, effect));
-            self.local = Some(h);
+            let due = h.remaining(balance);
+            self.late = Late::start(&h, base, seq, balance, due.map_or([0; 7], |v| v.0));
+            if let Some((amounts, effect)) = due {
+                h.ready = Some((balance, amounts, effect));
+                self.local = Some(h);
+            }
         }
     }
     fn settlement(
@@ -871,7 +994,9 @@ impl PartStream {
     }
 
     pub fn take_hits(&mut self) -> Option<(u8, Record, Parts, PartEffect)> {
-        let h = self.local.take_if(|h| h.ready.is_some())?;
+        let Some(h) = self.local.take_if(|h| h.ready.is_some()) else {
+            return self.late_hits();
+        };
         let (r, damage, effect) = h.ready?;
         Some((h.slot, r, damage, effect))
     }

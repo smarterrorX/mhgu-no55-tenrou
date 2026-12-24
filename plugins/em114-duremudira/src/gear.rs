@@ -1,8 +1,11 @@
-//! GU 1.4 netPlData only. The SDK already negotiates the 14 wide native kinds.
-//! For an independent kind a peer without this pack needs a *registered*
-//! trial weapon. The game can supply a nonempty temporary owner for a human.
-//! Preserve that string, unrelated tail data, and the full WID1 session.
+//! High-ID native weapons use the runtime's WID2. Only the distribution
+//! supports the previous WID1 runtime. Never wrap a WID2 packet twice.
+mod erosion;
+mod hands;
+pub(crate) mod hunt;
+pub(crate) mod labels;
 mod named;
+mod resource;
 use core::ptr::{read_unaligned, write_unaligned};
 
 const VTABLE: u32 = 0x17425bc;
@@ -15,7 +18,33 @@ const TAIL: usize = (OWNER as usize + 24) / 4;
 const WID1: u32 = u32::from_le_bytes(*b"WID1");
 
 // Order is explicit. Never infer the weapon type from an equipment ID.
-const PAIRS: [(u16, u16); 3] = [(16716, 4097), (16717, 4353), (16718, 4609)];
+const PAIRS: [(u16, u16); 9] = [
+    (16716, 4097),
+    (16717, 4353),
+    (16718, 4609),
+    (16736, 4097),
+    (16737, 4353),
+    (16738, 4609),
+    (16756, 4097),
+    (16757, 4353),
+    (16758, 4609),
+];
+
+use mhgu_sdk::session::SessionCallbacks;
+
+pub(crate) extern "C" fn supports_named(equipment: u16) -> bool {
+    equipment == 0 || starter_row(equipment).is_some()
+}
+
+pub const fn callbacks(mut events: SessionCallbacks) -> SessionCallbacks {
+    events.contact = Some(hunt::contact);
+    events.rates = Some(hunt::rates);
+    events.profile = Some(named::receive);
+    events.leave = Some(named::leave);
+    events.reset = Some(named::reset);
+    events.model = Some(named::bind);
+    events
+}
 
 unsafe fn word(p: u32) -> u32 {
     unsafe { read_unaligned(p as *const u32) }
@@ -70,24 +99,31 @@ unsafe fn empty_tail(p: u32) -> bool {
 // negotiation. Substitute a known GU 1.4 starter row on the wire. On the
 // receiving side restore the SDK's row 1 for the SDK's WID1 checks.
 // Base indices come from weaponNNMsgData (six consecutive text records).
-fn starter_row(item: u16) -> Option<(u8, u16)> {
+pub(crate) fn starter_row(item: u16) -> Option<(u8, u16)> {
     Some(match item {
-        16700 | 16720 => (0, 11), // Iron Sword
-        16701 => (1, 11),
-        16702 => (2, 8),
-        16703 => (3, 10),
-        16704 | 16724 => (4, 15),
-        16706 => (6, 15),
-        16707 => (7, 9), // Iron Katana
-        16708 | 16728 => (8, 11),
-        16709 => (9, 13),
-        16710 => (10, 13),
-        16711 => (11, 9),
-        16712 => (12, 9),
-        16713 => (13, 10),
-        16714 => (14, 8),
+        16700 | 16720 | 16740 => (0, 11), // Iron Sword
+        16701 | 16721 | 16741 => (1, 11),
+        16702 | 16722 | 16742 => (2, 8),
+        16703 | 16723 | 16743 => (3, 10),
+        16704 | 16724 | 16744 => (4, 15),
+        16706 | 16726 | 16746 => (6, 15),
+        16707 | 16727 | 16747 => (7, 9), // Iron Katana
+        16708 | 16728 | 16748 => (8, 11),
+        16709 | 16729 | 16749 => (9, 13),
+        16710 | 16730 | 16750 => (10, 13),
+        16711 | 16731 | 16751 => (11, 9),
+        16712 | 16732 | 16752 => (12, 9),
+        16713 | 16733 | 16753 => (13, 10),
+        16714 | 16734 | 16754 => (14, 8),
         _ => return None,
     })
+}
+
+// WID2 stores a validated native snapshot in an otherwise inactive
+// armor union (cEquip + 24, stride 44, mParam + 16). The SDK alone
+// decides whether to accept it, including an empty or mismatched ID.
+pub(crate) unsafe fn wid2(p: u32) -> bool {
+    (1..=5).any(|i| unsafe { word(p + 48 + 44 * i) == u32::from_le_bytes(*b"WID2") })
 }
 
 unsafe fn native_carrier(p: u32, sending: bool) -> Option<(u16, u16)> {
@@ -96,24 +132,24 @@ unsafe fn native_carrier(p: u32, sending: bool) -> Option<(u16, u16)> {
             || word(p) != forge::mem::text_addr() + VTABLE
             || word(p + 4) != 0
             || word(p + ATTR) & 0xfe00_0000 == TAG
+            || crate::actor::compat::profile::local_v2()
+            || wid2(p)
         {
             return None;
         }
-        let named = *((p + OWNER) as *const u8) != 0;
-        if named {
-            // An actual human can have a named owner. WID1 is then disabled.
-            // Only the local SDK's registered weapon can select a replacement.
-            if !sending {
-                return None;
+        let labels = read_unaligned((p + OWNER - 32) as *const labels::Labels);
+        let block = match labels::decode(labels) {
+            Some((_, block)) => block,
+            None if labels[1][0] != 0 && sending => [0; 32],
+            None if word(p + OWNER) == 0
+                && word(p + OWNER + 4) == WID1
+                && word(p + OWNER + 8) != 0 =>
+            {
+                labels[1]
             }
-        } else if word(p + OWNER) != 0 || word(p + OWNER + 4) != WID1 || word(p + OWNER + 8) == 0 {
-            return None;
-        }
-        let announced = if named {
-            0
-        } else {
-            read_unaligned((p + OWNER + 18) as *const u16)
+            None => return None,
         };
+        let announced = u16::from_le_bytes([block[18], block[19]]);
         let id = if announced == 0 && sending {
             mhgu_sdk::equipment::EquipmentManager::current()?
                 .weapons()
@@ -125,10 +161,7 @@ unsafe fn native_carrier(p: u32, sending: bool) -> Option<(u16, u16)> {
         };
         let (kind, row) = starter_row(id)?;
         if *((p + 1244) as *const u8) != kind
-            || (announced != 0
-                && (*((p + OWNER + 21) as *const u8) != kind
-                    || *((p + OWNER + 20) as *const u8) > 2
-                    || word(p + OWNER + 12) == 0))
+            || (announced != 0 && (block[21] != kind || block[20] > 2 || block[12..16] == [0; 4]))
         {
             return None;
         }
@@ -140,6 +173,8 @@ unsafe fn native_carrier(p: u32, sending: bool) -> Option<(u16, u16)> {
 
 #[forge::hook(offset = 0x1e4d14)]
 unsafe fn write_profile(p: u32, stream: u32) -> u32 {
+    let outgoing = unsafe { crate::actor::compat::profile::packet(p) };
+    let p = outgoing.as_ref().map_or(p, |v| v.as_ptr() as u32);
     if stream != 0
         && let Some(flags) = unsafe { profile(p) }
         && let Some(&(_, trial)) = PAIRS.iter().find(|pair| pair.0 == equip(flags))
@@ -159,8 +194,11 @@ unsafe fn write_profile(p: u32, stream: u32) -> u32 {
     {
         let mut copy = unsafe { read_unaligned(p as *const [u32; 368]) };
         copy[9] = (copy[9] & 0xffff) | (u32::from(row) << 16);
-        if unsafe { named_tail(p) } && copy[TAIL..TAIL + 2] == [0, 0] {
-            // Appearance only. No raw model pointers, player state or file
+        if unsafe {
+            named_tail(p) && labels::decode(read_unaligned((p + OWNER - 32) as *const _)).is_none()
+        } && copy[TAIL..TAIL + 2] == [0, 0]
+        {
+            // Identity only. No raw model pointers, player state or file
             // paths on the network. Match the class and starter on receipt.
             copy[TAIL] = LOOK;
             copy[TAIL + 1] = u32::from(id) | (u32::from(row) << 16);
@@ -210,7 +248,6 @@ pub fn install() {
     } {
         forge::install_hook!(base, write_profile);
         forge::install_hook!(base, read_profile);
-        named::install(base);
         forge::log::prelude::info!("[em114-gear] trial profiles 4097/4353/4609");
     }
 }

@@ -1,12 +1,12 @@
 """Replay the em167 weighted selector offline with a local Vita ELF and unpacked EMD."""
 
 import argparse
-import ast
 from pathlib import Path
 import re
 from struct import pack, unpack_from
 import sys
 
+from host import selector as read_selector
 from unicorn import UC_HOOK_CODE, arm_const as arm
 
 PLUGIN = Path(__file__).resolve().parents[1]
@@ -17,15 +17,6 @@ from trace_actions import machine
 ACTOR, STACK, STOP = 0x1001000, 0x1060000, 0x1068000
 DESCRIPTOR, CALLBACKS, LIMITS = 0x82B36B20, 0x82B10900, 0x824C5610
 DISTANCES = (600, 1200, 2500, 4000)
-
-
-def read_selector():
-    src = (PLUGIN / "src/ai.rs").read_text(encoding="utf-8")
-    table = re.search(r"const SELECTOR: [^=]+= (.*?);", src, re.S)
-    assert table, "missing Rust SELECTOR"
-    import os
-    local = Path(os.environ["NO55_SELECTOR_RS"])
-    return ast.literal_eval(local.read_text(encoding="utf-8"))
 
 
 def expand(script):
@@ -73,7 +64,7 @@ def verify(elf, emd):
         end = emd.index(b"\x83\xff\xff\x01", off) + 4
         data = emd[off:end]
         assert 4 < len(data) < 0x1000
-        assert expand(data) == selector[k], f"EMD slot {slot} differs from src/ai.rs"
+        assert expand(data) == selector[k], f"EMD slot {slot} differs from generated bindings"
         write(scripts[k], data)
 
     # Stop on macro dispatch, or on a concrete 05 group/slot request.

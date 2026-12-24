@@ -417,6 +417,9 @@ const PARTS: u32 = 0xe6000000;
 type Parts = [u16; 7];
 type Words = [u32; 4];
 
+#[path = "wire/rage.rs"]
+pub mod rage;
+
 // The header and receipt can arrive in either order. Advance replay
 // fences independently for each sender, including after a handoff.
 #[derive(Default)]
@@ -450,6 +453,7 @@ pub struct PartStream {
     previous: Option<(u8, Record)>,
     local: Option<handoff::LocalHits>,
     credit: Option<handoff::Counter>,
+    late: Option<handoff::Late>,
     previous_roster: Option<(u8, u8, f32)>,
     recent: [Option<(u8, u16, Record)>; handoff::HISTORY],
 }
@@ -482,6 +486,7 @@ impl PartStream {
             self.local = None;
             self.previous_roster = None;
             self.credit = None;
+            self.late = None;
             self.recent = Default::default();
             self.header.pending = None;
             self.receipt.pending = None;

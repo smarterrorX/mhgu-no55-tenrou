@@ -458,6 +458,13 @@ def medicine(args, rows):
     # The next handler is the SDK's custom_pouch writer. Verify the exact
     # contents visible during serialization and after control comes back.
     save, finish = 0x19E180, 0x6A1674
+    if g.session_service and save not in g.trampolines:
+        # Storage starts on the first registered custom item in the SDK.
+        from verify_item_registry import find_service, pack_item_reg, alloc_cstr
+        registry = find_service(g, b"mhgu::ItemRegistry", b"ITM1")
+        label = alloc_cstr(g, "Temporary")
+        assert g.run(g.get(registry), pack_item_reg(
+            g, item_id=med, names=label, descriptions=label)) == 0
     assert save in g.trampolines and finish in g.trampolines
     observed = []
     def snapshot(p, stream, *_):
@@ -471,7 +478,11 @@ def medicine(args, rows):
         return bytes(g.cpu.mem_read(bag + 26, 50 * 4))
     active = pouch()
     expired = bytes(4) + active[4:-4] + bytes(4)
-    assert g.run(save, bag, 901) == 901 and observed[-1] == expired
+    # The SDK moves permanent wide-ID stacks to its sidecar before GU serialization.
+    serialized = expired
+    if g.session_service:
+        serialized = expired[:4*31] + bytes(4) + expired[4*32:]
+    assert g.run(save, bag, 901) == 901 and observed[-1] == serialized
     assert pouch() == active
     g.write(QUEST + 5736, "B", 4)
     g.run(UPDATE, QUEST)
@@ -488,7 +499,7 @@ def medicine(args, rows):
     assert g.run(finish, 0) == 73 and pouch() == expired
     g.cpu.mem_write(bag + 26, active)
     g.put(QUEST + 80, 0)
-    assert g.run(save, bag, 902) == 902 and observed[-1] == expired and pouch() == expired
+    assert g.run(save, bag, 902) == 902 and observed[-1] == serialized and pouch() == expired
     g.cpu.mem_write(bag + 26, active)
     g.run(START, QUEST)
     assert pouch() == expired

@@ -40,6 +40,7 @@ struct Skin {
 #[derive(Deserialize)]
 struct Weapon {
     id: u16,
+    style: usize,
     parts: Vec<Part>,
     skins: Vec<Skin>,
 }
@@ -103,9 +104,12 @@ fn mesh(draw: Draw, count: usize) -> Result<GroupedSkinMesh> {
         v.tangent = (v.tangent - v.normal * v.tangent.dot(v.normal))
             .try_normalize()
             .unwrap_or_else(|| v.normal.any_orthonormal_vector());
-        if v.bitangent.length_squared() < 1e-8 {
-            v.bitangent = v.normal.cross(v.tangent);
-        }
+        let ortho = v.normal.cross(v.tangent);
+        v.bitangent = if ortho.dot(v.bitangent) < 0. {
+            -ortho
+        } else {
+            ortho
+        };
     }
     Ok(GroupedSkinMesh {
         group_id: draw.group,
@@ -169,7 +173,7 @@ pub fn build(nx: &Path, jobs: &Path, dest: &Path) -> Result<()> {
         let mut materials = Vec::new();
         for (i, s) in src.skins.iter().enumerate() {
             let img = mhfz_resource::image::decode(&fs::read(jobs.join(&s.source))?)?;
-            let baked = Maps::create(&img, &s.mode)?;
+            let baked = Maps::create(&img, &s.mode, src.style)?;
             baked.preview(&view, &format!("t{id}_{i}"))?;
             let (w, h) = (baked.w, baked.h);
             let index = paths.len();

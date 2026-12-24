@@ -4,17 +4,51 @@
     {
       "id": 16706,
       "name": "皇冰轻弩【霰】",
-      "details": "以天廊发现的未知技术制成的轻弩。\n构造便于改装。\n轻扣扳机，冰霰便会接连倾泻。",
+      "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 9600,
       "archive": "arc\\frontier\\no55\\t16706",
       "model": "weapon\\frontier\\no55\\t16706",
-      "forge_recipe": {"materials": [[34893, 3], [21426, 2]]},
+      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21362, 2]]},
       "sound_request": 122,
       "levels": [
-        {"attack": 115, "affinity": 15, "slots": 0, "reload_speed": 6, "recoil": 6, "deviation": 0, "special_shots": [17, 47, 0, 0, 0], "unique_shell": [50, 58, 59, 74, 74], "unique_have_shell_count": [24, 24, 16, 0, 0], "unique_shell_count": [4, 4, 4, 0, 0], "load_shell_count": [6, 6, 4, 4, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3], "load_enable_shell": [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1], "upgrade_recipe": {"materials": [[34893, 5], [26757, 2], [329, 3]]}},
-        {"attack": 200, "affinity": 15, "slots": 1, "reload_speed": 6, "recoil": 6, "deviation": 0, "special_shots": [17, 47, 0, 0, 0], "unique_shell": [50, 58, 59, 74, 74], "unique_have_shell_count": [32, 32, 24, 0, 0], "unique_shell_count": [4, 4, 4, 0, 0], "load_shell_count": [7, 7, 5, 5, 4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3], "load_enable_shell": [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1], "upgrade_recipe": {"materials": [[34893, 7], [21386, 2], [31662, 1], [334, 3]]}},
-        {"attack": 305, "affinity": 15, "slots": 2, "reload_speed": 6, "recoil": 6, "deviation": 0, "special_shots": [17, 47, 0, 0, 0], "unique_shell": [50, 58, 59, 74, 74], "unique_have_shell_count": [40, 40, 32, 0, 0], "unique_shell_count": [4, 4, 4, 0, 0], "load_shell_count": [8, 8, 6, 6, 5, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3], "load_enable_shell": [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1]}
+        {"attack": 127, "affinity": 15, "slots": 0, "reload_speed": 6, "recoil": 6, "deviation": 0, "special_shots": [17, 47, 0, 0, 0], "unique_shell": [50, 58, 59, 74, 74], "unique_have_shell_count": [28, 28, 20, 0, 0], "unique_shell_count": [5, 5, 5, 0, 0], "load_shell_count": [6, 6, 4, 4, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3], "load_enable_shell": [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1], "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21405, 3], [31465, 1]]}},
+        {"attack": 220, "affinity": 15, "slots": 1, "reload_speed": 6, "recoil": 6, "deviation": 0, "special_shots": [17, 47, 0, 0, 0], "unique_shell": [50, 58, 59, 74, 74], "unique_have_shell_count": [36, 36, 28, 0, 0], "unique_shell_count": [5, 5, 5, 0, 0], "load_shell_count": [7, 7, 5, 5, 4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3], "load_enable_shell": [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1], "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
+        {"attack": 336, "affinity": 15, "slots": 2, "reload_speed": 6, "recoil": 6, "deviation": 0, "special_shots": [17, 47, 0, 0, 0], "unique_shell": [50, 58, 59, 74, 74], "unique_have_shell_count": [44, 44, 36, 0, 0], "unique_shell_count": [5, 5, 5, 0, 0], "load_shell_count": [8, 8, 6, 6, 5, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3], "load_enable_shell": [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1]}
+      ]
+    },
+    {
+      "id": 16726,
+      "name": "冥毒轻弩【流矢】",
+      "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
+      "rarity": 7,
+      "price": 10400,
+      "archive": "arc\\frontier\\no55\\t16726",
+      "model": "weapon\\frontier\\no55\\t16726",
+      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [26756, 2]]},
+      "sound_request": 122,
+      "final_name": "冥毒轻弩【流矢・绝】",
+      "levels": [
+        {"attack": 127, "affinity": 15, "slots": 0, "reload_speed": 6, "recoil": 6, "deviation": 0, "special_shots": [19, 20, 0, 0, 0], "unique_shell": [67, 45, 46, 74, 74], "unique_have_shell_count": [6, 20, 20, 0, 0], "unique_shell_count": [1, 4, 4, 0, 0], "load_shell_count": [6, 6, 4, 4, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3], "load_enable_shell": [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1], "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26754, 3], [31468, 1]]}},
+        {"attack": 220, "affinity": 15, "slots": 1, "reload_speed": 6, "recoil": 6, "deviation": 0, "special_shots": [19, 20, 0, 0, 0], "unique_shell": [67, 45, 46, 74, 74], "unique_have_shell_count": [6, 28, 28, 0, 0], "unique_shell_count": [1, 4, 4, 0, 0], "load_shell_count": [7, 7, 5, 5, 4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 4, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3], "load_enable_shell": [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1], "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [26753, 2], [31466, 1]]}},
+        {"attack": 336, "affinity": 15, "slots": 2, "reload_speed": 6, "recoil": 6, "deviation": 0, "special_shots": [19, 20, 0, 0, 0], "unique_shell": [67, 45, 46, 74, 74], "unique_have_shell_count": [6, 36, 36, 0, 0], "unique_shell_count": [1, 4, 4, 0, 0], "load_shell_count": [8, 8, 6, 6, 5, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 5, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3], "load_enable_shell": [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1]}
+      ]
+    },
+    {
+      "id": 16746,
+      "name": "极雷轻弩【流矢】",
+      "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
+      "rarity": 7,
+      "price": 10000,
+      "archive": "arc\\frontier\\no55\\t16746",
+      "model": "weapon\\frontier\\no55\\t16746",
+      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21405, 2]]},
+      "sound_request": 122,
+      "final_name": "极雷轻弩【流矢・绝】",
+      "levels": [
+        {"attack": 127, "affinity": 15, "slots": 0, "reload_speed": 6, "recoil": 6, "deviation": 0, "special_shots": [16, 40, 0, 0, 0], "unique_shell": [49, 56, 57, 74, 74], "unique_have_shell_count": [28, 28, 20, 0, 0], "unique_shell_count": [5, 5, 5, 0, 0], "load_shell_count": [6, 6, 4, 4, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3], "load_enable_shell": [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1], "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [25324, 3], [31661, 1]]}},
+        {"attack": 220, "affinity": 15, "slots": 1, "reload_speed": 6, "recoil": 6, "deviation": 0, "special_shots": [16, 40, 0, 0, 0], "unique_shell": [49, 56, 57, 74, 74], "unique_have_shell_count": [36, 36, 28, 0, 0], "unique_shell_count": [5, 5, 5, 0, 0], "load_shell_count": [7, 7, 5, 5, 4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3], "load_enable_shell": [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1], "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
+        {"attack": 336, "affinity": 15, "slots": 2, "reload_speed": 6, "recoil": 6, "deviation": 0, "special_shots": [16, 40, 0, 0, 0], "unique_shell": [49, 56, 57, 74, 74], "unique_have_shell_count": [44, 44, 36, 0, 0], "unique_shell_count": [5, 5, 5, 0, 0], "load_shell_count": [8, 8, 6, 6, 5, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3], "load_enable_shell": [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1]}
       ]
     }
   ]

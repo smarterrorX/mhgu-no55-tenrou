@@ -6,7 +6,7 @@ from tenrou_replay import TenrouGame, boot, replay_parser
 
 WRITE, READ = 0x1E4D14, 0x1E4F84
 TAG = 0x98000000
-PAIRS = ((16716,4097), (16717,4353), (16718,4609))
+PAIRS = tuple((16716 + 20 * i + k, 4097 + 256 * k) for i in range(3) for k in range(3))
 HELLO = bytes(4) + b'WID1' + struct.pack('<IIH', 123456, 87654, 42) + bytes(14)
 
 

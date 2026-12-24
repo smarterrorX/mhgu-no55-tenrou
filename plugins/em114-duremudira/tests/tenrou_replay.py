@@ -7,8 +7,28 @@ import sys
 from tenrou import PLUGIN, ROOT, packaged_quest, parser, quest_data
 
 sys.path.insert(0, str(ROOT / "plugins/em057_11-howling-zinogre/tests"))
-from verify_identity import Game, boot, create
+from verify_identity import Game, boot as load_plugin, create
 from monster_replay import decode_boss, load_defense
+
+
+def boot(game, path, base):
+    # MHGURecomp runtime/forge.c hook_install saves the previous detour
+    # as original when a second plugin hooks the same entry. Without this
+    # step the retail fixture silently skips the first plugin's callbacks.
+    register = game.hook
+
+    def chain(ret, address, detour, saved):
+        previous = game.hooks.get(address)
+        result = register(ret, address, detour, saved)
+        if previous and saved:
+            game.put(saved, previous)
+        return result
+
+    game.hook = chain
+    try:
+        return load_plugin(game, path, base)
+    finally:
+        game.hook = register
 
 
 def replay_parser(description, *paths):

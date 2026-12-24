@@ -33,10 +33,22 @@ fn member() -> u8 {
 
 fn route(ctx: &MonsterContext<'_>, peer: u8, roster: u8, counter: bool) -> Option<u32> {
     let controller = ctx.network_controller()?;
+    if ctx.locally_owned() && (!counter || peer != controller) {
+        return None;
+    }
+    addressed(ctx, peer, roster, counter, controller)
+}
+
+fn addressed(
+    ctx: &MonsterContext<'_>,
+    peer: u8,
+    roster: u8,
+    counter: bool,
+    controller: u8,
+) -> Option<u32> {
     if peer >= 4
         || controller >= 4
         || (!counter && controller == peer)
-        || (ctx.locally_owned() && (!counter || peer != controller))
         || ctx.kind() != port::SPECIES
         || ctx.health().0 == 0
         || ctx.character().area() != 1
@@ -82,34 +94,19 @@ pub(in crate::actor) fn local_hit(hit: &HunterDamage) {
                 ((actor + 5168) as *const u16).read(),
             )
         }?;
-        if !ctx.locally_owned() {
-            parts.local_hit(slot, roster, hit.part, hit.amount, effect);
+        if !ctx.locally_owned() && !parts.local_hit(slot, roster, hit.part, hit.amount, effect) {
+            return None;
         }
         let route = route(&ctx, slot, roster, counter)?;
         let shot = if ctx.locally_owned() {
             let base = super::record(&ctx, ctx.health().0, true);
             parts.counter(route, base, hit.part, hit.amount, effect)?
-        } else {
+        } else if counter {
             parts.shot(slot, route)?
+        } else {
+            parts.queue_shot(slot, route)?
         };
-        let spawn = ctx.spawn();
-        Some((
-            actor,
-            Packet {
-                priority: 0,
-                sender: slot,
-                uid: 0,
-                kind: 9,
-                set: spawn.set_id,
-                revision: spawn.revision,
-                enemy: ctx.roster_slot()? as u8,
-                magic: if counter { COUNTER } else { MAGIC },
-                species: ctx.kind(),
-                area: 1,
-                roster,
-                shot,
-            },
-        ))
+        Some((actor, build(&ctx, slot, roster, shot, counter)?))
     });
     if let Some((actor, packet)) = packet
         && packet.sender == member()
@@ -131,6 +128,45 @@ pub(in crate::actor) fn local_hit(hit: &HunterDamage) {
             hit.part,
             hit.amount,
             packet.shot.detail()
+        );
+    }
+}
+
+fn build(
+    ctx: &MonsterContext<'_>,
+    sender: u8,
+    roster: u8,
+    shot: wire::Shot,
+    counter: bool,
+) -> Option<Packet> {
+    let spawn = ctx.spawn();
+    Some(Packet {
+        priority: 0,
+        sender,
+        uid: 0,
+        kind: 9,
+        set: spawn.set_id,
+        revision: spawn.revision,
+        enemy: ctx.roster_slot()? as u8,
+        magic: if counter { COUNTER } else { MAGIC },
+        species: ctx.kind(),
+        area: 1,
+        roster,
+        shot,
+    })
+}
+
+pub(super) fn echo(ctx: &MonsterContext<'_>, (slot, original, shot): (u8, u32, wire::Shot)) {
+    let roster = original as u8 & 15;
+    if slot == member()
+        && route(ctx, slot, roster, false) == Some(original)
+        && let Some(packet) = build(ctx, slot, roster, shot, false)
+        && unsafe { send(&packet) }
+    {
+        forge::log::prelude::debug!(
+            "[em114-echo] sent={slot} hp={} ledger={:?}",
+            shot.hp,
+            shot.detail()
         );
     }
 }
@@ -180,11 +216,23 @@ fn observe(data: &Packet, source: u8) -> bool {
         };
         let spawn = ctx.spawn();
         let counter = data.magic == COUNTER;
-        !ctx.locally_owned()
-            && spawn.set_id == data.set
-            && spawn.revision == data.revision
-            && ctx.roster_slot() == Some(data.enemy.into())
-            && s.sync.parts.accepts_roster(s.sync.membership, data.roster)
+        if spawn.set_id != data.set
+            || spawn.revision != data.revision
+            || ctx.roster_slot() != Some(data.enemy.into())
+        {
+            return false;
+        }
+        if ctx.locally_owned() {
+            if ctx.network_controller() == Some(slot)
+                && let Some(live) = s.sync.membership
+                && let Some(old) = s.sync.parts.late_owner(slot, live, data.roster)
+                && let Some(route) = addressed(&ctx, source, data.roster, counter, old)
+            {
+                return s.sync.parts.observe_late(source, route, data.shot);
+            }
+            return false;
+        }
+        s.sync.parts.accepts_roster(s.sync.membership, data.roster)
             && route(&ctx, source, data.roster, counter).is_some_and(|route| {
                 if counter {
                     s.sync
@@ -199,12 +247,8 @@ fn observe(data: &Packet, source: u8) -> bool {
     })
 }
 
-#[forge::hook(offset = 0x1f51f4)]
-unsafe fn receipt(process: u32, packet: u32, incoming: u32, source: u32) -> u32 {
-    let result = original!(process, packet, incoming, source);
-    if incoming == 1
-        && result == 1
-        && source < 4
+pub(in crate::actor) unsafe extern "C" fn receipt(packet: u32, source: u32) {
+    if source < 4
         && on_game_thread()
         && packet != 0
         && unsafe { (packet as *const u32).read() } == forge::mem::text_addr() + VTABLE
@@ -218,9 +262,4 @@ unsafe fn receipt(process: u32, packet: u32, incoming: u32, source: u32) -> u32 
             );
         }
     }
-    result
-}
-
-pub(super) fn install() {
-    forge::install_hook!(forge::mem::text_addr(), receipt);
 }

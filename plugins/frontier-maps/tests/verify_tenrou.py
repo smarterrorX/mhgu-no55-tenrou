@@ -364,13 +364,7 @@ def replay(native, elf, sdk):
         0x61225C, 0x613170, 0x6135FC, 0x614778,
     }
     maps = native / "plugins/frontier_maps.nro"
-    tower = native / "plugins/frontier_tenrou.nro"
-    entries = [(sdk or SDK_NRO, 0x6000000, ())]
-    if maps.exists():
-        entries.append((maps, 0x5000000, (70,) if tower.exists() else (70, 71)))
-    if tower.exists():
-        entries.append((tower, 0x4000000, (70, 71) if maps.exists() else (71,)))
-    assert 71 in entries[-1][2]
+    entries = [(sdk or SDK_NRO, 0x6000000, ()), (maps, 0x5000000, (70, 71))]
     for nro, base, expected in entries:
         exports = game.load(nro, base)
         game.run(exports["forge_onLoad"], MANAGER)

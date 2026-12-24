@@ -2,6 +2,7 @@
 use crate::{ai, frost, port};
 mod arrival;
 mod combat;
+pub(crate) mod compat;
 mod control;
 mod geometry;
 mod launch;
@@ -76,7 +77,7 @@ static DEF: MonsterDefinition = MonsterDefinition {
     }],
     on_destroy: Some(destroyed),
 };
-// G rank uses GU row 126 directly. Low and High have no matching NAN row.
+// Preserve the selected GU rows, including their attack and rage scaling.
 // Return zero attack bonus and retune only the expected spawn on both peers.
 extern "C" fn refresh_rates(ctx: &MonsterContext<'_>) -> f32 {
     use mhgu_sdk::scene::{QuestRank, Scene};
@@ -86,11 +87,12 @@ extern "C" fn refresh_rates(ctx: &MonsterContext<'_>) -> f32 {
     {
         match (quest.number(), quest.rank()) {
             (crate::encounter::LOW_QUEST, Some(QuestRank::Low)) => {
-                ctx.retune_defense(89, 0.80, 0.68)
+                ctx.retune_defense(89, 0.80, 0.58)
             }
             (crate::encounter::HIGH_QUEST, Some(QuestRank::High)) => {
-                ctx.retune_defense(116, 0.70, 0.52)
+                ctx.retune_defense(116, 0.70, 0.42)
             }
+            (11_010_017, Some(QuestRank::G)) => ctx.retune_defense(126, 0.40, 0.30),
             _ => {}
         }
     }
@@ -124,7 +126,30 @@ extern "C" fn hunter_hit(
 extern "C" fn battle_music(_: u16) -> u32 {
     1
 }
+static EVENTS: mhgu_sdk::session::SessionCallbacks = {
+    let events = mhgu_sdk::session::SessionCallbacks {
+        damage_reset: Some(network::clear_damage),
+        guarded: Some(crate::toxin::gu::guarded),
+        received: Some(network::receipt),
+        pouch: Some(crate::encounter::supply::save),
+        profile: None,
+        leave: None,
+        reset: None,
+        model: None,
+        rates: None,
+        contact: None,
+        reserved: None,
+    };
+    #[cfg(tenrou_gear)]
+    let events = crate::gear::callbacks(events);
+    events
+};
 pub extern "C" fn register() {
+    let events = unsafe { mhgu_sdk::session::subscribe(&EVENTS) };
+    if events == Some(false) {
+        forge::log::prelude::error!("No.55 rejected by SessionEventsV1");
+        return;
+    }
     if let Err(e) = mhfz_sdk::monster::register_port(&DEF) {
         forge::log::prelude::error!("No.55 species error {e:?}");
         return;
@@ -134,10 +159,13 @@ pub extern "C" fn register() {
     crate::zenith::install();
     combat::install();
     launch::install();
-    if mhgu_sdk::combat::damage::observe_hunter_damage(damage) {
-        network::install();
-    } else {
+    #[cfg(tenrou_gear)]
+    crate::gear::install();
+    if !mhgu_sdk::combat::damage::observe_hunter_damage(damage) {
         forge::log::prelude::warn!("No.55 hunter damage observer unavailable");
+    }
+    if events.is_none() {
+        compat::install();
     }
     if !mhgu_sdk::sound::bgm::register(port::SPECIES, c"sound\\bgm\\em\\bgm_em114_00", battle_music)
     {
@@ -148,6 +176,7 @@ pub extern "C" fn register() {
 
 // The three quests spawn a single em114. Avoid attribution on mixed spawns.
 extern "C" fn damage(hit: &mhgu_sdk::combat::damage::HunterDamage) {
+    compat::observed(hit);
     if hit.kind == port::SPECIES {
         if hit.local
             && (hit.source.is_none() || matches!(hit.source.get(), Some((0x314b5346, 518 | 525))))
@@ -221,9 +250,9 @@ extern "C" fn destroyed(actor: u32) {
     if ACTORS.with(|all| all.remove(&actor).is_some() && all.is_empty()) {
         let banks = combat::release_sounds();
         let motion = u8::from(crate::zenith::release());
-        let (live, pulses) = crate::units::pending();
+        let (live, pulses, peak, stale) = crate::units::finish();
         forge::log::prelude::info!(
-            "[em114-return] bank=source stopped={stopped} tracked={live} pulses={pulses} srqr={banks} lmt={motion}"
+            "[em114-return] bank=source stopped={stopped} tracked={live} pulses={pulses} srqr={banks} lmt={motion} peak={peak} stale={stale}"
         );
     }
 }
@@ -238,7 +267,7 @@ extern "C" fn created(ctx: &mut MonsterContext<'_>) {
     } else {
         "script"
     };
-    forge::log::prelude::info!("[em114-ai] mode={mode} build=11.3.0 tempo=1.02 pose100=8");
+    forge::log::prelude::info!("[em114-ai] mode={mode} build=11.5.0 tempo=1.02 pose100=8");
     // Allocate and sort the marker lists outside the visible descent.
     // Each list is cached once, even between consecutive hunts.
     for &clip in ai::clips(ai::OPENER).iter().chain(&[7, 31]) {

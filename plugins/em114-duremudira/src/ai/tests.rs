@@ -743,3 +743,27 @@ fn aliases_and_casts_cannot_turn_the_hd_table_into_classic() {
         assert_eq!(b.phase, 1);
     }
 }
+
+#[test]
+fn returning_hunter_does_not_reset_an_hd_jump_or_bypass_a_health_request() {
+    for mut b in [Brain::new(false), Brain::new(true), Brain::classic()] {
+        b.observe_seeded(OPENER, 4732);
+        b.observe(IDLE);
+        for slot in home::TURN..home::JUMP {
+            let mut owner = b;
+            owner.observe(slot);
+            let mut heir = Brain::default();
+            heir.restore(owner.packed());
+            let custom = owner.enhanced() || owner.is_classic();
+            for ready in [owner, heir] {
+                for present in [false, true] {
+                    let next = if custom && present { IDLE } else { home::JUMP };
+                    assert_eq!(ready.resume_home(slot, 15000, 30000, present), next);
+                    assert_eq!(ready.resume_home(slot, 14999, 30000, present), HEALTH);
+                    assert_eq!(ready.resume_home(slot, 0, 30000, present), IDLE);
+                    assert_eq!(ready.packed(), owner.packed());
+                }
+            }
+        }
+    }
+}

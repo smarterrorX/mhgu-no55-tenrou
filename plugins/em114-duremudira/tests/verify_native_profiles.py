@@ -11,22 +11,10 @@ ROWS = [11,11,8,10,15,0,15,9,11,13,13,9,9,10,8]
 LABELS = ['铁剑','猎人匕首','铁锤','铁长枪','十字重弩',None,'猎枪','铁刀','铁斧',
           '铁铳枪','强力猎弓','双短剑','铁号角','铁刺刀','精锐讨伐队盾斧']
 
-def wire(elf, sdk, plugin, native, romfs):
+def wire(elf, sdk, plugin, native, romfs, mode="wid2"):
     g, api, roster = prepare(elf,sdk,native)
     TenrouGame.prepare(g,{WRITE,READ})
-    # The stock fixture's second detour targets the bare retail prologue.
-    # Forge chains a later plugin to the previous detour. Reproduce that
-    # behaviour so 202894 still runs the shipped SDK's WID1 decoder.
-    previous=g.hook
-    def chain(ret,addr,detour,saved):
-        prior=g.hooks.get(addr)
-        result=previous(ret,addr,detour,saved)
-        if prior and saved and addr in (0x202894,0x307F18,0x2776D4,0x273BE0):
-            g.put(saved,prior)
-        return result
-    g.hook=chain
-    boot(g,plugin,0x5000000)
-    g.hook=previous
+    boot(g, plugin, 0x5000000)
     raw = TenrouGame(elf)
     from verify_equipment_registry import install_fake_heap
     install_fake_heap(raw)
@@ -79,7 +67,7 @@ def wire(elf, sdk, plugin, native, romfs):
     def show(blob,kind):
         obj=decode(raw,blob)
         carrier=struct.unpack_from('<I',obj,36)[0]
-        assert carrier==((7+kind)|(ROWS[kind]<<16)),(kind,hex(carrier),obj[1436:1468])
+        assert carrier&~0x8000==((7+kind)|(ROWS[kind]<<16)),(kind,hex(carrier),obj[1436:1468])
         return obj
     def named(hello,item,kind):
         # Real guild rooms can populate the temporary owner even for a human.
@@ -102,16 +90,127 @@ def wire(elf, sdk, plugin, native, romfs):
             src[pos]=val
             dst=decode(raw,send(bytes(src)))
             assert dst[1436:1468]==entries[0][0] and dst[36:40]==src[36:40]
+    def labels(value):
+        first,second=value
+        return first.ljust(32,b'\0')+second.ljust(32,b'\0')
+    def named_roundtrip(item,kind,i,level,first):
+        # GU sends two 32-byte temporary strings. The receiving SDK still
+        # validates the original WID1 session, serial, profile and jewels.
+        names=labels([(b'Alpha',b'Alpha'),('天廊'.encode(),b'Player'),(b'A'*17,b'A'*17)][i])
+        before=bytes(g.cpu.mem_read(local,1376))
+        g.cpu.mem_write(local+1300,names)
+        def roundtrip(record,announced):
+            payload=send(record)
+            stock=show(payload,kind)
+            # The GU bit 15 in the low half is independent of class/row.
+            assert stock[36:38]==record[36:38]
+            assert stock[1422:1426]==b'WIDN'
+            assert stock[1404:1422]+bytes(14)+stock[1436:1454]+bytes(14)==names
+            assert struct.unpack_from('<H',stock,1454)[0]==announced
+            return decode(g,payload)
+        try:
+            if first:
+                for owner in (b'x'*24+bytes(8),b'Name'+bytes(20)+b'occupied'):
+                    busy=labels((b'Hunter',owner))
+                    g.cpu.mem_write(local+1300,busy)
+                    base=show(send(broadcast()[0]),kind)
+                    assert base[1404:1468]==busy
+                    assert bytes(g.cpu.mem_read(local+1300,64))==busy
+                g.cpu.mem_write(local+1300,names)
+            first_packet=roundtrip(broadcast()[0],0)
+            if first:
+                receive(first_packet)
+            def directed():
+                g.run(0x202764,process,local,0,1,count=12_000_000)
+                return roundtrip(sent[-1],item)
+            if first:
+                corrupted=bytearray(directed())
+                corrupted[1467]^=1
+                receive(bytes(corrupted))
+                g.run(0xDB7E0,peer+24,until=0xDB81C)  # GU retail data lookup, no extension bound
+            record=directed()
+            assert struct.unpack_from('<I',record,36)[0]&~0x8000==((7+kind)|(1<<16))
+            receive(record)
+            assert g.run(0xDB7E0,peer+24)==level['attack'],(item,i,g.logs[-3:])
+            assert bytes(g.cpu.mem_read(peer+1300,64))==names
+            if first:
+                receive(first_packet)
+                assert g.run(0xDB7E0,peer+24)==level['attack']
+                assert bytes(g.cpu.mem_read(peer+1300,64))==names
+            assert bytes(g.cpu.mem_read(local+1300,64))==names
+        finally:
+            g.cpu.mem_write(local+1300,before[1300:1364])
+        assert bytes(g.cpu.mem_read(local,1376))==before
+    def wid2(item,kind,i,level,first):
+        # Armor union only. No byte of either name belongs to a high-ID weapon.
+        # One legal GU Lv.1 row remains usable by an unmodified game.
+        original=bytes(g.cpu.mem_read(local,1376))
+        names=labels([(b'Alpha',b'Alpha'),('天廊'.encode(),b'Player'),
+                      (b'Hunter',b'Named player with a long label')][i])
+        slots=range(1,6)
+        def check(record):
+            blob=send(record)
+            stock=decode(raw,blob)
+            member=decode(g,blob)
+            header=struct.unpack_from('<I',stock,36)[0]
+            assert header&~0x8000==((7+kind)|(1<<16)),(item,kind,hex(header))
+            assert stock[36:40]==member[36:40]==record[36:40]
+            assert stock[1404:1468]==member[1404:1468]==names
+            places=[48+44*s for s in slots if member[48+44*s:52+44*s]==b'WID2']
+            assert len(places)==1,(item,places)
+            at=places[0]
+            assert stock[at:at+24]==member[at:at+24]==record[at:at+24]
+            assert struct.unpack_from('<H',member,at+10)[0]==item
+            assert member[at+12]==i and member[at+13]&127==kind
+            return member,at
+        try:
+            g.cpu.mem_write(local+1300,names)
+            hello,at=check(broadcast()[0])
+            if first:
+                bad=bytearray(hello)
+                bad[at+20]^=1
+                receive(bytes(bad))
+                g.run(0xDB7E0,peer+24,until=0xDB81C)
+            else:
+                receive(hello)
+                assert g.run(0xDB7E0,peer+24)==level['attack'],(item,i,'broadcast')
+            g.run(0x202764,process,local,0,1,count=12_000_000)
+            direct,pos=check(sent[-1])
+            receive(direct)
+            assert bytes(g.cpu.mem_read(packet+pos,24))==bytes(24)
+            assert g.run(0xDB7E0,peer+24)==level['attack'],(item,i,'unicast')
+            assert bytes(g.cpu.mem_read(peer+1300,64))==names
+            if first:
+                receive(hello)
+                assert g.run(0xDB7E0,peer+24)==level['attack']
+            assert bytes(g.cpu.mem_read(local+1300,64))==names
+        finally:
+            g.cpu.mem_write(local+1300,original[1300:1364])
+        assert bytes(g.cpu.mem_read(local,1376))==original
+
     first=True
+    first_named=True
+    assert mode in ("wid2","all","named","blank")
+    checked=0
     for item,(kind,w) in roster.items():
         if kind>=15:continue
         b=(romfs/f'nativeNX/chS/table/weapon{kind:02}MsgData_chS.gmd').read_bytes()
         names=b[41+struct.unpack_from('<I',b,36)[0]:].decode().split('\0')[::6]
         assert names[ROWS[kind]]==LABELS[kind]
         for i,level in enumerate(w['levels']):
+            checked+=1
             g.files[SAVE]=character_save({},equipment=item,upgrade=i)
             select_character(g,0)
             assert g.run(0xDB7E0,local+24)==level['attack']
+            if mode=='wid2':
+                wid2(item,kind,i,level,first)
+                first=False
+                continue
+            if mode!='blank':
+                named_roundtrip(item,kind,i,level,first_named)
+                first_named=False
+            if mode=='named':
+                continue
             before=bytes(g.cpu.mem_read(local,1376))
             hello=broadcast()[0]
             assert hello[1440:1444]==b'WID1' and not any(hello[1454:1456])
@@ -127,13 +226,22 @@ def wire(elf, sdk, plugin, native, romfs):
             payload=send(full)
             show(payload,kind)
             decoded=decode(g,payload)
-            assert struct.unpack_from('<I',decoded,36)[0]==((7+kind)|(1<<16))
+            assert struct.unpack_from('<I',decoded,36)[0]&~0x8000==((7+kind)|(1<<16))
             receive(decoded)
             assert g.run(0xDB7E0,peer+24)==level['attack'],(item,i,g.logs[-3:])
             assert bytes(g.cpu.mem_read(local,1376))==before
-        print(item,'Lv1-3',LABELS[kind],'WID1 restored',flush=True)
-    print('17 native weapons, 51 broadcast and 51 directed packets. GU reader, matching SDK/plugin reader. 136 named or unrelated profile checks.')
+        print(item,'Lv1-3','GU row 1' if mode=='wid2' else LABELS[kind],mode,'restored',flush=True)
+    if mode=='wid2':
+        assert checked==126
+        print("WID2: 42 native weapons x 3 levels, broadcast and unicast, GU Lv.1, original names, mismatch and stale update OK")
+        return
+    if mode!='named':
+        print('42 native weapons, 126 broadcast and 126 directed packets. GU reader, matching SDK/plugin reader. 336 named or unrelated profile checks.')
+    if mode!='blank':
+        print(f'WIDN: {checked} named profiles, GU carrier, SDK levels, visible names, mismatched definition and delayed announcement checked.')
 
 if __name__=='__main__':
-    a=replay_parser(__doc__,'native','sdk','plugin','romfs').parse_args()
-    wire(a.elf.read_bytes(),a.sdk,a.plugin,a.native,a.romfs)
+    parser=replay_parser(__doc__,'native','sdk','plugin','romfs')
+    parser.add_argument('--mode',choices=('wid2','blank','named','all'),default='wid2')
+    a=parser.parse_args()
+    wire(a.elf.read_bytes(),a.sdk,a.plugin,a.native,a.romfs,a.mode)

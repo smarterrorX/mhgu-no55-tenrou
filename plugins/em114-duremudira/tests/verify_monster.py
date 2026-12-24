@@ -160,21 +160,28 @@ def rgba8(tex, x, y):
     return unpack_from("<4B", tex, 20 + 4 * levels + 512 * gob + offset)
 
 
-def skin_colors(textures, studio):
+HIGH_DETAIL = {0, 9, 12, 13, 15, 16, 21, 24, 27}
+
+
+def skin_colors(textures, studio, compact):
     def pixel(index, x, y):
-        scale = 2 if studio and index < 30 and index % 3 != 2 else 1
+        scale = 2 if studio and index < 30 and index % 3 != 2 and (not compact or index in HIGH_DETAIL) else 1
         return rgba8(textures[rf"enemy\em114\em114_00\tex\em114_00_{index:02}"], x*scale, y*scale)
 
-    # Hash only the 18 authored data planes (all mip levels). Mixing LTS1
-    # and the new version or altering only one normal map fails this check.
+    # Full archives include 18 revised data planes. For the reduced profile
+    # cover both cutouts and their normal planes as well.
     refined = False
     if studio:
         digest = sha256()
-        for i in range(27):
+        for i in range(30 if compact else 27):
             if i % 3 != 2:
                 digest.update(textures[rf"enemy\em114\em114_00\tex\em114_00_{i:02}"])
-        refined = digest.hexdigest() == "164e3390fa91f5b51c63c625f4ee4af7d5cd9648c84102ca76ebe3af8fd3c00b"
-        assert refined or digest.hexdigest() == "ef67f41a1c394390ba033ea389b0c133c9c2ef4c6a3cb9940f73479cddd08089"
+        if compact:
+            assert digest.hexdigest() == "bc8d8ac19697a9ccdefc936a2d1286c796f11a179289ba83eddb6859066ae60d"
+            refined = True
+        else:
+            refined = digest.hexdigest() == "164e3390fa91f5b51c63c625f4ee4af7d5cd9648c84102ca76ebe3af8fd3c00b"
+            assert refined or digest.hexdigest() == "ef67f41a1c394390ba033ea389b0c133c9c2ef4c6a3cb9940f73479cddd08089"
     projected = {
         (0, 50, 50): (105, 95, 110, 255),
         (0, 25, 5): (135, 136, 167, 255),
@@ -290,11 +297,12 @@ def hd_surface(model, mrl, textures):
     signed = model[vertices+15:indices:28]
     assert sha256(signed).hexdigest() == orientation
     assert u32(mrl, 12) == 37
+    compact = studio and (u32(textures[r"enemy\em114\em114_00\tex\em114_00_01"], 8) >> 19) == 512
     for index in range(36):
         tex = textures[rf"enemy\em114\em114_00\tex\em114_00_{index:02}"]
         packed = u32(tex, 8)
         wh, levels = (64, 7) if index in (31, 32, 34, 35) else (512, 10)
-        if studio and index < 30 and index % 3 != 2:
+        if studio and index < 30 and index % 3 != 2 and (not compact or index in HIGH_DETAIL):
             wh, levels = 1024, 11
         assert (packed >> 19, (packed >> 6) & 8191, packed & 63) == (wh, wh, levels)
         assert tex[13] == 7 and len(tex) == 20 + levels*4 + u32(tex, 16)
@@ -323,7 +331,7 @@ def hd_surface(model, mrl, textures):
             assert refs[0x22660374] == 3 * slot + 1 and refs[0x0ED1B385] == 3 * slot + 2
         else:
             assert row[3] == 0xD3B1D18E and 0x22660374 not in refs and refs[0x0ED1B385] == 36
-    skin_colors(textures, studio)
+    skin_colors(textures, studio, compact)
     print(f"HD: {triangles} triangles, 23 normal-mapped materials, 10 overlays, valid weights and tangent frames.")
 
 

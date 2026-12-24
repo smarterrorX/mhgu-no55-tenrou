@@ -102,6 +102,7 @@ class Guard(unittest.TestCase):
         self.table = self.root / "data/romfs/nativeNX/table/decoData.deco"
         self.table.parent.mkdir(parents=True)
         self.table.write_bytes(struct.pack("<fI", 1, 2) + bytes([2,0,0,0,0,1,0,0,0,0]))
+        self.kind = 16
         self.row = {"id": 50111, "levels": [{"slots": 1}, {"slots": 3}]}
         self.box = {"next_id": 4, "equipped": 1,
                     "instances": {"1": {"equipment": 50111, "upgrade": 1, "decorations": [2638, 2639]},
@@ -112,7 +113,7 @@ class Guard(unittest.TestCase):
 
     def audit(self):
         self.player.write_text(json.dumps(self.doc), encoding="utf8")
-        self.weapon.write_text(json.dumps({"weapon": 16, "equipments": [self.row]}), encoding="utf8")
+        self.weapon.write_text(json.dumps({"weapon": self.kind, "equipments": [self.row]}), encoding="utf8")
 
         def snapshot():
             return {p: p.read_bytes() for p in self.save.rglob("*") if p.is_file()}
@@ -142,6 +143,56 @@ class Guard(unittest.TestCase):
         old["data"]["inventory"]["sets"]["11"]["instance"] = 5
         self.player.with_name("mhgu-sdk-2.json").write_text(json.dumps(old), encoding="utf8")
         self.blocked("配装")
+
+    def test_v3_accessory_bits_and_kind(self):
+        self.doc["version"] = 3
+        for kind, name, allowed in [(4, "heavy_bowgun", {0, 4, 8, 12, 16, 24}),
+                                    (6, "light_bowgun", {0, 2, 4, 8, 10, 12})]:
+            self.kind = kind
+            self.assertEqual({v for v in range(256) if save_guard.valid_parameters(kind, {name: v})}, allowed)
+            for flags in (min(allowed), max(allowed)):
+                self.box["instances"]["1"]["parameters"] = {name: flags}
+                result = self.audit()
+                self.assertFalse(result["blockers"])
+                self.assertEqual(result["characters"][0]["version"], 3)
+            self.kind = 10 - kind
+            self.blocked("武器类别")
+
+    def test_v3_kinsect_bytes_and_bounds(self):
+        self.doc["version"] = 3
+        self.kind = 13
+        insect = [31, 17, 19, 19, 19] + [255] * 17
+        self.box["instances"]["1"]["parameters"] = {"kinsect": insect}
+        self.assertFalse(self.audit()["blockers"])
+        for i, v in [(0, 0), (0, 32), (1, 18), (2, 20), (3, 20), (4, 20), (21, 256), (9, True)]:
+            bad = list(insect)
+            bad[i] = v
+            self.box["instances"]["1"]["parameters"] = {"kinsect": bad}
+            self.blocked("武器类别")
+        for params in ({"kinsect": insect[:-1]}, {"kinsect": insect, "extra": 0}, {}, 1, "bad"):
+            self.box["instances"]["1"]["parameters"] = params
+            self.blocked("武器类别")
+
+    def test_v3_header_cannot_be_downgraded(self):
+        self.doc["version"] = 3
+        self.blocked("缺少带参数")
+        self.kind = 4
+        self.box["instances"]["1"]["parameters"] = {"heavy_bowgun": 4}
+        self.doc["version"] = 2
+        self.blocked("版本不符")
+        self.doc["version"] = 3
+        self.box["instances"]["3"]["parameters"] = {"light_bowgun": 8}
+        self.blocked("原生实例")
+
+    def test_v3_unsupported_legacy_installer_stops(self):
+        import equipment_setup
+        self.doc["version"] = 3
+        self.kind = 4
+        self.box["instances"]["1"]["parameters"] = {"heavy_bowgun": 4}
+        self.assertFalse(self.audit()["blockers"])
+        with patch.object(save_guard, "save_location", return_value=self.save):
+            with self.assertRaisesRegex(ValueError, "V3"):
+                equipment_setup.check_saves(self.root, [self.weapon])
 
     def test_missing_weapon(self):
         self.row["id"] += 1

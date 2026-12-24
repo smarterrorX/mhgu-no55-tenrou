@@ -1,5 +1,6 @@
 //! No.55 only. Native GU damage, KO buildup, control timers and transitions.
 use super::{ai, port, state};
+use crate::wire::rage::{Rage, TAG as RAGE_TAG};
 use mhgu_sdk::monster::{
     ActionDecision, ActionId, BehaviorEvent, TransitionMode, ailments::HitAilment,
     context::MonsterContext, network::Words,
@@ -8,7 +9,6 @@ use mhgu_sdk::monster::{
 const STUN: ActionId = ActionId::new(10, 32);
 const FLINCH: ActionId = ActionId::new(10, 7);
 const FLINCH_FRAMES: f32 = 8.;
-const RAGE_TAG: u32 = 0xe755_0000;
 
 #[derive(Default)]
 pub(super) struct State {
@@ -21,8 +21,7 @@ pub(super) struct State {
     recovered: bool,
     buildup: u16,
     serial: u16,
-    newest: [Option<u16>; 4],
-    remote: Option<(u8, u32, u16, f32)>,
+    remote: Rage,
 }
 
 impl State {
@@ -38,24 +37,14 @@ impl State {
         ]
     }
 
-    pub(super) fn receive(&mut self, peer: u8, words: Words) {
-        let [head, hp, buildup, timer] = words;
-        let serial = head as u16;
-        let frames = f32::from_bits(timer);
-        let Some(fence) = self.newest.get_mut(usize::from(peer)) else {
-            return;
-        };
-        if head & 0xffff_0000 != RAGE_TAG
-            || hp == 0
-            || buildup > u32::from(port::RAGE_THRESHOLD)
-            || !(0.0..=port::RAGE_FRAMES).contains(&frames)
-            || (buildup > 0 && frames > 0.)
-            || fence.is_some_and(|old| serial.wrapping_sub(old) as i16 <= 0)
-        {
-            return;
-        }
-        *fence = Some(serial);
-        self.remote = Some((peer, hp, buildup as u16, frames));
+    pub(super) fn receive(&mut self, peer: u8, words: Words, maximum: u32) {
+        self.remote.receive(
+            peer,
+            words,
+            maximum,
+            port::RAGE_THRESHOLD,
+            port::RAGE_FRAMES,
+        );
     }
 }
 
@@ -84,27 +73,34 @@ pub(super) fn rage(
     dt: f32,
     previous: Option<(Option<u8>, bool)>,
 ) -> bool {
+    let health = ctx.health();
+    let owner = ctx.network_controller();
     if !ctx.locally_owned() {
         state(ctx, |s| {
             s.reactions.buildup = 0;
             s.reactions.pending = None;
             s.reactions.permit = false;
-            if let Some((_, _, _, left)) = &mut s.reactions.remote {
-                *left = (*left - dt).max(0.);
-            }
+            s.reactions.remote.advance(owner, health.1, dt);
         });
         return false;
     }
     if let Some((Some(from), false)) = previous {
-        let hp = ctx.health().0;
-        let incoming = state(ctx, |s| s.reactions.remote.take());
-        if let Some((peer, expected, progress, left)) = incoming
-            && from == peer
-            && expected == hp
+        let incoming = state(ctx, |s| {
+            let r = &mut s.reactions.remote;
+            r.advance(Some(from), health.1, dt);
+            r.take(from, health)
+        });
+        if let Some((progress, left)) = incoming
+            && owner.is_some_and(|seat| seat < 4 && seat != from)
         {
-            if ctx.is_enraged() && left > 0. {
-                ctx.start_enrage(left);
-            } else if !ctx.is_enraged() && left == 0. {
+            // E7 can precede the native flag. Restore only a live timer
+            // from the outgoing owner, never a full-duration second rage.
+            if left > 0. && ctx.start_enrage(left) {
+                state(ctx, |s| s.reactions.buildup = 0);
+                forge::log::prelude::info!("[em114-rage] inherited={from} frames={left}");
+                return true;
+            }
+            if !ctx.is_enraged() && left == 0. {
                 state(ctx, |s| {
                     s.reactions.buildup = s.reactions.buildup.max(progress)
                 });

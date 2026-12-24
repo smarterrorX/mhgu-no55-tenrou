@@ -20,23 +20,21 @@ def extension(g,api,kind):
     g.cpu.mem_write(style + 16, b"\1")
     assert g.run(g.get(api), descriptor, style, group, name, 0) == 0
 
-def prepare(elf,sdk,native):
+def prepare(elf,sdk,native,extra_hooks=()):
     g=boot(elf,character_save({}),order=())
     install_fake_heap(g)
-    hooks=set(HOOKS)|{0x19355C,0x19222C,0x1943D4,0x194408,0x19443C,0x194460,
+    hooks=set(HOOKS)|set(extra_hooks)|{0x19355C,0x19222C,0x1943D4,0x194408,0x19443C,0x194460,
         0x19A55C,0x19A4EC,0x19E180,0x19E0AC,0x199AE4,0xB84114}
     g.inline_hooks=g.inline_hooks|hooks
-    g.grid_hooks=g.grid_hooks|set(HOOKS)
+    g.grid_hooks=g.grid_hooks|set(HOOKS)|set(extra_hooks)
     roster={}
     for p in sorted((native/'table/equipment/weapon').glob('*/no55.json')):
         d=json.loads(p.read_bytes())
         g.romfs['app:/nativeNX/'+p.relative_to(native).as_posix()]=p.read_bytes()
         for w in d['equipments']:
             roster[w['id']]=(d['weapon'],w)
-    assert len(roster)==20
+    assert len(roster)==51
     g.romfs['app:/nativeNX/table/item/duremudira.json']=(native/'table/item/duremudira.json').read_bytes()
-    shared=PLUGIN.parent/'em110-supremacy-doragyurosu/materials.json'
-    g.romfs['app:/nativeNX/table/item/supremacy_doragyurosu.json']=shared.read_bytes()
     scene=g.alloc(256)
     g.put(0x188CA48,scene)
     g.cpu.mem_write(scene+165,b'\x08')
@@ -52,7 +50,7 @@ def prepare(elf,sdk,native):
             ptr=g.run(g.get(api+28),ident,tier)
             assert ptr and g.half(ptr)==level['attack'],(ident,tier,g.logs[-10:])
         assert not g.run(g.get(api+28),ident,3)
-    print('WPN9: all 60 level records registered; 20 Lv4 queries rejected.',flush=True)
+    print('WPN9: all 153 level records registered; 51 Lv4 queries rejected.',flush=True)
     manager=g.alloc(40032)
     g.put(0x1885B58,manager)
     local=manager+124
@@ -65,7 +63,7 @@ def prepare(elf,sdk,native):
     g.put(tables+4*97,pwl)
     g.stub(g.trampolines[0x13C630],lambda *_:1)
     assert g.run(0x13C630,tables)==1
-    assert g.get(pwl+100)==202
+    assert g.get(pwl+100) == 200 + sum(k == 0 for k, _ in roster.values()), g.get(pwl+100)
     # GU reads the stock kinsect model and level from sEquipData when
     # painting an insect glaive upgrade. No kinsect alteration is involved.
     g.put(g.get(0x1838BCC),tables)
@@ -120,9 +118,9 @@ def supplies(g,native):
         assert g.run(check,k)==1,k
         label=g.string(g.run(0xB84114,gmd,k*2))
         assert label==item['name']['chS'],(k,label)
-    assert g.run(check,21321)
-    print('ItemRegistry: medicine, 30 new items, 1 reused. Confirmed name of 34893.',flush=True)
-    stock={x['id'] for x in rows if x['id']!=30674}|{329,334,21321}
+    assert not g.run(check,21321)
+    print('ItemRegistry: medicine, 30 materials, no external ingredients. Confirmed name of 34893.',flush=True)
+    stock={x['id'] for x in rows if x['id']!=30674}
     positions={}
     for index,item in enumerate(sorted(stock)):
         addr=box+26+4*index
@@ -136,18 +134,19 @@ def main():
     cli.add_argument('--elf',type=Path,default=ROOT/'research/mhgu/main.elf')
     cli.add_argument('--from-kind',type=int,default=0)
     args=cli.parse_args()
-    # The upstream ARM fixture's fake heap never frees. Isolate the three
-    # independent classes from the native menu run.
+    # The upstream ARM fixture's fake heap never frees. Isolate each of the three
+    # routes to cover all 51 transactions in the same game menu.
     passed=0
-    for extended in (False, True):
-        passed+=trade(args,extended)
+    for line in range(3):
+        for extended in (False, True):
+            passed += trade(args, line, extended)
     print(f'{passed} forges and {2*passed} upgrades passed.')
     if args.from_kind==0:
-        assert passed==20
+        assert passed==51
 
-def trade(args,extended):
+def trade(args, line, extended):
     g,api,roster=prepare(args.elf.read_bytes(),args.sdk,args.native)
-    roster={i:(k,w) for i,(k,w) in roster.items() if (k>=16)==extended and k>=args.from_kind}
+    roster={i:(k,w) for i,(k,w) in roster.items() if (i-16700)//20 == line and (k>=16) == extended and k>=args.from_kind}
     positions=supplies(g,args.native)
     out=g.alloc(8)
     instance=g.get(api+16)
