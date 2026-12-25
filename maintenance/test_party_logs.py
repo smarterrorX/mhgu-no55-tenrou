@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from party_logs import compare
+from party_logs import compare, joint_debits
 
 
 def lobby(i, mode="classic"):
@@ -158,6 +158,66 @@ class LogAudit(unittest.TestCase):
         self.assertNotIn("survivors", result)
         self.assertIsNone(result["direct_hp"])
         self.assertNotIn("ledger", result)
+        self.assertTrue(result["review"])
+
+    def test_joint_durability_update(self):
+        for i, s in enumerate(self.raw):
+            owner = f"[em114-owner] ctrl=Some(0) owned={str(i == 0).lower()}\n"
+            self.raw[i] = s.replace("[1,2,3,", "[1,2,400,").replace("[em114-hit]", owner + "[em114-hit]")
+        result = self.run_case(ledger=True)
+        self.assertFalse(result["review"])
+        self.assertEqual(result["joint_debits"], [
+            dict(update=0, part=2, hunters=[0, 1, 2, 3], debit=400, reset=True)])
+
+    def test_repeated_owner_hit_and_distinct_parts_are_not_joint(self):
+        frame = dict(contacts=[[2, 1, 0, 19], [2, 2, 0, 25], [1, 3, 5, 2]], resets=[])
+        later = dict(contacts=[[3, None, 0, 2]], resets=[[0, 1]])
+        self.assertEqual(joint_debits([frame, later]), [])
+
+    def test_nonsimultaneous_recovery_does_not_join_the_debit(self):
+        frame = dict(contacts=[[2, 1, 1, 7]], resets=[], previous_receipts=[[0, None, 1, 3]],
+                     after_kill=[[3, 4, 1, 5]])
+        self.assertEqual(joint_debits([frame]), [])
+
+    def test_transport_ended_in_separate_rooms(self):
+        for i in [1, 2, 3]:
+            self.raw[i] = self.raw[i].replace(
+                "[hitsync]", "[ldn] connection to the host ended (reason 6)\n"
+                f"[em114-members] mask={1 << i}\n[hitsync]", 1)
+        result = self.run_case(ledger=True)
+        self.assertTrue(result["room"]["split"])
+        self.assertEqual(result["room"]["isolated_slots"], [1, 2, 3])
+        self.assertEqual(result["room"]["host_end_by_slot"], {1: [6], 2: [6], 3: [6]})
+        self.assertIsNone(result["ending_roster"])
+        self.assertIsNone(result["direct_hp"])
+        self.assertNotIn("ledger", result)
+
+    def test_one_station_lost_does_not_become_the_shared_outcome(self):
+        self.raw[2] = self.raw[2].replace(
+            "[hitsync]", "[ldn] connection to the host ended (reason 6)\n"
+            "[em114-members] mask=4\n[hitsync]", 1)
+        result = self.run_case(ledger=True)
+        self.assertFalse(result["room"]["split"])
+        self.assertIsNone(result["ending_roster"])
+        self.assertNotIn("survivors", result)
+        self.assertTrue(result["review"])
+
+    def test_transport_exit_after_death_does_not_change_battle(self):
+        self.raw[3] += "[ldn] connection to the host ended (reason 6)\n"
+        result = self.run_case()
+        self.assertEqual(result["ending_roster"], 15)
+        self.assertFalse(result["room"]["host_end_by_slot"])
+        self.assertFalse(result["review"])
+
+    def test_connection_failure_on_departing_client(self):
+        for i in [0, 2, 3]:
+            self.raw[i] = self.raw[i].replace("[hitsync]", "[em114-members] mask=13\n[hitsync]", 1)
+        self.raw[1] = self.raw[1].replace(
+            "[hitsync]", "[ldn] connection to the host ended (reason 6)\n[hitsync]", 1)
+        result = self.run_case()
+        self.assertEqual(result["ending_roster"], 13)
+        self.assertEqual(result["survivors"]["slots"], [0, 2, 3])
+        self.assertFalse(result["room"]["split"])
         self.assertTrue(result["review"])
 
     def test_despawn_after_failure(self):

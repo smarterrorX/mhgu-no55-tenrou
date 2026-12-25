@@ -6,12 +6,14 @@ import json
 from pathlib import Path
 import re
 import sys
+import zlib
 
 START = re.compile(r"\[em114-ai\] mode=(\w+) build=([\w.-]+)")
 RUN = re.compile(r"\[hpscale\] quest (\d+), (\d+) hunter")
 SNAP = re.compile(r"\[em114-hp\] ctrl=Some\((\d)\) owned=(true|false) hp=(\d+) "
                   r"mask=(\d+) stagger=\[([\d, ]+)\] parts=\[([\d, ]+)\]")
 LOCAL = re.compile(r"\[em114-hit\] hunter=(\d) local=true part=(\d+) amount=(\d+)")
+HOST_END = re.compile(r"\[ldn\] connection to the host ended \(reason ([0-6])\)")
 REPORT = re.compile(r"\[hitsync\] (shot|report) (\d+) sent: monster 0, damage (\d+)")
 APPLY = re.compile(r"\[hitsync\] report (\d+) from slot (\d+) applied: monster 0, damage (\d+)")
 
@@ -88,6 +90,18 @@ def release_ms(fight):
 
 
 MEMBERS = re.compile(r"\[em114-members\] mask=(\d+)")
+
+
+def room_evidence(seats, mask):
+    """Report only observed disconnects. Do not infer which peer caused them."""
+    loss = {s["slot"]: s["host_end"] for s in seats if s["host_end"]}
+    isolated = [s["slot"] for s in seats if s["members"][-1] == 1 << s["slot"]]
+    # Frozen logs of the other clients can make a disconnected station look
+    # like the last survivor. Its local HP is not authoritative for that room.
+    if mask is not None and any(mask & (1 << i) for i in loss):
+        mask = None
+    return mask, dict(host_end_by_slot=loss, isolated_slots=isolated,
+                      split=len(isolated) >= 2 and mask is None)
 
 
 def battle_roster(seats):
@@ -263,6 +277,20 @@ def part_ledger(fights):
     return frames
 
 
+def joint_debits(frames):
+    """Find several hunters in one durability update, not a wall-clock frame."""
+    rows = []
+    for n, frame in enumerate(frames):
+        for part in sorted({hit[2] for hit in frame["contacts"]}):
+            contacts = [hit for hit in frame["contacts"] if hit[2] == part]
+            hunters = sorted({hit[0] for hit in contacts})
+            if len(hunters) > 1:
+                rows.append(dict(update=n, part=part, hunters=hunters,
+                                 debit=sum(hit[3] for hit in contacts),
+                                 reset=any(i == part for i, _ in frame["resets"])))
+    return rows
+
+
 def compare(paths, index=-1, *, ledger=False):
     require(len(paths) == 4, "four logs are required in hunter slot order")
     sent, applied = Counter(), Counter()
@@ -309,15 +337,20 @@ def compare(paths, index=-1, *, ledger=False):
                           shots=sum(kind == "shot" for kind, *_ in emissions),
                           identified=bool(local or owner_slots), release_ms=release_ms(fight),
                           members=members,
+                          host_end=list(map(int, HOST_END.findall(fight, 0, cutoff))),
                           post_kill_rosters=despawn if death else [],
                           after_last_sample=[] if death else despawn,
                           resources_clear=len(exit_lines) == 2 and flags.get("tracked") == flags.get("pulses") == "0",
                           pub=bool(re.search(r"\[discord\] town 7\b", tail))))
-    mask = battle_roster(seats)
+    mask, room = room_evidence(seats, battle_roster(seats))
     survivors = [s for i, s in enumerate(end_states) if mask is None or mask & (1 << i)]
     hp = survivors[0][1]
     hp_from_contacts = max(0, seats[0]["initial"] - sum(s["direct"] for s in seats))
     reasons = []
+    if room["host_end_by_slot"]:
+        reasons.append("LDN host connection ended during combat")
+    if room["split"]:
+        reasons.append("multiple isolated rosters; no shared outcome")
     durations = [s["release_ms"] for s in seats if s["release_ms"] is not None]
     spread = max(durations) - min(durations) if len(durations) == 4 else None
     # Different frame rates and stalls can skew this. Flag for review only,
@@ -341,7 +374,7 @@ def compare(paths, index=-1, *, ledger=False):
             (all(s["resources_clear"] and s["pub"] for s in seats), "release or Flying Pub return unconfirmed")):
         if not good:
             reasons.append(label)
-    result = dict(mode=spec[0], build=spec[1], quest=spec[2], ending_roster=mask, clients=seats,
+    result = dict(mode=spec[0], build=spec[1], quest=spec[2], ending_roster=mask, room=room, clients=seats,
                 sent=sent.total(), applied=applied.total(), direct_hp=hp_from_contacts,
                 release_spread_ms=spread,
                 queued=sum(sum(r["queued"]) for s in seats for r in s["recovery"]),
@@ -371,6 +404,7 @@ def compare(paths, index=-1, *, ledger=False):
     elif ledger:
         try:
             result["ledger"] = part_ledger([fight for _, fight in entries])
+            result["joint_debits"] = joint_debits(result["ledger"])
             if result["ledger"][-1]["hp"] != hp:
                 reasons.append("last controller debit differs from final HP")
         except ValueError as exc:
@@ -386,7 +420,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         result = compare(args.logs, args.hunt, ledger=args.ledger)
-    except (ValueError, OSError, EOFError) as err:
+    except (ValueError, OSError, EOFError, zlib.error) as err:
         parser.error(str(err) if isinstance(err, ValueError) else "unreadable file or invalid gzip data")
     print(json.dumps(result, indent=2))
     sys.exit(1 if result["review"] else 0)
