@@ -38,11 +38,13 @@ def main():
     cli.add_argument("--emd", type=Path, help="add AI checks with expanded mhfemd and local Vita fixture")
     cli.add_argument("--workshop", action="store_true",
                      help="add dual-element, queued-contact and animated-weapon tests")
+    cli.add_argument("--reactions", action="store_true",
+                     help="add GU head KO tiers and native part-break windows")
     opts = cli.parse_args()
     if not __debug__:
         cli.error("run without -O")
     arm = (opts.tree, opts.sdk, opts.romfs)
-    if any((*arm, opts.sdt, opts.emd, opts.workshop)) and not all(arm):
+    if any((*arm, opts.sdt, opts.emd, opts.workshop, opts.reactions)) and not all(arm):
         cli.error("--tree, --sdk and --romfs are required together")
     start = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="tenrou-replay-") as temp:
@@ -80,6 +82,8 @@ def main():
     if opts.workshop:
         steps.extend((tests / f"verify_{name}.py", native, sdk, nro)
                      for name in ("queue", "venom", "fins"))
+    if opts.reactions:
+        steps.append((HERE / "verify_reactions.py", tree, sdk))
     if opts.sdt:
         steps.append((tests / "verify_timing.py", opts.sdt.resolve(strict=True),
                       "--native", native, "--sdk", sdk))

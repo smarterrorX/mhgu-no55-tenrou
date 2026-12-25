@@ -151,7 +151,7 @@ def expected(spec):
              "release.json", "shared.patch", ".gitignore", ".gitattributes", "maintenance/source.py",
              "maintenance/player.patch", "maintenance/party_logs.py", "maintenance/test_party_logs.py",
              "maintenance/verify_lobby.py", "maintenance/wid2-guest.patch", "maintenance/test_source.py",
-             "maintenance/verify_volley.rs", "maintenance/replay.py",
+             "maintenance/verify_volley.rs", "maintenance/replay.py", "maintenance/verify_reactions.py",
              "SOURCES.md", "VALIDATION.md"}
     files.update("maintenance/equipment/" + name for name in (
         "preflight.py", "contracts.json", "archive_layers.py", "legacy_levels.py", "weapon_archives.py", "stage_equipment.pyw",
