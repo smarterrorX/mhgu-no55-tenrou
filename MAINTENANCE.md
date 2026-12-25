@@ -38,6 +38,8 @@ if ($LASTEXITCODE -ne 0) { throw "预演失败，请检查提示中的路径和�
 
 ## 11.6.0 审查、独立编译和本地原表
 
+复核原包时使用 `v11.6.0` 的清单和脚本。继续开发时使用 `main` 的清单和脚本。当前维护版为 `11.6.0-maint.1`。上游基线变化后，即使运行代码相同，完整源码树也会变化。比较时请成对使用版本、基线、审查树和玩家树。
+
 上述预演只还原审查版。要恢复玩家兼容版，请在独立开发树从固定提交应用 `No55.patch`，或从审查树再叠加 `player-only.patch` 得到 `tree`。完整补丁与分拆补丁不能重复叠加。导出工具在临时索引中复核这两条路径。
 
 建议按天廊地图、通用会话、转换工具、怪物与任务、装备、侵灭与手部特效、高清与联机改进依次审查。地图可先独立构建。检查无注册时原有行为及回滚路径，避免私有兼容入口再次占用共享挂钩。独立 QuestIndex、装备助手与第三方包不进入这组 PR。准备合并前核对 [SOURCES.md](SOURCES.md)。
@@ -236,7 +238,7 @@ $Mods 指向待检查的 mods 目录，$FrontierPackage 直接包含剑王七个
 推荐在完整剑王工作树开发。在上游固定版本上建立独立分支，提交审查版和玩家适配层。待本轮验收完成后，返回本仓库，用 `--refresh` 收录源码。脚本读取完整工作区中白名单路径，验证正常后更新本地维护库，保留手动提交步骤。
 
 ```powershell
-py -3.12 -B maintenance/source.py ../no55-player --refresh 11.6.0
+py -3.12 -B maintenance/source.py ../no55-player --refresh 11.6.0-maint.1
 py -3.12 -B maintenance/source.py ../mhgu-mods
 git status --short
 git diff --stat
@@ -250,5 +252,5 @@ git diff --check
 - 在剑王历史所在仓库确认上游远端和分支，再执行 `git fetch upstream main`。远端名以本地配置为准。
 - 把原有雷番改动作为独立提交保留下来，从新的上游提交创建另一份工作树，将雷番提交逐个用 `git cherry-pick` 移植。解决冲突并复查新 SDK、内容编号、来源和资源生命周期。不要直接把两个无共同祖先的仓库合并。
 - 将通过审查的玩家改动提交到本地分支，再刷新维护库。上游固定提交必须是该分支的祖先。更新 `scope.json`，逐项核对新增、修改、复用模板以及玩家独有路径。用 `git diff --full-index --no-renames <review> <player> -- <player_modified 中的路径>` 更新 `maintenance/player.patch`，以 UTF-8 无 BOM 和 LF 保存。它只记录 `player_modified` 所列共用文件的差异，玩家独有文件由 `player_added` 列表控制。请根据清单复核数量，避免按旧版文件数截断。
-- 运行 `py -3.12 -B maintenance/source.py ../no55-next --refresh 11.6.0 --base <完整上游提交号>`。复核变更清单，再导出并将两棵树与实际编译的审查和玩家分支比对。暂不提交上游，先完成验收与授权核对。
+- 运行 `py -3.12 -B maintenance/source.py ../no55-next --refresh 11.6.0-maint.1 --base <完整上游提交号>`。复核变更清单，再导出并将两棵树与实际编译的审查和玩家分支比对。暂不提交上游，先完成验收与授权核对。
 - PR 预演在剑王历史的工作树内进行，运行 `git diff --cached` 查看全部改动。把公共接口、转换工具和怪物内容分开说明。整理测试证据时去掉设备名、角色名、绝对路径和存档。未决定提交前，停在本地审查步骤，无需点击网页上的创建请求按钮。

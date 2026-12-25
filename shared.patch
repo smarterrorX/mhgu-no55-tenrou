@@ -839,12 +839,12 @@ index c02c52d7ead694b9bec2194c75ca1f30e403d412..31a8d66ba280b12add0b80a927fdcf2d
  `--7z` 默认输出 `dist/mhgu边境-YYYYMMDDHHMM.7z`，也可指定文件或目录，并将根目录的 `CHANGELOG.md` 一并写入归档顶层。环境需有 `7zz`、`7z` 或支持 7zip 的 `bsdtar`。验收脚本检查合包目录的依赖、引用和加载顺序。交付压缩包时另解压到空目录，用 `diff -qr -x CHANGELOG.md dist/mods "$EXTRACTED_MODS"` 和 `cmp CHANGELOG.md "$EXTRACTED_MODS/CHANGELOG.md"` 比对文件树与更新日志。新增插件时同步修改合包清单和[验证器](../tools/tests/verify_packed_release.py)。
  
 diff --git a/docs/content-ids.md b/docs/content-ids.md
-index be466da89ee97459b5e95ce23872542998ce0b2f..17890d29dd827900a59d2d21fc867fa25ccd5746 100644
+index cdf2c096e54841fa612a643b42884dd8ae20da6f..596f1e5a2d843569efae107b578a5a519251ec56 100644
 --- a/docs/content-ids.md
 +++ b/docs/content-ids.md
 @@ -8,6 +8,8 @@
  
- [褪色者](../plugins/tarnished/equipment.json)使用独立类型 `w100` 和风格 ID `100`，图标槽为 `252`。碎星大剑占用全局武器装备 ID `40000`，与道具编号分别管理。
+ [褪色者](../plugins/tarnished/equipment.json)使用独立类型 `w100` 和风格 ID `100`，图标槽为 `252`。碎星大剑占用全局武器装备 ID `40000`，遗迹大剑占用 `40001`，与道具编号分别管理。
  
 +[天廊工房](../plugins/em114-duremudira/docs/weapons.md)占用 51 个稳定编号。16700、16740 分别加类型号为白皇冰和苍皇冰。16720 加类型号仅为旧装备读取和升级保留，模型复用同类苍皇冰。只占用 00–04、06–14、16–18 对应的编号。装备类型与升级信息仍从清单读取。
 +
@@ -852,7 +852,7 @@ index be466da89ee97459b5e95ce23872542998ce0b2f..17890d29dd827900a59d2d21fc867fa2
  
  [打包检查](../tools/weapon_ids.py)从所有源清单核对高编号占用，只用本次选中的清单验证派生关系。停用的编号在检查器中保留。已有型号改名、换模型或重新排序都不改变 ID。纯代码注册由运行时检查冲突。
 diff --git a/plugins/README.md b/plugins/README.md
-index 15b924f27863faeb7d836ac7906906314438b5fa..c2870f2d925c5a3805d1383049335d8f184b109c 100644
+index 80175d373b0613fa68279bfcf7cac154c7ea9e9e..f047bde2bcfac324b9acd20ee672fa8e439f2c46 100644
 --- a/plugins/README.md
 +++ b/plugins/README.md
 @@ -48,10 +48,11 @@
@@ -4121,7 +4121,7 @@ index 60f3cba8b06dde3f5a107395e10c8c74ee4b7943..8268824a18bb5be635c2a96c9ac936dd
          for plugin, expected in [("magnet-spike", [(4097, 8), (4098, 3)]),
                                   ("tonfa", [(4353, 8), (4354, 4)]),
 diff --git a/tools/tests/verify_packed_release.py b/tools/tests/verify_packed_release.py
-index dd39f6ecdb16671eed7b7c21744502ecdd24961f..2a52db9166b1781961578aa4058346f34e9331e4 100644
+index da746f7b1efcc2444dd1e7aeb9cf34b2b739014e..76812a020c81ee5d22ade781a796601158e835d8 100644
 --- a/tools/tests/verify_packed_release.py
 +++ b/tools/tests/verify_packed_release.py
 @@ -11,10 +11,10 @@ TOOLS = Path(__file__).resolve().parents[1]

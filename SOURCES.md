@@ -4,12 +4,12 @@
 
 | 项目 | 核对的版本 | 在本工程中的作用 |
 | --- | --- | --- |
-| 剑王及团队 [super-wzk/mhgu-mods](https://github.com/super-wzk/mhgu-mods) | [a3962a59](https://github.com/super-wzk/mhgu-mods/tree/a3962a59d60757236ab15fa850c5cabb38dc329c) | 上游源码和接口基准。沿用地图、怪物、资源工具及 SDK 框架。补丁修改上游路径，新会话接口供审查。试玩 ZIP 使用玩家已有 SDK。 |
+| 剑王及团队 [super-wzk/mhgu-mods](https://github.com/super-wzk/mhgu-mods) | [760e266c](https://github.com/super-wzk/mhgu-mods/tree/760e266c85c3eb27ed91533ee125d12742bcc40d) | 维护分支的上游源码和接口基准。玩家标签仍基于 [a3962a59](https://github.com/super-wzk/mhgu-mods/tree/a3962a59d60757236ab15fa850c5cabb38dc329c)。沿用地图、怪物、资源工具及 SDK 框架。补丁修改上游路径，新会话接口供审查。试玩 ZIP 使用玩家已有 SDK。 |
 | dongshu [MHGU-Frontier-Porting-Kit](https://github.com/ds1556648768-ux/MHGU-Frontier-Porting-Kit) | [55433995](https://github.com/ds1556648768-ux/MHGU-Frontier-Porting-Kit/tree/554339953609226bfccfb117246cab80e040e248) | 作为移植流程的对照，参考分层核验、资产预算和资源生命周期的思路。贴图分档、粒子实例校验、回位派生与射手末发均在本项目实现。本轮未合入该套件代码、二进制或对方交付的怪物资源。 |
 
 ## 剑王的许可
 
-[剑王原始声明](https://github.com/super-wzk/mhgu-mods/blob/a3962a59d60757236ab15fa850c5cabb38dc329c/LICENSE)覆盖其原创源码及文档。复制或分发适用 MIT 的软件或实质性部分时保留版权、许可及免责声明。[玩家说明](plugins/em114-duremudira/PLAY.md#上游源码声明)保留原文。将此声明一并带入需要它的分发物。使用上游模板不代表剑王认可本项目或已接受 PR。
+[剑王原始声明](https://github.com/super-wzk/mhgu-mods/blob/760e266c85c3eb27ed91533ee125d12742bcc40d/LICENSE)覆盖其原创源码及文档。复制或分发适用 MIT 的软件或实质性部分时保留版权、许可及免责声明。[玩家说明](plugins/em114-duremudira/PLAY.md#上游源码声明)保留原文。将此声明一并带入需要它的分发物。使用上游模板不代表剑王认可本项目或已接受 PR。
 
 ## 如需使用 dongshu 的实现
 

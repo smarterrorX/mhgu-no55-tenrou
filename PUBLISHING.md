@@ -1,6 +1,6 @@
 # 发布与授权边界
 
-本库用于公开审阅 No.55 源码和维护记录，暂不给维护者的新增内容添加统一开源许可。上游从 91fb909a 起加入 [MIT 许可与范围说明](https://github.com/super-wzk/mhgu-mods/blob/a3962a59d60757236ab15fa850c5cabb38dc329c/LICENSE)。[玩家说明](plugins/em114-duremudira/PLAY.md#上游源码声明)保留其原文。游戏资源不在上游 MIT 的范围内，第三方材料保留其自身条款。本库未替其他权利人授予新许可。
+本库用于公开审阅 No.55 源码和维护记录，暂不给维护者的新增内容添加统一开源许可。上游从 91fb909a 起加入 [MIT 许可与范围说明](https://github.com/super-wzk/mhgu-mods/blob/760e266c85c3eb27ed91533ee125d12742bcc40d/LICENSE)。[玩家说明](plugins/em114-duremudira/PLAY.md#上游源码声明)保留其原文。游戏资源不在上游 MIT 的范围内，第三方材料保留其自身条款。本库未替其他权利人授予新许可。
 
 每次更新主分支前复核以下项目。
 

@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT / "plugins/mhgu-sdk-runtime/tests"))
 from verify_weapon_ids import HOOKS, MANAGER, SAVE, api_for, boot, character_save, save_character, select_character
 from verify_equipment_registry import install_fake_heap, PWL_FNS, make_table_obj
 from verify_style import style_descriptor
-from verify_trade import A, B, DOWN, RIGHT, Facility, setup_items
+from verify_trade import A, B, DOWN, LEFT, RIGHT, Facility, setup_items
 
 def extension(g,api,kind):
     descriptor, name, group = g.alloc(8), g.alloc(16), g.alloc(48)
@@ -271,9 +271,16 @@ def trade(args, line, extended, *, sample=None):
             select_character(g,0)
         shop.open_upgrades()
         if sample:
-            # Select the newly placed instance instead of overwriting item 1.
-            g.cpu.mem_write(shop.owner+8380,bytes((slot%10,slot//10%10)))
-            g.cpu.mem_write(shop.owner+8384,struct.pack('<H',slot//100))
+            # Move through GU's cursor handler to refresh the highlighted
+            # weapon. A coordinate write alone leaves the previous row's
+            # upgrade state active when the equipped weapon is at max level.
+            page, cell = divmod(slot, 100)
+            row, col = divmod(cell, 10)
+            pos = shop.owner + 8380
+            g.cpu.mem_write(pos, bytes((col - 1 if col else 1, row)))
+            g.cpu.mem_write(pos + 4, struct.pack('<H', page))
+            shop.press(RIGHT if col else LEFT, repeat=True)
+            assert bytes(g.cpu.mem_read(pos, 2)) == bytes((col, row)) and g.half(pos + 4) == page
         for i in range(2):
             old,stocks=g.get(wallet),inventory()
             # GU shows a separate kinsect/weapon choice on the first glaive upgrade.
