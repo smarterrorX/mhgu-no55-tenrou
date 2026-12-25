@@ -11,7 +11,13 @@
 | [独立任务索引](separate/quest-index/README.md) | 可选的 GU 多语言任务预载过滤器，单独构建，单独回退 |
 | [开发与重放](MAINTENANCE.md) · [发布范围](PUBLISHING.md) | 本地验证、上游升级、PR 预演与发布边界 |
 
-## 11.6.0 双皇冰联机测试
+## 11.6.0 双皇冰 · 长期维护基线
+
+> **联机前必读**　四人请使用同一玩家包与配套运行时。建房人须留到全队回酒馆。控怪权可以在同一房间内交接，解散的房间无法由任务插件合并。当前多人记录来自本机独立客户端，跨电脑复测仍开放。
+
+[固定源码版本](https://github.com/smarterrorX/mhgu-no55-tenrou/tree/v11.6.0) · [验收与未完成项](VALIDATION.md) · [同局日志复核](MAINTENANCE.md#同一场四人任务的复核)
+
+玩家包 SHA-256 为 `aa2cf1b070396607359a4a24f2de3fb6502037a524be1381a28a7c03860bbc9d`。已持有相同摘要的 11.6.0 无需重装。GitHub 自动生成的源码归档与玩家包用途不同，不能将源码归档解压到游戏目录。
 
 本次基于剑王 [super-wzk/mhgu-mods](https://github.com/super-wzk/mhgu-mods/tree/a3962a59d60757236ab15fa850c5cabb38dc329c) 的 `a3962a59`。感谢剑王及上游贡献者。另参考 dongshu 的 [MHGU-Frontier-Porting-Kit](https://github.com/ds1556648768-ux/MHGU-Frontier-Porting-Kit/tree/554339953609226bfccfb117246cab80e040e248) 工作流程。本轮在原框架内实现改动，没有合入该套件的代码或资源。见[来源、许可及联系范本](SOURCES.md)和[实测范围](VALIDATION.md)。
 
