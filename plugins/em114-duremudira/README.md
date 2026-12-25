@@ -15,7 +15,7 @@
 
 ## 构建与验收
 
-`MHFZ_SDT` 指向本地解压的 `mhfsdt` 二进制表。从仓库根目录运行，按[构建说明](../../docs/build.md)准备 Forge、资源目录与本地 ELF。怪物的 `--vita` 默认为 `research/mhfz/eboot.bin.elf`，原生回放使用 `research/mhgu/main.elf` 和 Unicorn 2。雷番另从 PC 的 `sound/common01.snd` 读取第 35 号请求，见[毒雾声](docs/toxin.md#毒雾声)。生成资源留在各插件的 `dist` 与 `target`。
+`MHFZ_SDT` 指向本地解压的 `mhfsdt` 二进制表。从仓库根目录运行，按[构建说明](https://github.com/super-wzk/mhgu-mods/blob/b680452646e3dfb3bebf8b7130cb9c7a47307a11/docs/build.md)<!--no55-base-->准备 Forge、资源目录与本地 ELF。怪物的 `--vita` 默认为 `research/mhfz/eboot.bin.elf`，原生回放使用 `research/mhgu/main.elf` 和 Unicorn 2。雷番另从 PC 的 `sound/common01.snd` 读取第 35 号请求，见[毒雾声](docs/toxin.md#毒雾声)。生成资源留在各插件的 `dist` 与 `target`。
 
 怪物自带构建时的 EMD 选择表提取和校验。请使用支持 SessionEventsV1 的同版 SDK。启用工房时还需 QueuedContactV1 以便在网络快照前处理两条路线的毒积蓄。可选的 DUREMUDIRA_BLENDER 对原始模型做曲面细化，见[曲面与贴图](docs/geometry.md)。
 

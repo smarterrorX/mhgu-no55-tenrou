@@ -1,6 +1,6 @@
 # 天廊 m71
 
-天廊使用 [边境地图插件](../README.md) 和 [mhfz-stage-port](../../../tools/mhfz-stage-port/README.md)。本路线只连接入口与皇冰龙战斗区，省略随机楼层、机关和其他支线。任务清单使用 `"required_map": 71`，昼间为 `71`，夜间编码为 `171`。当前提供昼间资源，夜间查找回退到昼间。
+天廊使用 [边境地图插件](https://github.com/super-wzk/mhgu-mods/blob/b680452646e3dfb3bebf8b7130cb9c7a47307a11/plugins/frontier-maps/README.md)<!--no55-base--> 和 [mhfz-stage-port](https://github.com/super-wzk/mhgu-mods/blob/b680452646e3dfb3bebf8b7130cb9c7a47307a11/tools/mhfz-stage-port/README.md)<!--no55-base-->。本路线只连接入口与皇冰龙战斗区，省略随机楼层、机关和其他支线。任务清单使用 `"required_map": 71`，昼间为 `71`，夜间编码为 `171`。当前提供昼间资源，夜间查找回退到昼间。
 
 ## 区域与坐标
 
@@ -59,7 +59,7 @@ PC HD 的初始化槽 653 逐层调用 132、145、167 的实现。`10DD26E0` �
 
 ## 验收
 
-按[构建说明](../README.md#构建与安装)生成地图包后，在仓库根目录运行。
+按[构建说明](https://github.com/super-wzk/mhgu-mods/blob/b680452646e3dfb3bebf8b7130cb9c7a47307a11/plugins/frontier-maps/README.md#构建与安装)<!--no55-base-->生成地图包后，在仓库根目录运行。
 
 ```sh
 python3 plugins/frontier-maps/tests/verify_tenrou.py

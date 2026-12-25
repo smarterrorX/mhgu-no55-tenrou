@@ -7,6 +7,40 @@ from unittest.mock import patch
 import source
 
 
+class DocumentLinksTests(unittest.TestCase):
+    doc = "plugins/em/docs/build.md"
+    tracked = {"tools/build.py", "plugins/maps/README.md"}
+    pin = "9" * 40
+
+    def rewrite(self, source_data, publish):
+        return source.document_links(source_data, self.pin, self.tracked, publish=publish)
+
+    def test_publish_and_restore_only_upstream_links(self):
+        markdown = ("[构建](../../../tools/build.py) [地图](../../maps/README.md#地图)\n"
+                    "[本地](../mine.md) [外部](https://example.invalid/a)\n").encode()
+        source_data = {self.doc: markdown, "plugins/em/mine.md": b"# Hello\n",
+                       "code.rs": b"// [tool](./tools/build.py)\n"}
+        public = self.rewrite(source_data, True)
+        self.assertIn(f"/blob/{self.pin}/tools/build.py".encode(), public[self.doc])
+        self.assertIn("/maps/README.md#地图".encode(), public[self.doc])
+        self.assertEqual(public[self.doc].count(b"<!--no55-base-->"), 2)
+        self.assertIn(b"](../mine.md)", public[self.doc])
+        self.assertEqual(source_data["code.rs"], public["code.rs"])
+        self.assertEqual(source_data[self.doc], markdown)
+        self.assertEqual(public, self.rewrite(public, True))
+        self.assertEqual(source_data, self.rewrite(public, False))
+
+    def test_foreign_and_stale_pins_are_rejected(self):
+        public = self.rewrite({self.doc: b"[x](../../../tools/build.py)\n"}, True)
+        for token in (b"9" * 40, b"super-wzk", b"tools/build.py"):
+            with self.assertRaisesRegex(ValueError, "document link"):
+                self.rewrite({self.doc: public[self.doc].replace(token, b"stale")}, False)
+
+    def test_ordinary_absolute_link_is_never_rewritten(self):
+        data = {self.doc: f"[x](https://github.com/super-wzk/mhgu-mods/blob/{self.pin}/tools/build.py)\n".encode()}
+        self.assertEqual(data, self.rewrite(data, False))
+
+
 class RefreshTests(unittest.TestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory()

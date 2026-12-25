@@ -5,6 +5,7 @@ import ast
 import hashlib
 import json
 import os
+import posixpath
 import re
 import subprocess
 import tempfile
@@ -193,6 +194,36 @@ def refresh_files(spec, proposed):
     return len(writes)
 
 
+def document_links(files, base, tracked, *, publish):
+    """The standalone mirror omits unchanged files. Export restores the exact local links."""
+    prefix = f"https://github.com/super-wzk/mhgu-mods/blob/{base}/"
+    marker = "<!--no55-base-->"
+    links = re.compile(r"\]\(([^()\s#]+)(#[^()\s]*)?\)(" + marker + r")?")
+
+    def link(match):
+        target, anchor, marked = match.groups()
+        if publish:
+            if marked or not target.startswith(("./", "../")):
+                return match[0]
+            remote = posixpath.normpath(posixpath.join(parent, target))
+            if remote in files or remote not in tracked:
+                return match[0]
+            require(posixpath.relpath(remote, parent) == target, f"Noncanonical link in {name}")
+            return f"]({prefix}{remote}{anchor or ''}){marker}"
+        if not marked:
+            return match[0]
+        path = target.removeprefix(prefix)
+        require(path != target and path in tracked, f"Check upstream document link in {name}")
+        return f"]({posixpath.relpath(path, parent)}{anchor or ''})"
+
+    result = files.copy()
+    for name, data in files.items():
+        if name.endswith(".md"):
+            parent = posixpath.dirname(name) or "."
+            result[name] = links.sub(link, data.decode()).encode()
+    return result
+
+
 def stage(folder, files):
     for name, raw in files.items():
         put(folder, name, raw)
@@ -212,6 +243,8 @@ def replay(work, upstream, spec, refresh):
     require(paths.isdisjoint(tracked) and set(spec["modified"]) <= tracked, "Upstream path ownership changed")
     source = upstream if refresh else ROOT
     added = {k: load(source, k) for k in spec["added"]}
+    if not refresh:
+        added = document_links(added, base, tracked, publish=False)
     check_selector(added)
     quest = {k: load(ROOT, QUEST + k) for k in spec["quest"]}
     templates = {k: git(work, "show", f"{base}:{spec['template']}/{k}") for k in spec["reuse"]}
@@ -266,6 +299,10 @@ def replay(work, upstream, spec, refresh):
     meta = dict(base=base, tree=tree, patch_sha256=digest(patch),
                 review_tree=review_tree, review_sha256=digest(review), player_sha256=digest(delta),
                 added=len(paths), modified=len(actual), quest={k: digest(quest[k]) for k in sorted(quest)})
+    if refresh:
+        public = document_links(added, base, tracked, publish=True)
+        require(document_links(public, base, tracked, publish=False) == added, "Link round trip failed")
+        added = public
     return meta, patch, quest, shared, added, review, delta
 
 
