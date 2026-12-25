@@ -306,12 +306,51 @@ def replay(work, upstream, spec, refresh):
     return meta, patch, quest, shared, added, review, delta
 
 
+def trial(work, spec, candidate, meta, patch, review, delta):
+    """Check a descendant using only the disposable repository created by replay()."""
+    base = spec["base"]
+    require(re.fullmatch("[0-9a-f]{40}", candidate), "Provide a full upstream commit ID")
+    require(read(work, "cat-file", "-t", candidate) == "commit", "Expected a commit")
+    require(read(work, "merge-base", base, candidate) == base, "Upstream history diverged")
+    changed = set(read(work, "diff", "--no-renames", "--name-only", base, candidate).splitlines())
+    templates = {f"{spec['template']}/{name}" for name in spec["reuse"] + spec["quest_templates"]}
+    owned = set(spec["added"]) | {MONSTER + name for name in spec["reuse"]}
+    conflicts = changed & (templates | owned)
+    require(not conflicts, f"Review changed templates or occupied paths: {sorted(conflicts)}")
+
+    def compare(before, after):
+        # Retain file names, modes, whitespace and exact edits, ignoring blob IDs
+        # and hunk positions. Even a clean three-way merge can absorb a change.
+        diff = git(work, "diff", "--no-ext-diff", "--no-textconv", "--no-renames",
+                   "--no-color", "--unified=0", before, after)
+        return [line for line in diff.split(b"\n") if not line.startswith((b"index ", b"@@ "))]
+
+    def apply(payload):
+        git(work, "apply", "--quiet", "--cached", "--3way", "--whitespace=error", "-", data=payload)
+        git(work, "diff", "--cached", "--check", candidate)
+        return read(work, "write-tree")
+
+    git(work, "read-tree", candidate)
+    reviewed = apply(review)
+    player = apply(delta)
+    git(work, "read-tree", candidate)
+    require(apply(patch) == player, "Full and staged builds disagree")
+    require(compare(base, meta["review_tree"]) == compare(candidate, reviewed)
+            and compare(meta["review_tree"], meta["tree"]) == compare(reviewed, player)
+            and compare(base, meta["tree"]) == compare(candidate, player),
+            "Patch contents changed during upstream replay")
+    return dict(base=base, candidate=candidate, upstream_files=len(changed),
+                shared=sorted(changed & set(spec["modified"])),
+                review_tree=reviewed, player_tree=player)
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("upstream", type=lambda p: Path(p).resolve(), help="local mhgu-mods Git checkout")
     flags = cli.add_mutually_exclusive_group()
     flags.add_argument("--export", type=Path, help="write a new output directory")
     flags.add_argument("--refresh", metavar="VERSION", help="update source from a reviewed local checkout")
+    flags.add_argument("--trial", metavar="SHA", help="test both trees on a newer local upstream commit")
     cli.add_argument("--base", help="new upstream SHA, only with --refresh")
     cli.add_argument("--emd", type=Path, help="optional local unpacked mhfemd")
     args = cli.parse_args()
@@ -325,7 +364,14 @@ def main():
     else:
         check_scope(spec)
     with tempfile.TemporaryDirectory(dir=ROOT, prefix=".replay-") as tmp:
-        meta, patch, quest, shared, added, review, delta = replay(Path(tmp).resolve(), args.upstream, spec, args.refresh)
+        work = Path(tmp).resolve()
+        meta, patch, quest, shared, added, review, delta = replay(work, args.upstream, spec, args.refresh)
+        if args.trial is not None:
+            lock = json.loads(load(ROOT, "release.json"))
+            lock.pop("version")
+            require(meta == lock, "Verify the pinned release before trying a different commit")
+            print(json.dumps(trial(work, spec, args.trial, meta, patch, review, delta), indent=2))
+            return
     if args.refresh:
         changed = refresh_files(spec, {
             **added, "shared.patch": shared, "scope.json": encode(spec),

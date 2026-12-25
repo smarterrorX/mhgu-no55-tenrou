@@ -113,5 +113,70 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(source.git(self.root, "show", ":release.json"), b"{}\n")
 
 
+class UpstreamTrialTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work = Path(tmp.name)
+        source.git(self.work, "init", "-q", "--template=")
+        self.before = b"zero\n1\n2\n3\n4\n5\nend\n"
+        self.after = self.before.replace(b"end", b"review")
+        source.stage(self.work, {"shared": self.before, "model/link": b"unchanged\n"})
+        self.base = self.commit()
+        self.spec = dict(base=self.base, added=["new"], modified=["shared"],
+                         template="model", reuse=["link"], quest_templates=[])
+        source.stage(self.work, {"shared": self.after, "new": b"fresh\n"})
+        review = source.read(self.work, "write-tree")
+        source.stage(self.work, {"new": b"local\n"})
+        player = source.read(self.work, "write-tree")
+        self.meta = dict(review_tree=review, tree=player)
+        self.patches = [source.git(self.work, "diff", "--full-index", a, b)
+                        for a, b in [(self.base, player), (self.base, review), (review, player)]]
+
+    def commit(self, *parents):
+        tree = source.read(self.work, "write-tree")
+        return source.read(self.work, "-c", "user.name=Test", "-c", "user.email=local@example.invalid",
+                           "commit-tree", tree, *parents, "-m", "fixture")
+
+    def check(self, files, *, descendant=True):
+        source.git(self.work, "read-tree", self.base)
+        source.stage(self.work, files)
+        candidate = self.commit("-p", self.base) if descendant else self.commit()
+        return source.trial(self.work, self.spec, candidate, self.meta, *self.patches)
+
+    def test_same_file_different_lines(self):
+        top = self.before.replace(b"zero", b"alpha\nbeta")
+        result = self.check({"shared": top})
+        self.assertEqual(result["shared"], ["shared"])
+        for tree, value in [("review_tree", b"fresh\n"), ("player_tree", b"local\n")]:
+            self.assertEqual(source.git(self.work, "show", result[tree] + ":new"), value)
+            self.assertEqual(source.git(self.work, "show", result[tree] + ":shared"),
+                             top.replace(b"end", b"review"))
+
+    def test_absorbed_edit(self):
+        with self.assertRaisesRegex(ValueError, "Patch contents changed"):
+            self.check({"shared": self.after})
+
+    def test_shared_line_conflict(self):
+        with self.assertRaises((ValueError, source.subprocess.CalledProcessError)):
+            self.check({"shared": self.before.replace(b"end", b"upstream")})
+
+    def test_occupied_name_and_changed_template(self):
+        for path in ("new", "model/link"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "occupied paths"):
+                self.check({path: b"upstream\n"})
+
+    def test_divergence_or_revision_expression(self):
+        with self.assertRaises((ValueError, source.subprocess.CalledProcessError)):
+            self.check({"shared": self.before + b"fork\n"}, descendant=False)
+        with self.assertRaisesRegex(ValueError, "full upstream"):
+            source.trial(self.work, self.spec, "HEAD^", self.meta, *self.patches)
+
+    def test_no_substitution_of_player_layer(self):
+        self.patches[0] = self.patches[1]
+        with self.assertRaisesRegex(ValueError, "Full and staged"):
+            self.check({"upstream": b"new file\n"})
+
+
 if __name__ == "__main__":
     unittest.main()
