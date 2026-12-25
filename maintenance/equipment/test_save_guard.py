@@ -173,6 +173,33 @@ class Guard(unittest.TestCase):
             self.box["instances"]["1"]["parameters"] = params
             self.blocked("武器类别")
 
+    def test_compact_wcm1_records(self):
+        self.doc["version"] = 3
+        self.kind = 100
+        item = self.box["instances"]["1"]
+        for value in ([1], [0, 1], [0] * 7 + [255], [7, 0, 0]):
+            item["parameters"] = {"custom": value}
+            self.assertFalse(self.audit()["blockers"])
+            self.assertEqual(item["parameters"], {"custom": value})
+        for value in ([], [0], [0] * 8, [1] * 9, [True], [256], [-1], 1, "1", [None]):
+            item["parameters"] = {"custom": value}
+            self.blocked("武器类别")
+
+    def test_wcm1_never_disables_v3_or_native_guards(self):
+        import equipment_setup
+        self.box["instances"]["1"]["parameters"] = {"custom": [1]}
+        self.kind = 100
+        self.doc["version"] = 2
+        self.blocked("存档版本")
+        self.doc["version"] = 3
+        for self.kind in (0, 4, 6, 13, 15, True, 65536):
+            self.blocked("武器类别")
+        self.kind = 100
+        self.assertFalse(self.audit()["blockers"])
+        with patch.object(save_guard, "save_location", return_value=self.save):
+            with self.assertRaisesRegex(ValueError, "V3"):
+                equipment_setup.check_saves(self.root, [self.weapon])
+
     def test_v3_header_cannot_be_downgraded(self):
         self.doc["version"] = 3
         self.blocked("缺少带参数")

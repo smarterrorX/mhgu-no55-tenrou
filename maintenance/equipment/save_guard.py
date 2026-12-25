@@ -132,10 +132,15 @@ def catalog(paths):
 
 
 def valid_parameters(kind, params):
-    """Check the tagged GU 1.4 bytes used by the 92d91185 save reader."""
+    """Check the tagged GU and extension bytes used by the pinned V3 reader."""
     if not uint(kind) or type(params) is not dict or len(params) != 1:
         return False
     name, value = next(iter(params.items()))
+    if name == "custom":
+        # WCM1 stores up to eight bytes, omitting trailing zeroes. The
+        # controller owns their meaning. Never normalize or rewrite them.
+        return (16 <= kind < 65536 and isinstance(value, list) and 1 <= len(value) <= 8
+                and all(uint(n, 256) for n in value) and any(value))
     if kind == 13:
         return (name == "kinsect" and isinstance(value, list) and len(value) == 22
                 and all(uint(n, 256) for n in value) and 0 < value[0] < 32
@@ -219,7 +224,7 @@ def inspect(data, version, bank, levels, costs, warn):
         if item.get("parameters") is not None:
             require(version == 3, f"实例 {ident} 含有与存档版本不符的 V3 参数")
             kind, _ = levels[item["equipment"]]
-            require(valid_parameters(kind, item["parameters"]), f"实例 {ident} 的弩配件或猎虫参数与武器类别不符")
+            require(valid_parameters(kind, item["parameters"]), f"实例 {ident} 的弩配件、猎虫或自定义参数与武器类别不符")
             typed += 1
         require(uint(capacity, 4), "武器清单的孔位数量无效")
         jewels = external.get(ident, [0]*3) if v1 else item.get("decorations", [])
