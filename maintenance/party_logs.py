@@ -302,9 +302,6 @@ def compare(paths, index=-1, *, ledger=False):
         positions = list(SNAP.finditer(fight))
         require(positions, f"seat {seat}: missing HP samples")
         states = [m.groups() for m in positions]
-        for owner, owned, *_ in states:
-            require((int(owner) == seat) == (owned == "true") and int(owner) < 4,
-                    f"seat {seat}: invalid controller identity")
         local = LOCAL.findall(fight)
         owner_slots = {int(o) for o, mine, *_ in states if mine == "true"}
         require(({int(x) for x, _, _ in local} | owner_slots) <= {seat}, f"wrong file for slot {seat}")
@@ -319,7 +316,21 @@ def compare(paths, index=-1, *, ledger=False):
         require(members and members[0] == 15, f"seat {seat}: initial four-player roster missing")
         emissions = REPORT.findall(fight)
         sent.update((seat, int(seq), int(d)) for _, seq, d in emissions)
-        applied.update((int(p), int(seq), int(d)) for seq, p, d in APPLY.findall(fight))
+        incoming = APPLY.findall(fight)
+        applied.update((int(p), int(seq), int(d)) for seq, p, d in incoming)
+        # Ownership may move from the quest poster to the first entrant before
+        # combat. Start with the last sample before the first hit or HP change.
+        first_change = next((m.start() for m in positions if m[3] != states[0][2]), cutoff)
+        first_hit = min([first_change] + [m.start() for regex in (LOCAL, REPORT, APPLY)
+                                        if (m := regex.search(fight))])
+        # The outgoing controller may log the new owner without publishing
+        # another HP sample until after the first remote hit.
+        authority = positions + list(OWNER.finditer(fight, 0, cutoff))
+        for m in authority:
+            require((int(m[1]) == seat) == (m[2] == "true") and int(m[1]) < 4,
+                    f"seat {seat}: invalid controller identity")
+        baseline = max((m.start() for m in authority if m.start() < first_hit), default=0)
+        active = {int(m[1]) for m in authority if baseline <= m.start() and m.end() <= cutoff}
         owner, _, hp, mask, stagger, parts = states[-1]
         end_states.append((int(owner), int(hp), int(mask), seven(stagger), seven(parts)))
         exit_lines = fight.split("[em114-return]")
@@ -333,6 +344,8 @@ def compare(paths, index=-1, *, ledger=False):
         seats.append(dict(slot=seat, initial=int(states[0][2]), final=int(hp), owner=int(owner),
                           final_parts=seven(parts), stagger=seven(stagger), mask=int(mask),
                           hits=len(local), direct=sum(by_part), by_part=by_part, sent=len(emissions),
+                          reported=sum(int(d) for _, _, d in emissions), received=len(incoming),
+                          controllers=sorted(active),
                           recovery=resumed,
                           shots=sum(kind == "shot" for kind, *_ in emissions),
                           identified=bool(local or owner_slots), release_ms=release_ms(fight),
@@ -351,6 +364,19 @@ def compare(paths, index=-1, *, ledger=False):
         reasons.append("LDN host connection ended during combat")
     if room["split"]:
         reasons.append("multiple isolated rosters; no shared outcome")
+    if mask == 15:
+        # The sender may coalesce hits. Reconcile amounts, not the number of rows.
+        # Matching omissions on both ends escape a simple sent == applied test.
+        controllers = {owner for s in seats for owner in s["controllers"]}
+        if len(controllers) != 1:
+            reasons.append("controller changed; verify attribution around transfer")
+        else:
+            controller = next(iter(controllers))
+            if seats[controller]["sent"] or any(s["received"] for s in seats if s["slot"] != controller):
+                reasons.append("reports do not follow the observed authority")
+            for s in seats:
+                if s["slot"] != controller and s["reported"] != s["direct"]:
+                    reasons.append(f"slot {s['slot']}: local damage differs from sent amount")
     durations = [s["release_ms"] for s in seats if s["release_ms"] is not None]
     spread = max(durations) - min(durations) if len(durations) == 4 else None
     # Different frame rates and stalls can skew this. Flag for review only,

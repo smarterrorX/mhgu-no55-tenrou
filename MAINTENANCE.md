@@ -130,6 +130,25 @@ py -3.12 -B -m unittest discover -s maintenance -p test_party_logs.py
 
 以下各版内容用于追溯历史，当前的武器数量、编译流程和验收以本节和[版本记录](VALIDATION.md)为准。
 
+### 可选的逐笔记录
+
+日常联机请照常打开 MHGURecomp。**只有复查命中同步时**才建议四人都开启详细记录。只开一端会缺少其他人的报告。未开启时日志仍可用于排查其他问题。发送或接收行缺失，单凭这一点无法确认漏伤。
+
+在已验证的 MHGURecomp 0.24.1 中，逐笔报告受 `MHGU_LOG_HITSYNC` 控制。退出游戏，确认已保存上一场日志。四人分别在各自 `mhgurecomp.exe` 所在目录打开 PowerShell，核实所在目录后，运行以下可选片段启动一次测试。它只影响这次启动的进程，不写系统环境、不改存档或模组配置。游戏本身仍会照常读写进度和日志。若使用自定义用户目录或必需启动参数，应继续使用原有入口并传递同一变量，避免换档。单局结束后记得保存日志。
+
+```powershell
+$prior = $env:MHGU_LOG_HITSYNC
+try {
+    $env:MHGU_LOG_HITSYNC = "1"
+    $game = Get-Item -LiteralPath ".\mhgurecomp.exe" -ErrorAction Stop
+    Start-Process -FilePath $game.FullName -WorkingDirectory $game.DirectoryName
+} finally {
+    $env:MHGU_LOG_HITSYNC = $prior
+}
+```
+
+非控怪猎人的报告可能合并多次命中。先按席位对比本地直接伤害和发送伤害总量，再按发送席、编号和伤害值对照控怪端记录。全员仍在且控怪席稳定时，双方同时少一笔也可能表现为收发笔数一致。若战斗中换主，按各段控制权、最后一次确认、补偿和后续体力快照另行核实。
+
 ## 历史资料
 
 下列 11.2 至 11.3 的包体、命令、路径数和旧版兼容条件仅供版本追溯。当前规则以本页开头的 11.6.0 说明、[版本清单](release.json)和[实测范围](VALIDATION.md)为准。

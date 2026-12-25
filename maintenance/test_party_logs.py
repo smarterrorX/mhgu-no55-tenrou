@@ -50,6 +50,47 @@ class LogAudit(unittest.TestCase):
         self.raw[3] = self.raw[3].replace(",6,7]", ",6,8]")
         self.assertTrue(self.run_case()["review"])
 
+    def test_matching_omissions_despite_zero_hp(self):
+        self.raw[0] = self.raw[0].replace("slot 2 applied", "unconfirmed")
+        self.raw[2] = self.raw[2].replace("shot 1 sent", "unconfirmed")
+        result = self.run_case()
+        self.assertEqual(result["sent"], result["applied"])
+        self.assertEqual(result["unmatched_sent"], [])
+        self.assertIn("slot 2: local damage differs from sent amount", result["review"])
+
+    def test_coalesced_two_hits_one_report(self):
+        self.raw[3] = self.raw[3].replace("amount=100", "amount=67\n[em114-hit] hunter=3 local=true part=5 amount=33")
+        result = self.run_case()
+        self.assertEqual(result["clients"][3]["reported"], 100)
+        self.assertEqual(result["review"], [])
+
+    def test_wrong_receiver_with_matching_totals(self):
+        event = "[hitsync] report 1 from slot 2 applied: monster 0, damage 100\n"
+        self.raw[0] = self.raw[0].replace(event, "")
+        self.raw[3] = self.raw[3].replace("[hitsync]", event + "[hitsync]")
+        self.assertIn("reports do not follow the observed authority", self.run_case()["review"])
+
+    def test_pre_entry_change_before_any_hit(self):
+        for i in range(4):
+            mid = (f"[em114-hp] ctrl=Some(1) owned={str(i==1).lower()} hp=400 mask=0 "
+                   "stagger=[0,0,0,0,0,0,0] parts=[1,2,3,4,5,6,7]\n")
+            self.raw[i] = self.raw[i].replace("[em114-hp]", mid + "[em114-hp]", 1)
+        result = self.run_case()
+        self.assertEqual(result["review"], [])
+        self.assertEqual(result["clients"][1]["controllers"], [0])
+
+    def test_owner_record_before_first_hit_precedes_new_hp(self):
+        self.raw[1] = self.raw[1].replace("Some(0) owned=false hp=400", "Some(1) owned=true hp=400")
+        self.raw[1] = self.raw[1].replace("[em114-hit]", "[em114-owner] ctrl=Some(0) owned=false\n[em114-hit]")
+        self.assertEqual(self.run_case()["review"], [])
+
+    def test_authority_switch_without_departure(self):
+        for i in range(4):
+            mid = (f"[em114-hp] ctrl=Some(2) owned={str(i==2).lower()} hp=100 mask=0 "
+                   "stagger=[0,0,0,0,0,0,0] parts=[1,2,3,4,5,6,7]\n")
+            self.raw[i] = self.raw[i].replace("[hitsync]", mid + "[hitsync]", 1)
+        self.assertIn("controller changed; verify attribution around transfer", self.run_case()["review"])
+
     def test_missing_debit(self):
         self.raw[0] = self.raw[0].replace("slot 2 applied", "unconfirmed")
         self.assertEqual(self.run_case()["unmatched_sent"], [(2, 1, 100)])

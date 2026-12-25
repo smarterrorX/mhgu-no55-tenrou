@@ -2,6 +2,8 @@
 
 面向 GU 1.4 与 MHGURecomp 0.24.1 的独立源码仓库。保留剑王 [mhgu-mods](https://github.com/super-wzk/mhgu-mods) 的代码路径，让怪物、地图和共享转换工具能分开审查。玩家安装请使用经过验证的发布压缩包，直接下载本仓库不能游玩。
 
+联机排查可先读[四人同局核对](MAINTENANCE.md#同一场四人任务的复核)。已测范围见[整场记录](VALIDATION.md#同局报告的交叉检查)和[同角色工房记录](VALIDATION.md#从同一个任务角色重读改装)。
+
 | 从这里开始 | 内容 |
 | --- | --- |
 | [发布记录](CHANGELOG.md) · [源码版本](release.json) | 上游提交、重放树、补丁校验和、单独任务索引校验和 |
