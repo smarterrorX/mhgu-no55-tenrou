@@ -13,7 +13,7 @@
 
 ## 11.6.0 双皇冰联机测试
 
-本次基于剑王 [super-wzk/mhgu-mods](https://github.com/super-wzk/mhgu-mods/tree/b680452646e3dfb3bebf8b7130cb9c7a47307a11) 的 `b6804526`。感谢剑王及上游贡献者。另参考 dongshu 的 [MHGU-Frontier-Porting-Kit](https://github.com/ds1556648768-ux/MHGU-Frontier-Porting-Kit/tree/554339953609226bfccfb117246cab80e040e248) 工作流程。本轮在原框架内实现改动，没有合入该套件的代码或资源。见[来源、许可及联系范本](SOURCES.md)和[实测范围](VALIDATION.md)。
+本次基于剑王 [super-wzk/mhgu-mods](https://github.com/super-wzk/mhgu-mods/tree/a3962a59d60757236ab15fa850c5cabb38dc329c) 的 `a3962a59`。感谢剑王及上游贡献者。另参考 dongshu 的 [MHGU-Frontier-Porting-Kit](https://github.com/ds1556648768-ux/MHGU-Frontier-Porting-Kit/tree/554339953609226bfccfb117246cab80e040e248) 工作流程。本轮在原框架内实现改动，没有合入该套件的代码或资源。见[来源、许可及联系范本](SOURCES.md)和[实测范围](VALIDATION.md)。
 
 - **两条武器线**　17 类各生产白皇冰（冰＋毒）和苍皇冰（雷＋毒），共 34 把。旧档另有 17 个保留编号可继续强化。斩击斧使用强击瓶。六类武器带动作联动的装饰，长枪采用双螺旋或三螺旋钻刃。
 - **任务和战斗**　三档共用天廊，基础体力 30,000，50 分钟，五次力尽。默认经典。出发前可切换原表、经典或加强。修正入场接续与旋转量化，核查雷击、喷射和转身爪击。加强模式的坏毒药剂只在当前任务有效。
@@ -24,7 +24,7 @@
 
 ### 安装前注意
 
-剑王 [高编号武器的装备规则](https://github.com/super-wzk/mhgu-mods/blob/b680452646e3dfb3bebf8b7130cb9c7a47307a11/plugins/mhgu-sdk-runtime/docs/equipment.md)采用带参数的 V3 附档。启动前同时备份 GU 系统档、SDK 角色附档及配装。联机全队使用同版。升级到 V3 后，旧 SDK 无法读取新附档，勿单独用旧备份覆盖新进度。本仓库的旧版装备安装工具仍只接受其原来核验过的运行时，试玩包不会运行它。
+剑王 [高编号武器的装备规则](https://github.com/super-wzk/mhgu-mods/blob/a3962a59d60757236ab15fa850c5cabb38dc329c/plugins/mhgu-sdk-runtime/docs/equipment.md)采用带参数的 V3 附档。启动前同时备份 GU 系统档、SDK 角色附档及配装。联机全队使用同版。如果装备带战灰等自定义参数，应保留能识别对应 WCM1 数据的 SDK 与武器控制器。切勿把 V3 交给旧版 1.1.0 装备助手处理，也不要用旧附档覆盖新进度。本仓库的旧版装备安装工具仍只接受其原来核验过的运行时，试玩包不会运行它。
 
 先装同一份剑王包和各自已确认兼容的扩展，最后合并雷番压缩包的 `mods` 目录。整目录替换上游的 `2-frontier-monsters` 和 `3-frontier-maps` 会连同雷番和天廊一起移除，此时再覆盖同一版雷番即可。避免把缺少资源的存档带进工房保存。
 

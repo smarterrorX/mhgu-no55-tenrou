@@ -17,8 +17,8 @@ use mhfz_resource::effects::native::{Blend, Layer};
 // surfaces and reverse-subtract outlines at their authored opacity.
 fn flash<const BANK: u16, const GROUP: u16>(mesh: u16, layer: &mut Layer) {
     let beam = (BANK, GROUP, mesh) == (1400, 5, 8);
-    // Ratios use basis points. Keep the existing beam highlights at their
-    // calibrated 1.08x, and adjust only the overlapping discharge layers.
+    // Basis points applied once to the HD bank. The four white core layers
+    // overlap at the camera. Keep the violet shell and other flashes separate.
     if matches!(BANK, 1400 | 1402) && mesh == 15 {
         return dust(mesh, layer);
     }
@@ -26,8 +26,9 @@ fn flash<const BANK: u16, const GROUP: u16>(mesh: u16, layer: &mut Layer) {
         _ if beam && !matches!(layer.blend, Blend::Additive) => 10_000,
         _ if !matches!(layer.blend, Blend::Additive) => return,
         (1400, 5, 8) => 82 * 108,
-        (1400, 5, 6) | (1400, 8, 1) => 46 * 108,
-        (1400, 5, 62) => 48 * 108,
+        (1400, 5, 6) => 2200,
+        (1400, 5, 62) => 2400,
+        (1400, 8, 1) => 46 * 108,
         (1400, 6, 10) => 21 * 108,
         (1400, 8, 16) => 43 * 108,
         (1400, 8, 18) => 26 * 108,

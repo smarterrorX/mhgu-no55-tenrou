@@ -1,6 +1,6 @@
 {
   "upstream": "https://github.com/super-wzk/mhgu-mods",
-  "base": "b680452646e3dfb3bebf8b7130cb9c7a47307a11",
+  "base": "a3962a59d60757236ab15fa850c5cabb38dc329c",
   "template": "plugins/em057_11-howling-zinogre",
   "reuse": [
     ".cargo/config.toml",

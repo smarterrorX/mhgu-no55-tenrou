@@ -808,7 +808,7 @@ index a6a8237f0185bdfbcd1453fb10e82101fe61a9a9..6c21c06a68ef0abc1e0d5bef9e58857b
                      }
                  },
 diff --git a/docs/build.md b/docs/build.md
-index 5807d355aaaa2f40b640158874483513a17e51af..44b94796f08f95a28d8247d416c8999ed8c7aa72 100644
+index c02c52d7ead694b9bec2194c75ca1f30e403d412..31a8d66ba280b12add0b80a927fdcf2d311fee97 100644
 --- a/docs/build.md
 +++ b/docs/build.md
 @@ -47,6 +47,8 @@ export MHFZ_PYTHON="$(command -v python3)"
@@ -836,7 +836,7 @@ index 5807d355aaaa2f40b640158874483513a17e51af..44b94796f08f95a28d8247d416c8999e
 -只更新极吼时，可单用 `--include-howling-zinogre`，保留已安装的地图包。要让整合包同时包含古迹，再加 `--include-frontier-maps`。游戏内未登记古迹时，极吼的三个任务保持锁定。
 +只更新极吼时，可单用 `--include-howling-zinogre`，保留已安装的地图包。要让整合包同时包含古迹，再加 `--include-frontier-maps`。游戏内未登记古迹时，极吼的三个任务保持锁定。同理，`--include-duremudira` 可单独更新极傲皇冰龙。未登记天廊 m71 时三个天廊任务保持锁定。若同时选择地图和极傲皇冰龙，打包时会检查地图包是否含 m71。需要武器时按[工房说明](../plugins/em114-duremudira/docs/weapons.md)构建并追加 `--include-tenrou-gear`。
  
- `--7z` 默认输出 `dist/mhgu边境-YYYYMMDDHHMM.7z`，也可指定文件或目录。环境需有 `7zz`、`7z` 或支持 7zip 的 `bsdtar`。验收脚本检查合包目录的依赖、引用和加载顺序。交付压缩包时另解压到空目录，用 `diff -qr dist/mods "$EXTRACTED_MODS"` 比对文件树。新增插件时同步修改合包清单和[验证器](../tools/tests/verify_packed_release.py)。
+ `--7z` 默认输出 `dist/mhgu边境-YYYYMMDDHHMM.7z`，也可指定文件或目录，并将根目录的 `CHANGELOG.md` 一并写入归档顶层。环境需有 `7zz`、`7z` 或支持 7zip 的 `bsdtar`。验收脚本检查合包目录的依赖、引用和加载顺序。交付压缩包时另解压到空目录，用 `diff -qr -x CHANGELOG.md dist/mods "$EXTRACTED_MODS"` 和 `cmp CHANGELOG.md "$EXTRACTED_MODS/CHANGELOG.md"` 比对文件树与更新日志。新增插件时同步修改合包清单和[验证器](../tools/tests/verify_packed_release.py)。
  
 diff --git a/docs/content-ids.md b/docs/content-ids.md
 index be466da89ee97459b5e95ce23872542998ce0b2f..17890d29dd827900a59d2d21fc867fa25ccd5746 100644
@@ -3836,7 +3836,7 @@ index 6e35653b363689af2e52f1f6e937310618a644d7..7faf7c4bc04285aed114f2554d9dc248
      Ok(())
  }
 diff --git a/tools/package_release.py b/tools/package_release.py
-index 8b65f439ae0435df3e4ec70e7ecac2f863bffb06..8fbaf79134d837507529664c5496916cec4762c3 100644
+index 379f17d0ee5e595443545423755674d8ad0687d9..c0743cd9381ab2e051dddef27106cad269534e09 100644
 --- a/tools/package_release.py
 +++ b/tools/package_release.py
 @@ -37,6 +37,7 @@ HOWLING_ZINOGRE = "em057_11-howling-zinogre"
@@ -3952,7 +3952,7 @@ index 8b65f439ae0435df3e4ec70e7ecac2f863bffb06..8fbaf79134d837507529664c5496916c
              shutil.copytree(source, release / MAPS_FOLDER / native,
                              ignore=shutil.ignore_patterns(".DS_Store", "._*"))
          if include_mh4u_maps:
-@@ -382,6 +439,10 @@ if __name__ == "__main__":
+@@ -394,6 +451,10 @@ if __name__ == "__main__":
                          help="include Varusaburosu and its three Hub quests")
      parser.add_argument("--include-voljang", action="store_true",
                          help="include Voljang and its three Hub quests")
@@ -3963,7 +3963,7 @@ index 8b65f439ae0435df3e4ec70e7ecac2f863bffb06..8fbaf79134d837507529664c5496916c
      parser.add_argument("--include-frontier-maps", "--include-ancient-ruins", action="store_true",
                          help="include the independent Frontier map pack")
      parser.add_argument("--include-stygian-zinogre", action="store_true",
-@@ -407,6 +468,8 @@ if __name__ == "__main__":
+@@ -419,6 +480,8 @@ if __name__ == "__main__":
          include_supremacy_doragyurosu=args.include_supremacy_doragyurosu,
          include_voljang=args.include_voljang,
          include_varusaburosu=args.include_varusaburosu,

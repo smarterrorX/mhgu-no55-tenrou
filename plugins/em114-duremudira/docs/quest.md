@@ -18,7 +18,7 @@
 | 上位 ★7 | 童话：永生的巫女与禁忌的门番 | 1,600 z |
 | G ★4 | 轰鸣于忘却彼方的致死雷电 | 2,900 z |
 
-三档均沿用[极吼任务](https://github.com/super-wzk/mhgu-mods/blob/b680452646e3dfb3bebf8b7130cb9c7a47307a11/plugins/em057_11-howling-zinogre/quest.json)<!--no55-base-->对应的解锁镜像、接取条件与契约金。G 位取自 PC `mhfinf.bin` 展开后 `0xBD2E0` 的八个字符串引用。23649 的标题为「忘却の彼方に轟く致死の稲妻」，委托人和说明均指向「未使用」。简繁中文说明采用原任务的超高难度分类与匿名目标，末行使用本次指定的题词「踏入此门者应当舍弃一切希望！」。实际胜利条件写全怪物名。其他语种保留各自的怪物名和目标。原作十分钟，本作三档均为五十分钟。
+三档均沿用[极吼任务](https://github.com/super-wzk/mhgu-mods/blob/a3962a59d60757236ab15fa850c5cabb38dc329c/plugins/em057_11-howling-zinogre/quest.json)<!--no55-base-->对应的解锁镜像、接取条件与契约金。G 位取自 PC `mhfinf.bin` 展开后 `0xBD2E0` 的八个字符串引用。23649 的标题为「忘却の彼方に轟く致死の稲妻」，委托人和说明均指向「未使用」。简繁中文说明采用原任务的超高难度分类与匿名目标，末行使用本次指定的题词「踏入此门者应当舍弃一切希望！」。实际胜利条件写全怪物名。其他语种保留各自的怪物名和目标。原作十分钟，本作三档均为五十分钟。
 
 MHGURecomp 0.22.4 按房主的任务或人数设置计算体力。三档基础体力均为 30,000。1.1 倍时为 33,000，2 倍时为 60,000。模组不写入配置。旧版若在 `[Monster HP]` 下留下 `Quest11010015`、`Quest11010016`、`Quest11010017` 三行专用设置，移除这些覆盖即可恢复全局人数倍率。
 
@@ -74,8 +74,8 @@ python3 plugins/em114-duremudira/tests/verify_rates.py "$MHGU_ROMFS" \
 
 ## 数据与适配
 
-- 对应 MHF-Z 讨伐任务 `23649`、极傲个体 No.55。PC 任务的大型怪物记录为 167，出场区域为 398，任务时限为 18,000 刻。GU 侧由 [地图插件](https://github.com/super-wzk/mhgu-mods/blob/b680452646e3dfb3bebf8b7130cb9c7a47307a11/plugins/frontier-maps/README.md)<!--no55-base--> 提供营地与战斗区。清单的 `player_start_area` 仅指定起始区域，营地坐标与入口由场地 SIS 提供。
-- [打包入口](../package.py) 使用 [边境怪物打包器](https://github.com/super-wzk/mhgu-mods/blob/b680452646e3dfb3bebf8b7130cb9c7a47307a11/tools/frontier_monster.py)<!--no55-base--> 和 [单场地任务生成器](https://github.com/super-wzk/mhgu-mods/blob/b680452646e3dfb3bebf8b7130cb9c7a47307a11/tools/frontier_quest.py)<!--no55-base-->。输入为原始 GU RomFS 的 `q0010334.arc`、`q0010701.arc`、`q0011408.arc` 和 `q0041016.arc`。公共生成器处理主目标、七语言文本、出生点、链接和报酬。[插件任务脚本](../quest.py) 保留模板的 50 分钟和契约金，将 EXT 偏移 23 从 3 改为 5，七种语言的失败条件同步为五次力尽，在归档写入后更新攻防、体力、体型和报酬，同步归档和独立 EXT、QDL。
+- 对应 MHF-Z 讨伐任务 `23649`、极傲个体 No.55。PC 任务的大型怪物记录为 167，出场区域为 398，任务时限为 18,000 刻。GU 侧由 [地图插件](https://github.com/super-wzk/mhgu-mods/blob/a3962a59d60757236ab15fa850c5cabb38dc329c/plugins/frontier-maps/README.md)<!--no55-base--> 提供营地与战斗区。清单的 `player_start_area` 仅指定起始区域，营地坐标与入口由场地 SIS 提供。
+- [打包入口](../package.py) 使用 [边境怪物打包器](https://github.com/super-wzk/mhgu-mods/blob/a3962a59d60757236ab15fa850c5cabb38dc329c/tools/frontier_monster.py)<!--no55-base--> 和 [单场地任务生成器](https://github.com/super-wzk/mhgu-mods/blob/a3962a59d60757236ab15fa850c5cabb38dc329c/tools/frontier_quest.py)<!--no55-base-->。输入为原始 GU RomFS 的 `q0010334.arc`、`q0010701.arc`、`q0011408.arc` 和 `q0041016.arc`。公共生成器处理主目标、七语言文本、出生点、链接和报酬。[插件任务脚本](../quest.py) 保留模板的 50 分钟和契约金，将 EXT 偏移 23 从 3 改为 5，七种语言的失败条件同步为五次力尽，在归档写入后更新攻防、体力、体型和报酬，同步归档和独立 EXT、QDL。
 - 任务图标编号为 `10167`。由于原版图集中没有 `em167` 的专属图标，界面借用同族 `em132` 的图标。任务目标、怪物模型和战斗参数仍对应极傲个体。
 - 任务 EXT 字节 105–107 分别为体力、攻击和全体防御索引。GU 1.4 的 `loc/arc/resident.arc` 中，`enemy\resident\em_nando_tbl` 的数据从偏移 16 开始，每行 32 字节。按上表分别取对应行中偏移 0、4、8 的浮点数。
 - 可从 GU `0xBAAAC` 查看三个表项的寻址，`0xC04D8` 按体力倍率初始化，`0xC0528` 读取攻防系数。任务资源不改写怪物肉质。

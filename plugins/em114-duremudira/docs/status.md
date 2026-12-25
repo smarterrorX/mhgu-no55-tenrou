@@ -69,7 +69,7 @@ GU 毒耐性将剧毒降为猛毒。加强版的坏毒独立判断，普通毒�
 
 ## 离线复跑
 
-从仓库根目录执行。需按[构建说明](https://github.com/super-wzk/mhgu-mods/blob/b680452646e3dfb3bebf8b7130cb9c7a47307a11/docs/build.md)<!--no55-base-->生成 ARC 和 Forge 目标文件，保留本地 `mhgu/main.elf`，Python 环境需提供 Unicorn 2 和 pyelftools。可用 `--elf`、`--sdk`、`--plugin` 指定 GU ELF、SDK 和怪物 NRO，用 `--output` 导出逐行 CSV。
+从仓库根目录执行。需按[构建说明](https://github.com/super-wzk/mhgu-mods/blob/a3962a59d60757236ab15fa850c5cabb38dc329c/docs/build.md)<!--no55-base-->生成 ARC 和 Forge 目标文件，保留本地 `mhgu/main.elf`，Python 环境需提供 Unicorn 2 和 pyelftools。可用 `--elf`、`--sdk`、`--plugin` 指定 GU ELF、SDK 和怪物 NRO，用 `--output` 导出逐行 CSV。
 
 ```sh
 p=plugins/em114-duremudira

@@ -73,7 +73,7 @@ py -3.12 -B maintenance/replay.py --tree $env:NO55_PLAYER --sdk $env:NO55_SDK_NR
 
 十四个 GU 原生类别由剑王 WID2 处理。保留两个姓名字段、等级及武器专用数据。玩家版在旧 WID1 环境下单独处理兼容显示。请分别验证两套环境，不根据单机显示推断混合版本可用。审查版保留剑王的 WID2 实现，旧协议兼容文件和单独地图的打包选项仅在玩家增量中出现。
 
-[只读装备核对](maintenance/equipment/save_guard.py)支持 V1、V2、V3。V3 多出轻弩、重弩或猎虫专用数据。检查配件组合、猎虫字节边界和清单类别，始终保留原始角色文件。不要把 V3 附档交给旧版装备助手 1.1.0 或旧 SDK。助手仍使用原始验证清单，遇到 V3 停止自动安装。运行下面的合成样例不会打开正式游戏。
+[只读装备核对](maintenance/equipment/save_guard.py)支持 V1、V2、V3。V3 支持弩配件、猎虫及由武器控制器解释的 WCM1 参数，例如战灰。检查配件组合、猎虫字节边界和清单类别。扩展武器的 custom 字段只核对 1 至 8 个字节的边界及非空内容，不解析、补零或改写。更换 SDK 或控制器前备份整套角色文件，测试时在副本中核对武器实例、强化等级、装饰品和配装引用。不要把 V3 附档交给旧版装备助手 1.1.0 或旧 SDK。助手仍使用原始验证清单，遇到 V3 停止自动安装。运行下面的合成样例不会打开正式游戏。
 
 ~~~powershell
 py -3.12 -B -m unittest discover -s maintenance/equipment -p test_save_guard.py

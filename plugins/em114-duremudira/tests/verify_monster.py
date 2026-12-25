@@ -448,9 +448,10 @@ def particles(data):
     # Verify every opacity key of the flash correction. Keep the three
     # unmodified beam siblings as controls, including the alpha-blended m8.
     opacity = {
-        # R3, quantized once from the original particle bank, not from R2.
-        13: [64], 14: [64], 15: [128], 16: [57], 17: [127], 18: [0, 64],
-        19: [93], 20: [93], 22: [58, 7, 0], 24: [58, 7, 0], 28: [127],
+        # HD core alpha at 22% / 24%. The shell, terminal key and siblings
+        # are checked independently to catch changes outside 1400/5.
+        13: [64], 14: [64], 15: [128], 16: [57], 17: [56], 18: [0, 28],
+        19: [43], 20: [43], 22: [58, 7, 0], 24: [58, 7, 0], 28: [127],
         29: [118] * 5, 31: [72, 9, 0], 207: [39, 5, 0], 209: [107],
         210: [96] * 5, 249: [33, 12, 0], 260: [28, 3, 0], 261: [28, 3, 0],
         262: [28, 3, 0], 263: [110] * 5, 265: [50, 6, 0],

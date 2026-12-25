@@ -95,4 +95,4 @@ python3 tools/package_release.py "$@"
 python3 tools/tests/verify_packed_release.py "$@"
 ~~~
 
-配方测试使用 ARM 回放中的合成背包和工房对象，覆盖生产、两次强化、满级限制和 V2 存档重载。十四类原生武器沿用新版 SDK 的 WID2。双方均有对应定义时，广播和单播保留等级与姓名，空位不足时保留同类 GU 载体。另三类独立武器仍核对试作款。使用新版 SDK 保存弩配件或猎虫数据前，请同时备份系统档和 SDK 附档。[V3 迁移说明](https://github.com/super-wzk/mhgu-mods/blob/b680452646e3dfb3bebf8b7130cb9c7a47307a11/plugins/mhgu-sdk-runtime/docs/equipment.md#旧档迁移)<!--no55-base-->适用于整个装备库。实机多人任务另行验收。
+配方测试使用 ARM 回放中的合成背包和工房对象，覆盖生产、两次强化、满级限制和 V2 存档重载。十四类原生武器沿用新版 SDK 的 WID2。双方均有对应定义时，广播和单播保留等级与姓名，空位不足时保留同类 GU 载体。另三类独立武器仍核对试作款。使用新版 SDK 保存弩配件或猎虫数据前，请同时备份系统档和 SDK 附档。[V3 迁移说明](https://github.com/super-wzk/mhgu-mods/blob/a3962a59d60757236ab15fa850c5cabb38dc329c/plugins/mhgu-sdk-runtime/docs/equipment.md#旧档迁移)<!--no55-base-->适用于整个装备库。实机多人任务另行验收。
