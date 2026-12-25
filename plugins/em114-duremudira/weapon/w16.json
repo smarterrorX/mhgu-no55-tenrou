@@ -3,7 +3,7 @@
   "equipments": [
     {
       "id": 16716,
-      "name": "皇冰磁斩锤【极光】",
+      "name": "白皇冰磁斩锤",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 9600,
@@ -24,9 +24,8 @@
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10400,
-      "archive": "arc\\frontier\\no55\\t16736",
-      "model": "weapon\\frontier\\no55\\t16736",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21418, 2]]},
+      "archive": "arc\\frontier\\no55\\t16756",
+      "model": "weapon\\frontier\\no55\\t16756",
       "effects": ["frontier_ms:trial_sound"],
       "element": 6,
       "levels": [
@@ -37,7 +36,7 @@
     },
     {
       "id": 16756,
-      "name": "极雷磁斩锤【极光】",
+      "name": "苍皇冰磁斩锤",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10000,

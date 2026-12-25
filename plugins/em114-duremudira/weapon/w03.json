@@ -3,7 +3,8 @@
   "equipments": [
     {
       "id": 16703,
-      "name": "皇冰枪【寒锋】",
+      "name": "白皇冰长枪",
+      "final_name": "白皇冰长枪【绝】",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 9600,
@@ -12,7 +13,7 @@
       "forge_recipe": {"materials": [[34893, 5], [21426, 2], [25324, 2]]},
       "offhand_model": "weapon\\frontier\\no55\\t16703_off",
       "sound_request": 154,
-      "pwl": {"gmk_mot_no": 0, "disp_type": 3, "carry_type": 0, "sub_param": [0, 0, 0, 0]},
+      "pwl": {"gmk_mot_no": 1, "disp_type": 3, "carry_type": 0, "sub_param": [0, 0, 0, 0]},
       "element": 5,
       "levels": [
         {"attack": 143, "affinity": 10, "slots": 0, "element_value": 24, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26756, 3], [31469, 1]]}},
@@ -26,12 +27,11 @@
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10400,
-      "archive": "arc\\frontier\\no55\\t16723",
-      "model": "weapon\\frontier\\no55\\t16723",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21362, 2]]},
-      "offhand_model": "weapon\\frontier\\no55\\t16723_off",
+      "archive": "arc\\frontier\\no55\\t16743",
+      "model": "weapon\\frontier\\no55\\t16743",
+      "offhand_model": "weapon\\frontier\\no55\\t16743_off",
       "sound_request": 154,
-      "pwl": {"gmk_mot_no": 0, "disp_type": 3, "carry_type": 0, "sub_param": [0, 0, 0, 0]},
+      "pwl": {"gmk_mot_no": 1, "disp_type": 3, "carry_type": 0, "sub_param": [0, 0, 0, 0]},
       "element": 6,
       "final_name": "冥毒枪【穿霄・绝】",
       "levels": [
@@ -42,7 +42,7 @@
     },
     {
       "id": 16743,
-      "name": "极雷枪【穿霄】",
+      "name": "苍皇冰长枪",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10000,
@@ -51,9 +51,9 @@
       "forge_recipe": {"materials": [[34893, 5], [21426, 2], [26756, 2]]},
       "offhand_model": "weapon\\frontier\\no55\\t16743_off",
       "sound_request": 154,
-      "pwl": {"gmk_mot_no": 0, "disp_type": 3, "carry_type": 0, "sub_param": [0, 0, 0, 0]},
+      "pwl": {"gmk_mot_no": 1, "disp_type": 3, "carry_type": 0, "sub_param": [0, 0, 0, 0]},
       "element": 3,
-      "final_name": "极雷枪【穿霄・绝】",
+      "final_name": "苍皇冰长枪【绝】",
       "levels": [
         {"attack": 143, "affinity": 10, "slots": 0, "element_value": 24, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21418, 3], [31467, 1]]}},
         {"attack": 237, "affinity": 10, "slots": 0, "element_value": 35, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},

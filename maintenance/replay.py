@@ -36,11 +36,13 @@ def main():
     cli.add_argument("--romfs", type=Path, help="GU romfs containing nativeNX")
     cli.add_argument("--sdt", type=Path, help="add frame checks with expanded mhfsdt")
     cli.add_argument("--emd", type=Path, help="add AI checks with expanded mhfemd and local Vita fixture")
+    cli.add_argument("--workshop", action="store_true",
+                     help="add dual-element, queued-contact and animated-weapon tests")
     opts = cli.parse_args()
     if not __debug__:
         cli.error("run without -O")
     arm = (opts.tree, opts.sdk, opts.romfs)
-    if any((*arm, opts.sdt, opts.emd)) and not all(arm):
+    if any((*arm, opts.sdt, opts.emd, opts.workshop)) and not all(arm):
         cli.error("--tree, --sdk and --romfs are required together")
     start = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="tenrou-replay-") as temp:
@@ -75,6 +77,9 @@ def main():
              (tests / "verify_rates.py", romfs, native, "--sdk", sdk, "--plugin", nro),
              (tests / "verify_status.py", romfs, native, "--sdk", sdk, "--plugin", nro),
              (tests / "verify_erosion.py", native, sdk, nro)]
+    if opts.workshop:
+        steps.extend((tests / f"verify_{name}.py", native, sdk, nro)
+                     for name in ("queue", "venom", "fins"))
     if opts.sdt:
         steps.append((tests / "verify_timing.py", opts.sdt.resolve(strict=True),
                       "--native", native, "--sdk", sdk))

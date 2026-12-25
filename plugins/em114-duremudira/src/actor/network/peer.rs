@@ -6,6 +6,8 @@ use mhgu_sdk::{combat::damage::HunterDamage, service::on_game_thread};
 
 const MAGIC: u32 = u32::from_le_bytes(*b"DHR1");
 const COUNTER: u32 = u32::from_le_bytes(*b"DHC1");
+const TOTAL: u32 = u32::from_le_bytes(*b"DHT2");
+const CLOSE: u32 = u32::from_le_bytes(*b"DHF2");
 const VTABLE: u32 = 0x1741604;
 
 #[repr(C)]
@@ -78,6 +80,13 @@ pub(in crate::actor) fn local_hit(hit: &HunterDamage) {
         let ctx = unsafe { MonsterContext::from_raw(actor) }?;
         let counter = !hit.source.is_none();
         let live = s.sync.membership?;
+        let modifier = unsafe {
+            wire::PartEffect::new(
+                ((actor + 5164) as *const u32).read(),
+                ((actor + 5168) as *const u16).read(),
+            )
+        };
+        s.sync.balance.note(slot, hit.part, hit.amount, modifier);
         let roster = if ctx.locally_owned() {
             if !counter || s.sync.authority != Some((Some(slot), true)) {
                 return None;
@@ -88,12 +97,7 @@ pub(in crate::actor) fn local_hit(hit: &HunterDamage) {
         };
         // The SDK reports after GU accepted the hit. At this point the
         // shooter still has the same 0x142C fields sent by hitsync.
-        let effect = unsafe {
-            wire::PartEffect::new(
-                ((actor + 5164) as *const u32).read(),
-                ((actor + 5168) as *const u16).read(),
-            )
-        }?;
+        let effect = modifier?;
         if !ctx.locally_owned() && !parts.local_hit(slot, roster, hit.part, hit.amount, effect) {
             return None;
         }
@@ -171,6 +175,35 @@ pub(super) fn echo(ctx: &MonsterContext<'_>, (slot, original, shot): (u8, u32, w
     }
 }
 
+// Reuse the registered 40-byte quest codec. A balance is only an
+// observation, never a request to run damage or a new HitSync report.
+pub(super) fn balance(ctx: &MonsterContext<'_>, body: wire::Record, live: u8, dt: f32) {
+    let Some(owner @ 0..=3) = ctx.network_controller() else {
+        return;
+    };
+    let slot = member();
+    if slot >= 4 || ctx.locally_owned() != (owner == slot) {
+        return;
+    }
+    let spawn = ctx.spawn();
+    let group = wire::Group {
+        slot,
+        owner,
+        live,
+        maximum: ctx.health().1,
+        spawn: u32::from(spawn.set_id) << 16 | u32::from(spawn.revision) << 8,
+    };
+    let message = super::state(ctx, |s| s.sync.balance.tick(group, body, dt));
+    if let Some((closed, shot)) = message
+        && let Some(mut packet) = build(ctx, slot, live, shot, false)
+    {
+        packet.magic = if closed { CLOSE } else { TOTAL };
+        unsafe {
+            send(&packet);
+        }
+    }
+}
+
 unsafe fn send(data: &Packet) -> bool {
     unsafe {
         let base = forge::mem::text_addr();
@@ -222,6 +255,13 @@ fn observe(data: &Packet, source: u8) -> bool {
         {
             return false;
         }
+        if matches!(data.magic, TOTAL | CLOSE) {
+            return ctx.kind() == port::SPECIES
+                && ctx.health().0 > 0
+                && s.sync
+                    .balance
+                    .receive(source, data.roster, data.magic == CLOSE, data.shot);
+        }
         if ctx.locally_owned() {
             if ctx.network_controller() == Some(slot)
                 && let Some(live) = s.sync.membership
@@ -254,7 +294,13 @@ pub(in crate::actor) unsafe extern "C" fn receipt(packet: u32, source: u32) {
         && unsafe { (packet as *const u32).read() } == forge::mem::text_addr() + VTABLE
     {
         let data = unsafe { &*((packet + 8) as *const Packet) };
-        if data.kind == 9 && matches!(data.magic, MAGIC | COUNTER) && observe(data, source as u8) {
+        if data.kind != 9
+            || !matches!(data.magic, MAGIC | COUNTER | TOTAL | CLOSE)
+            || !observe(data, source as u8)
+        {
+            return;
+        }
+        if matches!(data.magic, MAGIC | COUNTER) {
             forge::log::prelude::info!(
                 "[em114-witness] received={source} hp={} ledger={:?}",
                 data.shot.hp,

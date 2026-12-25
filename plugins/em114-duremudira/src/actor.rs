@@ -167,6 +167,12 @@ pub extern "C" fn register() {
     if events.is_none() {
         compat::install();
     }
+    #[cfg(tenrou_gear)]
+    match mhgu_sdk::session::observe_queued_contact(crate::gear::venom::queued) {
+        Some(true) => (),
+        Some(false) => forge::log::prelude::warn!("No.55 rejected by QueuedContactV1"),
+        None => compat::install_queue(events.is_some()),
+    }
     if !mhgu_sdk::sound::bgm::register(port::SPECIES, c"sound\\bgm\\em\\bgm_em114_00", battle_music)
     {
         forge::log::prelude::warn!("No.55 battle BGM service unavailable");
@@ -267,7 +273,7 @@ extern "C" fn created(ctx: &mut MonsterContext<'_>) {
     } else {
         "script"
     };
-    forge::log::prelude::info!("[em114-ai] mode={mode} build=11.5.0 tempo=1.02 pose100=8");
+    forge::log::prelude::info!("[em114-ai] mode={mode} build=11.6.0 tempo=1.02 pose100=8");
     // Allocate and sort the marker lists outside the visible descent.
     // Each list is cached once, even between consecutive hunts.
     for &clip in ai::clips(ai::OPENER).iter().chain(&[7, 31]) {

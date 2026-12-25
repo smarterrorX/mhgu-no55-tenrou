@@ -3,7 +3,8 @@
   "equipments": [
     {
       "id": 16712,
-      "name": "皇冰笛【寂静】",
+      "name": "白皇冰狩猎笛",
+      "final_name": "白皇冰狩猎笛【绝】",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 9600,
@@ -24,9 +25,8 @@
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10400,
-      "archive": "arc\\frontier\\no55\\t16732",
-      "model": "weapon\\frontier\\no55\\t16732",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21386, 2]]},
+      "archive": "arc\\frontier\\no55\\t16752",
+      "model": "weapon\\frontier\\no55\\t16752",
       "sound_request": 134,
       "element": 6,
       "final_name": "冥毒笛【终曲・绝】",
@@ -38,7 +38,7 @@
     },
     {
       "id": 16752,
-      "name": "极雷笛【终曲】",
+      "name": "苍皇冰狩猎笛",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10000,
@@ -47,7 +47,7 @@
       "forge_recipe": {"materials": [[34893, 5], [21426, 2], [26755, 2]]},
       "sound_request": 134,
       "element": 3,
-      "final_name": "极雷笛【终曲・绝】",
+      "final_name": "苍皇冰狩猎笛【绝】",
       "levels": [
         {"attack": 143, "affinity": 5, "slots": 0, "element_value": 22, "sharpness_type": 12, "sharpness_level": 4, "music_type": 2, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26756, 3], [31661, 1]]}},
         {"attack": 237, "affinity": 5, "slots": 1, "element_value": 34, "sharpness_type": 18, "sharpness_level": 9, "music_type": 2, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},

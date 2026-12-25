@@ -17,7 +17,7 @@
 
 `MHFZ_SDT` 指向本地解压的 `mhfsdt` 二进制表。从仓库根目录运行，按[构建说明](../../docs/build.md)准备 Forge、资源目录与本地 ELF。怪物的 `--vita` 默认为 `research/mhfz/eboot.bin.elf`，原生回放使用 `research/mhgu/main.elf` 和 Unicorn 2。雷番另从 PC 的 `sound/common01.snd` 读取第 35 号请求，见[毒雾声](docs/toxin.md#毒雾声)。生成资源留在各插件的 `dist` 与 `target`。
 
-怪物自带构建时的 EMD 选择表提取和校验。请使用支持 SessionEventsV1 的同版 SDK。可选的 DUREMUDIRA_BLENDER 对原始模型做曲面细化，见[曲面与贴图](docs/geometry.md)。
+怪物自带构建时的 EMD 选择表提取和校验。请使用支持 SessionEventsV1 的同版 SDK。启用工房时还需 QueuedContactV1 以便在网络快照前处理两条路线的毒积蓄。可选的 DUREMUDIRA_BLENDER 对原始模型做曲面细化，见[曲面与贴图](docs/geometry.md)。
 
 ```sh
 python3 plugins/mhgu-sdk-runtime/package.py
@@ -52,4 +52,4 @@ python3 tools/tests/verify_packed_release.py --include-duremudira --include-fron
 
 开发者可单独构建两个插件。天廊与古迹共用地图插件，环境音跟随地图。怪物、任务和专属战斗曲在怪物包中。原表与经典模式门外蓝箱为空，加强模式每位猎人最多领取六瓶特效药。
 
-可选的[天廊工房](docs/weapons.md)需在打包时启用 `DUREMUDIRA_GEAR=1`。不选工房时无需 XR 武器归档或 NumPy。
+可选的[天廊工房](docs/weapons.md)提供白皇冰和苍皇冰两条路线，保留旧第三路线的存档编号及升级。需在打包时启用 `DUREMUDIRA_GEAR=1`。不选工房时无需 XR 武器归档或 NumPy。

@@ -5,40 +5,71 @@ pub mod pose;
 #[path = "../../src/senses.rs"]
 mod senses;
 mod studio;
-use mhfz_resource::effects::native::{Blend, Layer};
 use mhfz_monster_port::{
-    Attack, Combat, Extensions, LegacyStrikes, MonsterTables, Music, ParticleBank, Vita,
+    Attack, Combat, Extensions, LegacyStrikes, MonsterTables, MotionTransition, Music,
+    ParticleBank, Vita,
     appearance::{self, Plan, Visibility},
     behavior::{ACTION_GROUP, FIRST_SLOT, Program, Source},
 };
+use mhfz_resource::effects::native::{Blend, Layer};
 
 // Bright additive layers can cover the camera. Leave alpha-blended
 // surfaces and reverse-subtract outlines at their authored opacity.
 fn flash<const BANK: u16, const GROUP: u16>(mesh: u16, layer: &mut Layer) {
     let beam = (BANK, GROUP, mesh) == (1400, 5, 8);
-    let percent = match (BANK, GROUP, mesh) {
-        _ if !matches!(layer.blend, Blend::Additive) => 100,
-        (1400, 5, 8) => 82,
-        (1400, 5, 6) | (1400, 8, 1) => 46,
-        (1400, 5, 62) => 48,
-        (1400, 6, 10) => 21,
-        (1400, 8, 16) => 43,
-        (1400, 8, 18) => 26,
-        (1400, 24, 37) => 14,
-        (1400, 24, 1) => 39,
-        (1400, 24, 16) => 35,
-        (1401, 2, 22) => 12,
-        (1401, 2, 10) => 10,
-        (1401, 3, 16) => 40,
-        (1401, 3, 18) => 18,
-        _ => 100,
+    // Ratios use basis points. Keep the existing beam highlights at their
+    // calibrated 1.08x, and adjust only the overlapping discharge layers.
+    if matches!(BANK, 1400 | 1402) && mesh == 15 {
+        return dust(mesh, layer);
+    }
+    let scale = match (BANK, GROUP, mesh) {
+        _ if beam && !matches!(layer.blend, Blend::Additive) => 10_000,
+        _ if !matches!(layer.blend, Blend::Additive) => return,
+        (1400, 5, 8) => 82 * 108,
+        (1400, 5, 6) | (1400, 8, 1) => 46 * 108,
+        (1400, 5, 62) => 48 * 108,
+        (1400, 6, 10) => 21 * 108,
+        (1400, 8, 16) => 43 * 108,
+        (1400, 8, 18) => 26 * 108,
+        (1400, 24, 37) => 14 * 108,
+        (1400, 24, 1) => 39 * 108,
+        (1400, 24, 16) => 35 * 108,
+        (1401, 2, 22) => 12 * 108,
+        (1401, 2, 10) => 10 * 108,
+        (1401, 3, 16) => 40 * 108,
+        (1401, 3, 18) => 18 * 108,
+        (1400, 10, 57) => 4200,
+        (1400, 11, 61) | (1402, 4, 1) | (1402, 14, 27) => 4000,
+        (1400, 12, 1) => 3000,
+        (1400, 12, 3) | (1402, 14, 3) => 2500,
+        (1400, 12, 16) => 3100,
+        (1400, 12, 18) | (1402, 4, 18) => 2200,
+        // These mesh-0 selectors expand to animated local meshes 41-44.
+        (1400, 12, 0) => 4500,
+        (1402, 4, 38) => 6900,
+        (1402, 4, 21) => 7800,
+        (1402, 4, 16) => 5300,
+        (1402, 14, 19) => 3800,
+        (1402, 14, 0) => 5000,
+        (1402, 14, 39) => 7300,
+        (1402, 14, 6) => 3300,
+        (1402, 14, 38) => 4200,
+        (1402, 15, 18) => 1900,
+        (1402, 15, 16) => 2900,
+        (1402, 19, 16) => 4400,
+        _ => return,
     };
     for (_, rgba) in &mut layer.color {
         let a = if beam { rgba[3].min(64) } else { rgba[3] };
-        // Restore 8% of the attenuated value, quantizing once. The original
-        // alpha-blended layers are controls, so never amplify their keys.
-        let scale = if percent == 100 { 10_000 } else { percent * 108 };
         rgba[3] = ((u32::from(a) * scale + 5_000) / 10_000) as u8;
+    }
+}
+
+fn dust(mesh: u16, layer: &mut Layer) {
+    if mesh == 15 {
+        for (_, [r, g, b, _]) in &mut layer.color {
+            [*r, *g, *b] = [110, 100, 90];
+        }
     }
 }
 
@@ -58,13 +89,7 @@ fn particles(
     // whereas the shared compiler defaults to area 0 (index 10).
     for bank in banks.iter_mut().filter(|b| matches!(b.id, 1400 | 1402)) {
         for e in bank.emitters.values_mut() {
-            e.local_layer = Some(|mesh, layer| {
-                if mesh == 15 {
-                    for (_, [r, g, b, _]) in &mut layer.color {
-                        [*r, *g, *b] = [110, 100, 90];
-                    }
-                }
-            });
+            e.local_layer = Some(dust);
         }
     }
     for bank in &mut *banks {
@@ -73,9 +98,16 @@ fn particles(
                 (1400, 5) => Some(flash::<1400, 5>),
                 (1400, 6) => Some(flash::<1400, 6>),
                 (1400, 8) => Some(flash::<1400, 8>),
+                (1400, 10) => Some(flash::<1400, 10>),
+                (1400, 11) => Some(flash::<1400, 11>),
+                (1400, 12) => Some(flash::<1400, 12>),
                 (1400, 24) => Some(flash::<1400, 24>),
                 (1401, 2) => Some(flash::<1401, 2>),
                 (1401, 3) => Some(flash::<1401, 3>),
+                (1402, 4) => Some(flash::<1402, 4>),
+                (1402, 14) => Some(flash::<1402, 14>),
+                (1402, 15) => Some(flash::<1402, 15>),
+                (1402, 19) => Some(flash::<1402, 19>),
                 _ => emitter.local_layer,
             };
         }
@@ -139,7 +171,10 @@ fn selector(source: &Source<'_>, slot: u16) -> anyhow::Result<[[u8; 32]; 9]> {
         script.expect(&[0x14, 2])?;
     }
     script.expect(&[0x83, 255, 255, 1])?;
-    anyhow::ensure!(rows.iter().flatten().all(|&n| n < 21), "unexpected macro in EMD {slot}");
+    anyhow::ensure!(
+        rows.iter().flatten().all(|&n| n < 21),
+        "unexpected macro in EMD {slot}"
+    );
     Ok(rows)
 }
 
@@ -289,8 +324,24 @@ fn main() -> anyhow::Result<()> {
     mhfz_monster_port::run(Extensions {
         refined_hd_body: true,
         motion_substeps: Some(pose::substeps),
+        signed_rotations: true,
         // The flight has no hit. Ease into the landing inside its last 14 samples.
-        motion_transition: Some((11, 120, 14)),
+        // 120 lands at sample 2 with a 58-frame hit. Blend only the last
+        // 14 samples, after the hit has closed. GU holds 147 for four frames.
+        motion_transitions: &[
+            MotionTransition {
+                from: 11,
+                to: 120,
+                tail: 14,
+                entry: 0,
+            },
+            MotionTransition {
+                from: 120,
+                to: 147,
+                tail: 14,
+                entry: 4,
+            },
+        ],
         finish_hd: std::env::var_os("DUREMUDIRA_BLENDER").map(|_| studio::finish as _),
         // HD 1122471A requests common01 cue 35 with each local poison plume.
         hunter_cues: &[35],

@@ -14,7 +14,7 @@ from quest import titles
 from gear.catalogue import SKINS, KINDS, verify as verify_gear
 from package_release import DUREMUDIRA, FRONTIER_MAPS, MAPS_FOLDER, MONSTERS_FOLDER
 
-VERSION = "11.5.0"
+VERSION = "11.6.0"
 INDEX = "No55-QuestIndex/romfs/nativeNX/plugins/quest_index.nro"
 INDEX_SHA256 = "c5b7c379862aa26b76eb991719c80aecc10f0b663dceb96cc109a00c9be1789b"
 BASE = "romfs/nativeNX/"
@@ -116,7 +116,7 @@ def package(output, trees=DIST, *, quest_index=None):
     tmp = target.with_suffix(".zip.tmp")
     with ZipFile(tmp, "w") as z:
         for name, path in sorted(files.items()):
-            info = ZipInfo(name, (2026, 12, 24, 12, 0, 0))
+            info = ZipInfo(name, (2026, 12, 25, 12, 0, 0))
             info.create_system = 0
             z.writestr(info, path.read_bytes(), ZIP_DEFLATED, compresslevel=5)
     manifest = {}

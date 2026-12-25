@@ -187,3 +187,112 @@ fn controller_exit_with_two_double_hits() {
     assert_eq!(cases, 18);
     println!("PASS: 4 in-flight hits, 254 HP, {cases} witness-order and partial-payment cases");
 }
+
+// Exercise the complete on-wire counter exchange, not just the arithmetic.
+// Both live hunters hit a slot with 10 points left. GU can charge neither,
+// one or both before a transfer. Cross the threshold in all seven slots.
+fn flinch_transition(old: u8, next: u8, part: usize, paid: u16, silent: bool, max: u32) {
+    use wire::{Balance, Group};
+    let effect = PartEffect::new(1f32.to_bits(), 0).unwrap();
+    let before = |slot| Group {
+        slot,
+        owner: old,
+        maximum: max,
+        spawn: 0x120300,
+        live: 15,
+    };
+    let after = |slot| Group {
+        owner: next,
+        live: 15 ^ (1 << old),
+        ..before(slot)
+    };
+    let mut body = Record {
+        hp: max,
+        parts: [1500, 2000, 1200, 1200, 1200, 1200, 2000],
+        stagger: [0; 7],
+        cut: 2400,
+    };
+    let mut group: [Balance; 4] = std::array::from_fn(|_| Balance::default());
+    let expected = body.parts[part] - 10;
+    let shooters: Vec<u8> = (0..4).filter(|&s| s != old && s != next).collect();
+    for tick in 0..8 {
+        if tick == 2 {
+            group[old as usize].note(old, part as u8, expected.into(), Some(effect));
+            body.parts[part] = 10;
+            body.hp -= u32::from(expected);
+        }
+        let packets = group
+            .iter_mut()
+            .enumerate()
+            .map(|(i, s)| s.tick(before(i as u8), body, 1.))
+            .collect::<Vec<_>>();
+        for (src, msg) in packets.into_iter().enumerate() {
+            if let Some((sealed, shot)) = msg {
+                assert!(!sealed);
+                for (j, dest) in group.iter_mut().enumerate() {
+                    if j != src {
+                        assert!(dest.receive(src as u8, 15, false, shot));
+                    }
+                }
+            }
+        }
+    }
+    for (i, cost) in shooters.iter().zip([7, 15]) {
+        group[*i as usize].note(*i, part as u8, cost, Some(effect));
+    }
+    body.hp -= u32::from(paid);
+    if paid >= 10 {
+        body.parts[part] = 10 + expected;
+        body.stagger[part] = 1;
+    } else {
+        body.parts[part] -= paid;
+    }
+    for tick in 0..184 {
+        group[next as usize].tick(after(next), body, 1.);
+        for &i in &shooters {
+            if let Some((closed, shot)) = group[i as usize].tick(after(i), body, 1.) {
+                assert!(closed);
+                if tick == 0 || (silent && i == shooters[0]) || tick > 35 {
+                    continue;
+                }
+                let receiver = &mut group[next as usize];
+                assert!(receiver.receive(i, after(i).live, true, shot));
+                assert!(!receiver.receive(i, after(i).live, true, shot));
+            }
+        }
+    }
+    let mut due = [0; 7];
+    due[part] = 22 - paid;
+    let answer = (!silent && paid < 22).then_some((next, body, due, effect));
+    assert_eq!(
+        group[next as usize].take(),
+        answer,
+        "old {old} next {next} part {part} paid {paid} silent {silent}"
+    );
+    for member in &mut group {
+        assert!(member.take().is_none());
+    }
+}
+
+#[test]
+fn two_simultaneous_gunners_settle_once_across_a_flinch() {
+    let mut trials = 0;
+    for old in 0..4 {
+        for next in (0..4).filter(|&i| i != old) {
+            for part in 0..7 {
+                for paid in [0, 7, 15, 22] {
+                    for silent in [false, true] {
+                        for max in [30_000, 33_000, 60_000] {
+                            flinch_transition(old, next, part, paid, silent, max);
+                            trials += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(trials, 2016);
+    println!(
+        "PASS: {trials} same-part transfers with reordered authority, drop and repeated close packets"
+    );
+}

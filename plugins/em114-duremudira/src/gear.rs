@@ -1,11 +1,21 @@
 //! High-ID native weapons use the runtime's WID2. Only the distribution
 //! supports the previous WID1 runtime. Never wrap a WID2 packet twice.
 mod erosion;
+mod fins;
 mod hands;
 pub(crate) mod hunt;
 pub(crate) mod labels;
 mod named;
 mod resource;
+pub(crate) mod venom;
+
+// Model aliases do not change the equipment ID in an item, a set or a packet.
+fn appearance(item: u16) -> u16 {
+    match item {
+        16720..=16738 => item + 20,
+        _ => item,
+    }
+}
 use core::ptr::{read_unaligned, write_unaligned};
 
 const VTABLE: u32 = 0x17425bc;

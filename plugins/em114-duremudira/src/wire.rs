@@ -460,7 +460,7 @@ pub struct PartStream {
 
 #[path = "handoff.rs"]
 mod handoff;
-pub use handoff::{PartEffect, Record, Shot};
+pub use handoff::{Balance, Group, PartEffect, Record, Shot};
 
 fn low_key(values: Parts) -> u16 {
     let mut key = 0x5105u16;

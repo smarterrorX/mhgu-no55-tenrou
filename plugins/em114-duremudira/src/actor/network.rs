@@ -23,6 +23,7 @@ pub(super) struct Sync {
     pub(super) goal: Option<([f32; 2], f32)>,
     pub(super) membership: Option<u8>,
     pub(super) parts: wire::PartStream,
+    balance: wire::Balance,
     stream: wire::Stream,
     pub authority: Option<(Option<u8>, bool)>,
     pub elapsed: f32,
@@ -218,7 +219,11 @@ fn record(ctx: &MonsterContext<'_>, hp: u32, online: bool) -> Record {
 // accepted part totals once, before fresh collisions. GU 97DDC applies them
 // with the native part modifiers. Never invoke it or the hit reporter twice.
 pub(super) unsafe extern "C" fn clear_damage(actor: u32, status: u32) {
-    let hit = ACTORS.with(|m| m.get_mut(&actor)?.sync.parts.take_hits());
+    let hit = ACTORS.with(|m| {
+        let sync = &mut m.get_mut(&actor)?.sync;
+        let closing = sync.balance.take();
+        sync.parts.take_hits().or(closing)
+    });
     if let Some((slot, before, damage, effect)) = hit
         && status != 0
         && let Some(ctx) = unsafe { MonsterContext::from_raw(actor) }
@@ -307,6 +312,9 @@ pub(super) fn update(
             }
         }
     }
+    if !dead && role.0.is_some() && ctx.character().area() == 1 && party.live.count_ones() >= 2 {
+        peer::balance(ctx, record, party.live, dt);
+    }
     reactions::progress(ctx, record.stagger);
     let mask = ctx.broken_parts_mask();
     let status = (hp, mask, record.parts);
@@ -343,6 +351,12 @@ pub(super) fn update(
         crate::settings::accept_owner(enhanced, classic);
     }
     if previous_role != Some(role) {
+        if handoff {
+            let (mask, paused, anchor, age, seq) = state(ctx, |s| s.sync.balance.checkpoint());
+            forge::log::prelude::info!(
+                "[em114-balance] mask={mask} stopped={paused} anchor={anchor} age={age} seq={seq:?}"
+            );
+        }
         forge::log::prelude::info!(
             "[em114-owner] ctrl={:?} owned={} hp={hp} action={}:{}",
             role.0,

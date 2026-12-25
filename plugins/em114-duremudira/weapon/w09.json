@@ -3,7 +3,8 @@
   "equipments": [
     {
       "id": 16709,
-      "name": "皇冰铳枪【极夜】",
+      "name": "白皇冰铳枪",
+      "final_name": "白皇冰铳枪【绝】",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 9600,
@@ -26,10 +27,9 @@
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10400,
-      "archive": "arc\\frontier\\no55\\t16729",
-      "model": "weapon\\frontier\\no55\\t16729",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21405, 2]]},
-      "offhand_model": "weapon\\frontier\\no55\\t16729_off",
+      "archive": "arc\\frontier\\no55\\t16749",
+      "model": "weapon\\frontier\\no55\\t16749",
+      "offhand_model": "weapon\\frontier\\no55\\t16749_off",
       "sound_request": 150,
       "element": 6,
       "shoot_type": 1,
@@ -42,7 +42,7 @@
     },
     {
       "id": 16749,
-      "name": "极雷铳枪【破晓】",
+      "name": "苍皇冰铳枪",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10000,
@@ -53,7 +53,7 @@
       "sound_request": 150,
       "element": 3,
       "shoot_type": 1,
-      "final_name": "极雷铳枪【破晓・绝】",
+      "final_name": "苍皇冰铳枪【绝】",
       "levels": [
         {"attack": 143, "affinity": 5, "slots": 0, "element_value": 21, "sharpness_type": 12, "sharpness_level": 4, "shoot_level": 1, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21362, 3], [31467, 1]]}},
         {"attack": 237, "affinity": 5, "slots": 1, "element_value": 31, "sharpness_type": 18, "sharpness_level": 9, "shoot_level": 2, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},

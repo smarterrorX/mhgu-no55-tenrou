@@ -27,6 +27,11 @@ def verify(romfs, native):
     for path in (native / "table/equipment/weapon").glob("w*/no55.json"):
         for gear in json.loads(path.read_bytes())["equipments"]:
             key = gear["id"]
+            # The extended W16/W17/W18 manifest rejects final_name.
+            if key % 20 >= 16:
+                assert "final_name" not in gear, key
+            elif "forge_recipe" in gear:
+                assert gear["final_name"] == gear["name"] + "【绝】", key
             seen.add(key)
             for name in ("name", "final_name", "details"):
                 check(key, gear.get(name, ""))

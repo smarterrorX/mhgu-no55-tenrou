@@ -4,7 +4,10 @@
 
 |测试|检查范围|
 |---|---|
-|host.py、verify_atlas.py|末发丢包与重复、怒态与回位交接、粒子句柄复用、贴图预算和动作资源一致性|
+|host.py、verify_atlas.py|末发丢包与重复、满血耐久抖动、交接帧同步扣款、跨一次硬直重置、怒态与回位交接、粒子句柄复用、贴图预算和动作资源一致性|
+|verify_forge、verify_legacy|双线生产、两次强化、17 个已退役编号、V2 和 V3 回读、旧配装|
+|verify_venom、verify_queue|属性直伤、原生抽选、入队时序、毒积蓄、既有异常与免疫|
+|verify_fins、verify_profiles、verify_native_profiles|双手开合、旧新模型身份、装备回退与控制器边界|
 |verify_erosion|GU 命中、实际防御率、重算、追伤排除、手部粒子、无音效和回收|
 |verify_ai、verify_dispatch|原生 EMD 两组选择表，派生条件和逐帧事件|
 |verify_quest、verify_encounter、verify_carve|三档任务、五猫与保险、门、楼梯、两栏报酬、本体剥取和原生回退|

@@ -149,6 +149,37 @@ fn part(src: Part, names: &[String]) -> Result<Vec<u8>> {
     model::encode_skinned_grouped(&bones, &meshes, names, &ids, &model::SkinLayers::default())
 }
 
+// Both hands bind the same local bank. The two non-looping tracks only
+// rotate cosmetic child joints. The offhand, hit and grip transforms stay native.
+fn fins(id: u16) -> Result<Asset> {
+    use glam::{Quat, Vec4};
+    use mhgu_resource::lmt::{Track, Usage, Writer};
+    let angle = if id == 16711 { 12f32 } else { 15f32 }.to_radians();
+    let mut bank = Writer::new(2)?;
+    const N: u32 = 12;
+    for slot in 0..2 {
+        let tracks = [2, 3].map(|bone| Track {
+            bone,
+            usage: Usage::Rotation,
+            samples: (0..N)
+                .map(|frame| {
+                    let t = frame as f32 / (N - 1) as f32;
+                    let pos = if slot == 0 { 1. - t } else { t };
+                    let smooth = pos * pos * (3. - 2. * pos);
+                    let sign = if bone == 2 { -1. } else { 1. };
+                    Vec4::from_array(Quat::from_rotation_y(sign * angle * smooth).to_array())
+                })
+                .collect(),
+        });
+        bank.clip_signed(slot, N, &tracks)?;
+    }
+    Ok(Asset {
+        name: format!(r"weapon\frontier\no55\t{id}_fin"),
+        kind: arc::MOTION,
+        data: bank.finish(),
+    })
+}
+
 pub fn build(nx: &Path, jobs: &Path, dest: &Path) -> Result<()> {
     let template = |path: &str, n: &str| -> Result<Vec<u8>> {
         let data = fs::read(nx.join("arc").join(path))?;
@@ -230,6 +261,9 @@ pub fn build(nx: &Path, jobs: &Path, dest: &Path) -> Result<()> {
                 kind: arc::MODEL,
                 data,
             });
+        }
+        if matches!(id, 16711 | 16751) {
+            assets.push(fins(id)?);
         }
         let out = arc::encode(&assets)?;
         println!("t{id}.arc {} resources, {} bytes", assets.len(), out.len());

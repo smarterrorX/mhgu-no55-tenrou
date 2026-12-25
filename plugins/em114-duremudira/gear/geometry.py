@@ -14,6 +14,7 @@ from frontier_quest import members
 
 MOD, TEX = 0x58A15856, 0x241F5DEB
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from gear.articulation import drill, merge_crystals, wings
 from gear.catalogue import SKINS, HANDS, MODEL
 from gear.finish import drop_collapsed, facet, polish
 
@@ -235,7 +236,6 @@ def build_weapon(code, stem, nx, root, xr):
         fins((15,12,119),(38,26,160),(41,27,138),6)
     elif kind == 3:
         add(draw(scale=.61))
-        fins((6,0,205),(17,0,255),(22,0,234),6)
         add(draw(2,.79),hand=1)
         fins((16,11,8),(36,17,44),(29,12,51),8,hand=1)
     elif kind == 4:
@@ -266,7 +266,7 @@ def build_weapon(code, stem, nx, root, xr):
         # Draws 1 and 2 are two states of the same 28-point luminous strip.
         # Superposing them produces depth fighting (<0.053 GU apart). Keep
         # one surface, select a state and draw its energy in the crystal pass.
-        overlay = draw(2 if style == 1 else 1, material=2)
+        overlay = draw(1, material=2)
         for point in overlay["v"]:
             x,y,z = point[0]
             point[2] = [min(.97,max(.03,.5+x/26)), min(.99,max(.01,z/166))]
@@ -274,7 +274,8 @@ def build_weapon(code, stem, nx, root, xr):
         add(draw(0,mapping={1:0,2:1,3:2,4:3}),overlay)
         # The two cheek stones ride the hinge, not the stationary handle.
         for side in (-1,1):
-            add(crystal((-27,side*17,34),(-50,side*23,72),4.9,2))
+            add(crystal((-27,side*17,34),(-50,side*23,72),4.9,2),
+                crystal((31,side*7,63),(49,side*11,91),3.2,3))
         add(crystal((29,0,64),(40,0,100),4.5,3))
     elif kind == 9:
         add(draw(0,.98,{1,2,3},{2:1}),draw(2,.98,{10},{3:2}))
@@ -283,14 +284,15 @@ def build_weapon(code, stem, nx, root, xr):
         fins((20,15,8),(40,19,44),(31,23,56),7,hand=1)
     elif kind == 10:
         add(draw(0,1.03,{0,3,4},{2:1}))
-        add(crystal((0,-66,-57),(0,-108,-124),7),
+        # GU g20 rotates the lower limb on joint 1. Do not move the arrow.
+        add(crystal((0,-66,-57),(0,-108,-124),7,1),
             crystal((0,18,38),(0,62,95),6))
         # The independent GU arrow is a weapon part, not a projectile hitbox.
         add(crystal((-65,0,0),(48,0,0),1.25),crystal((37,0,0),(60,0,0),5),hand=1)
     elif kind == 11:
         for hand in (0,1):
             add(draw(2*hand,.73),hand=hand)
-            fins((4,0,11),(15,2,34),(16,0,17),3.4,hand=hand)
+            add(crystal((3,0,12),(11,1,18),2.4),hand=hand)
     elif kind == 12:
         add(draw(scale=.86))
         fins((28,-11,146),(57,-23,204),(60,-8,169),10)
@@ -315,7 +317,8 @@ def build_weapon(code, stem, nx, root, xr):
         add(draw(mapping={i:i for i in range(11)}))
         for sign,j in ((-1,6),(1,8)):
             add(crystal((sign*67,0,32),(sign*113,0,96),10,j),
-                crystal((sign*70,0,25),(sign*118,0,48),8,j))
+                crystal((sign*70,0,25),(sign*118,0,48),8,j),
+                crystal((sign*53,0,27),(sign*93,0,9),5,j))
     elif kind == 17:
         for hand in (0,1):
             add(draw(2*hand,mapping={i:i for i in range(18)}),hand=hand)
@@ -326,7 +329,8 @@ def build_weapon(code, stem, nx, root, xr):
         fins((9,-51,86),(14,-112,142),(20,-103,99),8)
         # Keep the jet vanes on their original moving joint.
         for side in (-1,1):
-            add(crystal((side*9,-10,116),(side*19,-11,175),6,3))
+            add(crystal((side*9,-10,116),(side*19,-11,175),6,3),
+                crystal((side*11,-16,122),(side*25,-20,153),3.8,3))
     else:
         raise ValueError(kind)
     for p in parts:
@@ -336,6 +340,11 @@ def build_weapon(code, stem, nx, root, xr):
                 facet(band, style)
             elif not band["group"]:
                 polish(band)
+        if kind == 3 and p is parts[0]:
+            drill(p, style)
+        elif kind == 11:
+            wings(p, style, joint)
+        merge_crystals(p)
         drop_collapsed(p["draws"])
     return dict(id=ident,parts=parts,skins=skins,style=style)
 

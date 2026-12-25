@@ -17,6 +17,7 @@ use mhgu_sdk::{
 pub(super) struct Owner {
     pub generation: u32,
     pub item: u16,
+    pub rank: u16,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -55,16 +56,19 @@ fn weapon(member: Member) -> Option<Owner> {
     let weapons = EquipmentManager::current()?.weapons();
     let path = weapons.model(id)?.model.to_bytes();
     let digits = path.strip_prefix(br"weapon\frontier\no55\t")?;
-    if digits.len() != 5 || core::str::from_utf8(digits).ok()?.parse::<u16>().ok()? != item {
+    if digits.len() != 5
+        || core::str::from_utf8(digits).ok()?.parse::<u16>().ok()? != super::appearance(item)
+    {
         return None;
     }
     Some(Owner {
         generation: member.generation,
+        rank: load.upgrade,
         item,
     })
 }
 
-unsafe fn direct(hit: u32, slot: u8, local: bool) -> Option<Member> {
+unsafe fn direct(hit: u32) -> Option<Member> {
     // GU 176AD0: +12 is a hunter for melee but a projectile for a shot.
     // Reject other owners before accessing any hunter fields. A cat, poison
     // tick or SDK-reported extra hit never constitutes a hunter contact.
@@ -81,10 +85,9 @@ unsafe fn direct(hit: u32, slot: u8, local: bool) -> Option<Member> {
         };
         let member = party::member(owner)?;
         // GU 27C6F8 selects the playable Palico resolver.
-        if slot >= PLAYER_COUNT as u8
+        if member.slot >= PLAYER_COUNT as u8
             || word(owner + 5068) & 4 != 0
-            || *((owner + 4177) as *const u8) != slot
-            || (member.role == party::Role::Player) != local
+            || *((owner + 4177) as *const u8) != member.slot
         {
             return None;
         }
@@ -145,10 +148,34 @@ impl Live {
     }
 }
 
+pub(super) unsafe fn living(index: usize, spawn: MonsterSpawn) -> Option<u32> {
+    if index >= MONSTER_CAPACITY {
+        return None;
+    }
+    let actor = unsafe { at(roster(), index) };
+    let live = unsafe { Live::new(actor)? };
+    (live.alive && live.spawn == spawn).then_some(actor)
+}
+
 unsafe fn locate(actor: u32) -> Option<(usize, Live)> {
     let table = unsafe { roster() };
     let index = (0..MONSTER_CAPACITY).find(|&i| unsafe { at(table, i) } == actor)?;
     Some((index, unsafe { Live::new(actor) }?))
+}
+
+pub(super) unsafe fn eligible(
+    actor: u32,
+    hit: u32,
+) -> Option<(Owner, Member, usize, MonsterSpawn)> {
+    let quest = unsafe { word(forge::mem::text_addr() + 0x188ad90) };
+    if quest == 0 || unsafe { *((quest + 80) as *const u8) } != 2 {
+        return None;
+    }
+    let member = unsafe { direct(hit) }?;
+    let owner = weapon(member)?;
+    let (index, live) = unsafe { locate(actor) }?;
+    (live.alive && live.spawn.kind != crate::port::SPECIES.0)
+        .then_some((owner, member, index, live.spawn))
 }
 
 // Called after the native queue accepted the hit. Its damage is final. Only
@@ -158,9 +185,12 @@ pub(super) unsafe extern "C" fn contact(actor: u32, hit: u32, slot: u8, local: b
     if quest == 0 || unsafe { *((quest + 80) as *const u8) } != 2 {
         return;
     }
-    let Some(member) = (unsafe { direct(hit, slot, local) }) else {
+    let Some(member) = (unsafe { direct(hit) }) else {
         return;
     };
+    if slot != member.slot || (member.role == party::Role::Player) != local {
+        return;
+    }
     let owner = weapon(member);
     if owner.is_none() && !ACTIVE.load(Relaxed) {
         return;
@@ -224,6 +254,9 @@ pub(crate) fn reset() {
 }
 
 pub(crate) fn update(playing: bool) {
+    if playing {
+        super::fins::update();
+    }
     if !ACTIVE.load(Relaxed) {
         return;
     }

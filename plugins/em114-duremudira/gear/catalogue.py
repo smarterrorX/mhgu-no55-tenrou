@@ -10,9 +10,7 @@ SOURCES = {
     11: "wi285", 12: "wi289", 13: "wi290", 14: "wi284", 16: "wk451",
     17: "wi295", 18: "acaxe003",
 }
-SKINS = {k + offset: stem for k, stem in SOURCES.items() for offset in (0, 20, 40)}
-SKINS.update({20: "wi785", 24: "wi787", 28: "wi789"})
-ORIGINAL = {0, 2, 4, 8, 20, 24, 28}
+SKINS = {k + offset: stem for k, stem in SOURCES.items() for offset in (0, 40)}
 EFFECT = "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计"
 TIER = (21426, 21411, 21402)
 HANDS = {1, 3, 7, 9, 10, 11, 14, 17}
@@ -52,14 +50,28 @@ def verify(native):
         for weapon in data["equipments"]:
             ident = weapon["id"]
             code = ident - 16700
-            primary = MODEL + str(ident)
+            # Keep an existing instance in its original upgrade tree. Its
+            # visual alias never creates a second shop entry or a third ARC.
+            legacy = 20 <= code < 40
+            view = ident + 20 if legacy else ident
+            primary = MODEL + str(view)
             model = [primary, primary + "_off"] if kind in HANDS else [primary]
-            if (code not in SKINS or code in found or code % 20 != kind
-                    or weapon["archive"] != ARCHIVE + str(ident)
+            if ((view - 16700) not in SKINS or code in found or code % 20 != kind
+                    or ("forge_recipe" in weapon) == legacy or "derived_from" in weapon
+                    or weapon["archive"] != ARCHIVE + str(view)
                     or [weapon.get("model"), weapon.get("offhand_model")] != [model[0], next(iter(model[1:]), None)]
                     or len(weapon["levels"]) != 3 or weapon.get("shop")
                     or "upgrade_recipe" in weapon["levels"][2]):
                 raise ValueError(f"Unexpected weapon {ident}")
+            if kind == 11 and not legacy and (weapon["element"] != weapon["element2"] or
+                    any(l["element_value"] != l["element_value2"] for l in weapon["levels"])):
+                raise ValueError(f"Hand element mismatch on {ident}")
+            if kind == 3 and weapon["pwl"]["gmk_mot_no"] != 1:
+                raise ValueError(f"Missing native drill action on {ident}")
+            if kind == 8 and weapon.get("bin_type") != 0:
+                raise ValueError(f"Power phial required on {ident}")
+            if not legacy and not weapon["name"].startswith("白皇冰" if code < 20 else "苍皇冰"):
+                raise ValueError(f"Wrong family on {ident}")
             if weapon["details"] != EFFECT:
                 raise ValueError(f"Effect text lost on {ident}")
             line = code // 20
@@ -72,8 +84,10 @@ def verify(native):
                     if not lvl["load_shell_count"][(18, 21, 17)[line]]:
                         raise ValueError(f"Missing specialised ammo on {ident}")
             found.add(code)
-            recipes = [weapon["forge_recipe"], *(r["upgrade_recipe"] for r in weapon["levels"][:2])]
+            recipes = [weapon.get("forge_recipe"), *(r["upgrade_recipe"] for r in weapon["levels"][:2])]
             for step, (need, recipe) in enumerate(zip((5, 8, 12), recipes, strict=True)):
+                if legacy and step == 0:
+                    continue
                 if recipe["materials"][0] != [34893, need]:
                     raise ValueError(f"Unexpected iron cost on {ident}")
                 ids = dict(recipe["materials"])
@@ -81,6 +95,8 @@ def verify(native):
                         or ids.get(31466, 0) != int(step == 2)):
                     raise ValueError(f"Wrong tier on {ident}, step {step}")
                 consumed.update(ids)
+            if legacy:
+                continue
             arc = native / f"arc/frontier/no55/t{ident}.arc"
             entries = {(n, k): unpack() for n, k, _, _, unpack in members(arc.read_bytes())}
             actual = {n for n,k in entries if k == mod}
@@ -90,15 +106,22 @@ def verify(native):
             distinct.add(body[vertex_start:index_start])
             if actual != set(model) or {n for n,k in entries if k == mrl} != actual:
                 raise ValueError(f"Missing weapon part {ident} {set(entries)}")
+            lmt = 0x76820D81
+            expected = {primary + "_fin"} if kind == 11 else set()
+            if {name for name, t in entries if t == lmt} != expected:
+                raise ValueError(f"Wrong fin bank for {ident}")
             for (name, filetype), binary in entries.items():
-                if not name.startswith(primary) or filetype not in (mod, mrl, tex):
+                if not name.startswith(primary) or filetype not in (mod, mrl, tex, lmt):
                     raise ValueError(f"Non-local reference in {arc.name}")
+                if filetype == lmt and (binary[:8] != b"LMT\x00C\x00\x02\x00"
+                        or not all(struct.unpack_from("<II", binary, 8))):
+                    raise ValueError(f"Missing fin clips in {name}")
                 if filetype == tex and (not binary.startswith(b"TEX\0") or
                     any(name.encode()+b"\0" not in entries[p,mrl] for p in model)):
                     raise ValueError(f"Texture not bound {name}")
-        if len(distinct) != 3:
+        if len(distinct) != 2:
             raise ValueError(f"Reused primary draw in {kind}")
-    if consumed != allowed or found != SKINS.keys():
+    if consumed != allowed or found != {kind + i for kind in KINDS for i in (0, 20, 40)}:
         raise ValueError("Unused material, unregistered ingredient or missing weapon")
 
 def validate_hands(members, arc):

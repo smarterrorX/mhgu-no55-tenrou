@@ -22,31 +22,21 @@ fn lum(p: Vec3) -> f32 {
 // Retain the plate/handle boundaries of the PC atlas. Restrict intense
 // highlights to the inserts, cold edge and the faceted cutting surfaces.
 fn shade(p: Vec3, mode: &str, style: usize, u: f32, v: f32) -> Vec3 {
-    const GEMS: [[[u8; 3]; 6]; 3] = [
-        [
-            [14, 16, 54],
-            [40, 57, 129],
-            [50, 106, 187],
-            [68, 182, 223],
-            [134, 232, 254],
-            [234, 252, 255],
-        ],
-        [
-            [23, 9, 42],
-            [60, 27, 99],
-            [106, 47, 146],
-            [163, 88, 198],
-            [213, 160, 246],
-            [250, 229, 253],
-        ],
-        [
-            [22, 14, 55],
-            [57, 52, 127],
-            [76, 92, 200],
-            [120, 155, 252],
-            [251, 211, 116],
-            [255, 248, 200],
-        ],
+    const ICE: [[u8; 3]; 6] = [
+        [20, 31, 65],
+        [52, 83, 138],
+        [91, 152, 198],
+        [146, 204, 234],
+        [197, 232, 249],
+        [235, 249, 255],
+    ];
+    const STORM: [[u8; 3]; 6] = [
+        [12, 15, 55],
+        [26, 42, 115],
+        [31, 78, 178],
+        [32, 146, 215],
+        [74, 220, 239],
+        [200, 247, 255],
     ];
     let ramp = [
         [9, 8, 20],
@@ -57,9 +47,12 @@ fn shade(p: Vec3, mode: &str, style: usize, u: f32, v: f32) -> Vec3 {
         [215, 224, 244],
         [245, 248, 255],
     ];
-    let gem = &GEMS[style];
+    let gem = if style == 0 { &ICE } else { &STORM };
     let (x, y) = (u * 256., v * 256.);
     if mode == "prism" {
+        if u < 0.039 {
+            return rgb(v, &[[43, 21, 73], [116, 68, 157], [208, 154, 225]]);
+        }
         // A pair of engraved channels and a coloured ridge. No extra
         // emitter, voice, light or material animation is needed per blade.
         let ridge = (1. - (u - 0.52).abs() * 2.).max(0.);
@@ -78,8 +71,12 @@ fn shade(p: Vec3, mode: &str, style: usize, u: f32, v: f32) -> Vec3 {
     if mode == "original" {
         let masked = ((p.z - p.x - 9.) / 68.).clamp(0., 1.);
         let highlight = rgb((l + 0.03).min(1.), gem);
-        let coverage = if style == 0 { 0.26 } else { 0.84 };
-        return p.lerp(highlight, masked * coverage);
+        let coverage = if style == 0 { 0.58 } else { 0.92 };
+        let body = p.lerp(
+            rgb(l.powf(0.91), &ramp),
+            if style == 0 { 0.18 } else { 0.07 },
+        );
+        return body.lerp(highlight, masked * coverage);
     }
     if mode == "drive" {
         mix = mix.max((blue * 1.45 + chroma * 0.4).clamp(0., 1.));
@@ -94,7 +91,7 @@ fn shade(p: Vec3, mode: &str, style: usize, u: f32, v: f32) -> Vec3 {
         let seam = ((x * 0.135 + y * 0.28 + 2.2 * (x * 0.065).sin()).sin() * 0.5 + 0.5).powi(8);
         mix = mix.max(0.10 + 0.28 * band + seam * (0.14 + 0.37 * band) + veins * 0.17);
     }
-    let steel = plate.lerp(rgb(l, gem), [0.06, 0.10, 0.10][style]);
+    let steel = plate.lerp(rgb(l, gem), if style == 0 { 0.08 } else { 0.29 });
     steel.lerp(tint, mix.clamp(0., 1.))
 }
 fn bytes(v: Vec3, a: u8) -> [u8; 4] {
@@ -123,7 +120,7 @@ impl Maps {
     }
     pub fn create(src: &Image, mode: &str, style: usize) -> Result<Self> {
         ensure!(
-            style < 3 && matches!(mode, "original" | "alloy" | "prism" | "drive"),
+            matches!(style, 0 | 2) && matches!(mode, "original" | "alloy" | "prism" | "drive"),
             "unknown surface"
         );
         let (a, b) = (src.width as i32, src.height as i32);

@@ -3,14 +3,14 @@
   "equipments": [
     {
       "id": 16704,
-      "name": "王皇冰重弩",
+      "name": "白皇冰重弩",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 9600,
       "archive": "arc\\frontier\\no55\\t16704",
       "model": "weapon\\frontier\\no55\\t16704",
       "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21272, 2]]},
-      "final_name": "王皇冰重弩【绝】",
+      "final_name": "白皇冰重弩【绝】",
       "sound_request": 121,
       "levels": [
         {"attack": 149, "affinity": 10, "slots": 0, "reload_speed": 6, "recoil": 6, "deviation": 0, "special_shots": [19, 58, 59, 0, 0], "unique_shell": [50, 58, 59, 74, 74], "unique_have_shell_count": [28, 28, 20, 0, 0], "unique_shell_count": [5, 5, 5, 0, 0], "load_shell_count": [6, 6, 4, 4, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3], "load_enable_shell": [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1], "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26757, 3], [31661, 1]]}},
@@ -24,9 +24,8 @@
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10400,
-      "archive": "arc\\frontier\\no55\\t16724",
-      "model": "weapon\\frontier\\no55\\t16724",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [26758, 2]]},
+      "archive": "arc\\frontier\\no55\\t16744",
+      "model": "weapon\\frontier\\no55\\t16744",
       "final_name": "王冥冰重弩【绝】",
       "sound_request": 121,
       "levels": [
@@ -37,14 +36,14 @@
     },
     {
       "id": 16744,
-      "name": "极雷重弩【轰鸣】",
+      "name": "苍皇冰重弩",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10000,
       "archive": "arc\\frontier\\no55\\t16744",
       "model": "weapon\\frontier\\no55\\t16744",
       "forge_recipe": {"materials": [[34893, 5], [21426, 2], [26757, 2]]},
-      "final_name": "极雷重弩【轰鸣・绝】",
+      "final_name": "苍皇冰重弩【绝】",
       "sound_request": 121,
       "levels": [
         {"attack": 149, "affinity": 10, "slots": 0, "reload_speed": 6, "recoil": 6, "deviation": 0, "special_shots": [18, 56, 57, 0, 0], "unique_shell": [49, 56, 57, 74, 74], "unique_have_shell_count": [28, 28, 20, 0, 0], "unique_shell_count": [5, 5, 5, 0, 0], "load_shell_count": [6, 6, 4, 4, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3], "load_enable_shell": [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1], "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21421, 3], [31468, 1]]}},

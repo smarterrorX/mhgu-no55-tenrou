@@ -3,7 +3,8 @@
   "equipments": [
     {
       "id": 16710,
-      "name": "皇冰弓【残星】",
+      "name": "白皇冰弓",
+      "final_name": "白皇冰弓【绝】",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 9600,
@@ -26,10 +27,9 @@
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10400,
-      "archive": "arc\\frontier\\no55\\t16730",
-      "model": "weapon\\frontier\\no55\\t16730",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21417, 2]]},
-      "offhand_model": "weapon\\frontier\\no55\\t16730_off",
+      "archive": "arc\\frontier\\no55\\t16750",
+      "model": "weapon\\frontier\\no55\\t16750",
+      "offhand_model": "weapon\\frontier\\no55\\t16750_off",
       "sound_request": 141,
       "pwl": {"gmk_mot_no": 20, "disp_type": 0, "carry_type": 0, "sub_param": [0, 0, 0, 0]},
       "element": 6,
@@ -42,7 +42,7 @@
     },
     {
       "id": 16750,
-      "name": "极雷弓【弦月】",
+      "name": "苍皇冰弓",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10000,
@@ -53,7 +53,7 @@
       "sound_request": 141,
       "pwl": {"gmk_mot_no": 20, "disp_type": 0, "carry_type": 0, "sub_param": [0, 0, 0, 0]},
       "element": 3,
-      "final_name": "极雷弓【弦月・绝】",
+      "final_name": "苍皇冰弓【绝】",
       "levels": [
         {"attack": 127, "affinity": 15, "slots": 0, "element_value": 18, "arc_shot": 1, "charge_levels": 3, "charge_shots": [1, 2, 3, 4], "coatings": [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1], "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26758, 3], [31468, 1]]}},
         {"attack": 220, "affinity": 15, "slots": 1, "element_value": 27, "arc_shot": 1, "charge_levels": 3, "charge_shots": [2, 3, 4, 5], "coatings": [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1], "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},

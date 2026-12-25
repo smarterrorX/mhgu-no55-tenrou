@@ -27,6 +27,23 @@ def seven(values):
     return result
 
 
+RESUME = re.compile(r"\[em114-resume\] slot=(\d) hp=(\d+) queued=\[([\d, ]+)\]")
+
+
+def recovery(fight, seat):
+    """The queued amount and the next owned snapshot are two different observations."""
+    rows = []
+    for m in RESUME.finditer(fight):
+        require(int(m[1]) == seat, "wrong recovery owner")
+        values = seven(m[3])
+        before = int(m[2])
+        later = SNAP.search(fight, m.end())
+        hp = int(later[3]) if later and int(later[1]) == seat and later[2] == "true" else None
+        rows.append(dict(before=before, queued=values, next_owned_hp=hp,
+                         exact_delta=hp is not None and before - hp == sum(values)))
+    return rows
+
+
 def extract(path, index):
     # Only ASCII markers are needed, even for mixed UTF-8 and legacy logs.
     with (gzip.open if path.suffix.lower() == ".gz" else open)(path, "rb") as stream:
@@ -67,47 +84,234 @@ def release_ms(fight):
     return None
 
 
-def compare(paths, index=-1):
+MEMBERS = re.compile(r"\[em114-members\] mask=(\d+)")
+
+
+def battle_roster(seats):
+    """Accept a chain of shrinking rosters only if the surviving clients agree.
+
+    An exiting client can stop logging before later departures. Taking the
+    intersection alone would also hide a partition into independent rooms.
+    """
+    traces = [c["members"] for c in seats]
+    ends = [t[-1] for t in traces]
+    final = min(ends, key=int.bit_count)
+    for i, history in enumerate(traces):
+        for mask in history:
+            require(0 < mask <= 15, "invalid roster")
+            if not mask & (1 << i) or mask & final != final:
+                return None
+        if any(a & b != b for a, b in zip(history, history[1:])):
+            return None
+        if final & (1 << i) and ends[i] != final:
+            return None
+    return final
+
+
+OWNER = re.compile(r"\[em114-owner\] ctrl=Some\((\d)\) owned=(true|false)")
+
+
+def transient_receipts(fights, snapshots, inbox, pending):
+    """Exclude acknowledged hits rolled back on a departed controller.
+
+    Use a single identical checkpoint in both logs. Only accept a fully
+    observed tail without a durability reset. This is diagnostic evidence,
+    never permission to credit another hit in the game.
+    """
+    saved = {}
+    for slot, fight in enumerate(fights):
+        for queue in RESUME.finditer(fight):
+            anchor = int(queue[2])
+            local = [m for m in SNAP.finditer(fight, 0, queue.start())]
+            require(local and int(local[-1][3]) == anchor, "unobserved pre-transfer state")
+            prior = local[-1]
+            old = int(prior[1])
+            require(old != slot and prior[2] == "false", "unclear prior controller")
+            matches = [(state, pos) for state, owner, pos in snapshots if owner == old and state[0] == anchor]
+            require(len(matches) == 1, "ambiguous recovery checkpoint")
+            state, start = matches[0]
+            require(state[1:] == (seven(prior[5]), seven(prior[6])), "handover disagreement")
+            tail = sorted((pos, row) for row, peer, pos in snapshots if peer == old and pos > start)
+            if not tail:
+                continue
+            require(not saved, "multiple overlapping recoveries")
+            receipts = sorted(x for x in inbox[old] if x[0] > start)
+            require(receipts and receipts[-1][0] < tail[-1][0], "truncated prior controller")
+            pointer = 0
+            value, flinch, parts = state
+            parts = list(parts)
+            for position, (end, counts, final) in tail:
+                while pointer < len(receipts) and receipts[pointer][0] < position:
+                    _, _, _, part, damage = receipts[pointer]
+                    pointer += 1
+                    parts[part] -= damage
+                    pending[part] += damage
+                    value -= damage
+                require((value, flinch, tuple(parts)) == (end, counts, final), "unresolved prior debit")
+            inbox[old] = [x for x in inbox[old] if x[0] <= start]
+            snapshots[:] = [x for x in snapshots if x[1] != old or x[2] <= start]
+            saved[(slot, anchor)] = [list(x[1:]) for x in receipts]
+    return saved
+
+
+def part_ledger(fights):
+    """Rebuild per-part debits on the controller's own timeline.
+
+    Use report numbers across machines, local log positions within each file
+    and decreasing boss HP across owners. Unsynchronized clocks are fine.
+    """
+    inbox = [[] for _ in fights]
+    applied = {}
+    snapshots = []
+    base = []
+    for seat, fight in enumerate(fights):
+        for m in APPLY.finditer(fight):
+            seq, origin, damage = map(int, m.groups())
+            require((origin, seq) not in applied, "duplicate native application")
+            applied[origin, seq] = seat, m.start(), damage
+        for i, m in enumerate(SNAP.finditer(fight)):
+            state = int(m[3]), seven(m[5]), seven(m[6])
+            if not i:
+                base.append(state)
+            if m[2] == "true":
+                snapshots.append((state, seat, m.start()))
+    require(len(set(base)) == 1 and not any(base[0][1]), "unknown initial part state")
+    hp, counts, maximum = base[0]
+    require(hp > 0 and all(maximum), "missing initial durability")
+    deferred = Counter()
+    for origin, fight in enumerate(fights):
+        reports = iter(REPORT.finditer(fight))
+        events = iter(OWNER.finditer(fight))
+        change = next(events, None)
+        owner = None
+        contacts = iter(LOCAL.finditer(fight))
+        for m in contacts:
+            while change and change.start() < m.start():
+                owner = int(change[1])
+                require((owner == origin) == (change[2] == "true"), "owner mismatch")
+                change = next(events, None)
+            require(owner is not None, "missing owner record")
+            part, amount = int(m[2]), int(m[3])
+            slot, pos, seq = origin, m.start(), None
+            if origin != owner:
+                msg = next(reports, None)
+                require(msg is not None, "missing native report")
+                # A direct hit and its add-on damage can share a report. Only
+                # merge consecutive contacts on one part under the same owner.
+                while amount < int(msg[3]):
+                    extra = next(contacts, None)
+                    require(extra and extra[2] == m[2] and (not change or extra.start() < change.start()),
+                            "ambiguous burst across parts or owners")
+                    amount += int(extra[3])
+                require(amount == int(msg[3]), "cannot associate report with local hit")
+                seq = int(msg[2])
+                delivery = applied.pop((origin, seq), None)
+                if delivery is None:
+                    deferred[part] += amount
+                    continue
+                slot, pos, actual = delivery
+                require(actual == amount, "report value changed")
+            inbox[slot].append((pos, origin, seq, part, amount))
+        require(next(reports, None) is None, "report without corresponding contact")
+        for m in RESUME.finditer(fight):
+            for part, amount in enumerate(seven(m[3])):
+                if amount:
+                    deferred[part] -= amount
+                    inbox[origin].append((m.start(), None, None, part, amount))
+    require(not applied, "application without corresponding report")
+    rollback = transient_receipts(fights, snapshots, inbox, deferred)
+    require(not any(deferred.values()), "unresolved reports or recovery on a different part")
+    # Queue order is local to the receiving file, including identical projectiles.
+    for queue in inbox:
+        queue.sort(key=lambda row: -row[0])
+    counts, parts = list(counts), list(maximum)
+    frames = []
+    for (after, stagger, saved), slot, pos in sorted(snapshots, key=lambda row: -row[0][0]):
+        if after == hp:
+            require(tuple(parts) == saved and tuple(counts) == stagger, "part-only transition")
+            continue
+        require(after < hp, "increasing HP")
+        pending, paid, events = inbox[slot], [0] * 7, []
+        while pending and pending[-1][0] < pos and (not after or sum(paid) < hp - after):
+            _, origin, seq, part, damage = pending.pop()
+            paid[part] += damage
+            events.append([origin, seq, part, damage])
+        require(max(0, hp - sum(paid)) == after, f"unexplained HP at {hp} -> {after}")
+        reset = []
+        for i, debit in enumerate(paid):
+            if debit < parts[i]:
+                parts[i] -= debit
+            else:
+                reset.append([i, debit - parts[i]])
+                parts[i] = maximum[i]
+                counts[i] += 1
+        require(tuple(parts) == saved and tuple(counts) == stagger, f"part mismatch at HP {after}")
+        frames.append(dict(controller=slot, hp=after, contacts=events, resets=reset))
+        if (slot, hp) in rollback:
+            frames[-1]["previous_receipts"] = rollback.pop((slot, hp))
+        hp = after
+        if after == 0:
+            # Additional applications on the dead owner have no observable debit.
+            # Keep them out of damage attributed to the killing update.
+            require(all(row[0] > pos for row in pending), "unresolved contacts before kill")
+            frames[-1]["after_kill"] = [list(row[1:]) for row in reversed(pending)]
+            pending.clear()
+    require(frames and not any(inbox) and not rollback, "no debit or incomplete final sample")
+    return frames
+
+
+def compare(paths, index=-1, *, ledger=False):
     require(len(paths) == 4, "four logs are required in hunter slot order")
     sent, applied = Counter(), Counter()
-    seats, end_states, roster = [], [], set()
+    seats, end_states = [], []
     entries = [extract(path, index) for path in paths]
     spec = entries[0][0]
     for seat, (meta, fight) in enumerate(entries):
         require(spec == meta, "different builds, modes or quests")
-        states = SNAP.findall(fight)
-        require(states, f"seat {seat}: missing HP samples")
+        positions = list(SNAP.finditer(fight))
+        require(positions, f"seat {seat}: missing HP samples")
+        states = [m.groups() for m in positions]
+        for owner, owned, *_ in states:
+            require((int(owner) == seat) == (owned == "true") and int(owner) < 4,
+                    f"seat {seat}: invalid controller identity")
         local = LOCAL.findall(fight)
         owner_slots = {int(o) for o, mine, *_ in states if mine == "true"}
         require(({int(x) for x, _, _ in local} | owner_slots) <= {seat}, f"wrong file for slot {seat}")
         # Other hunters despawn independently at the end of a clear. A late
         # mask change there is not a change in the battle's authority.
-        cutoff = next((m.end() for m in SNAP.finditer(fight) if m[3] == "0"), len(fight))
-        membership = re.compile(r"\[em114-members\] mask=(\d+)")
-        members = membership.findall(fight[:cutoff])
-        despawn = list(map(int, membership.findall(fight[cutoff:])))
-        require(members and int(members[0]) == 15, f"seat {seat}: initial four-player roster missing")
-        if len(set(members)) > 1:
-            roster.add(int(members[-1]))
+        death = next((m.end() for m in positions if m[3] == "0"), None)
+        # After a failed hunt the last HP can be nonzero. Preserve late membership
+        # changes separately since neither their cause nor a new HP is known.
+        cutoff = death or positions[-1].end()
+        members = list(map(int, MEMBERS.findall(fight[:cutoff])))
+        despawn = list(map(int, MEMBERS.findall(fight[cutoff:])))
+        require(members and members[0] == 15, f"seat {seat}: initial four-player roster missing")
         emissions = REPORT.findall(fight)
         sent.update((seat, int(seq), int(d)) for _, seq, d in emissions)
         applied.update((int(p), int(seq), int(d)) for seq, p, d in APPLY.findall(fight))
         owner, _, hp, mask, stagger, parts = states[-1]
         end_states.append((int(owner), int(hp), int(mask), seven(stagger), seven(parts)))
         exit_lines = fight.split("[em114-return]")
-        flags = dict(re.findall(r"(\w+)=(\d+)", exit_lines[-1].splitlines()[0])) if len(exit_lines) > 1 else {}
+        tail = exit_lines[-1] if len(exit_lines) == 2 else ""
+        flags = dict(re.findall(r"(\w+)=(\d+)", tail.partition("\n")[0]))
+        by_part = [0] * 7
+        for _, part, value in local:
+            require(int(part) < 7, "unknown No.55 hit slot")
+            by_part[int(part)] += int(value)
+        resumed = recovery(fight, seat)
         seats.append(dict(slot=seat, initial=int(states[0][2]), final=int(hp), owner=int(owner),
                           final_parts=seven(parts), stagger=seven(stagger), mask=int(mask),
-                          hits=len(local), direct=sum(int(n) for _, _, n in local), sent=len(emissions),
+                          hits=len(local), direct=sum(by_part), by_part=by_part, sent=len(emissions),
+                          recovery=resumed,
                           shots=sum(kind == "shot" for kind, *_ in emissions),
                           identified=bool(local or owner_slots), release_ms=release_ms(fight),
-                          post_kill_rosters=despawn,
+                          members=members,
+                          post_kill_rosters=despawn if death else [],
+                          after_last_sample=[] if death else despawn,
                           resources_clear=len(exit_lines) == 2 and flags.get("tracked") == flags.get("pulses") == "0",
-                          pub=len(exit_lines) == 2 and "[discord] town 7" in exit_lines[-1]))
-    require(len(roster) <= 1, "inconsistent final roster; check multiple handovers")
-    mask = next(iter(roster), 15)
-    require(mask in (15, 14, 13, 11, 7), "expected four seats or one departure")
-    survivors = [s for i, s in enumerate(end_states) if mask & (1 << i)]
+                          pub=bool(re.search(r"\[discord\] town 7\b", tail))))
+    mask = battle_roster(seats)
+    survivors = [s for i, s in enumerate(end_states) if mask is None or mask & (1 << i)]
     hp = survivors[0][1]
     hp_from_contacts = max(0, seats[0]["initial"] - sum(s["direct"] for s in seats))
     reasons = []
@@ -123,28 +327,47 @@ def compare(paths, index=-1):
             (all(s["identified"] for s in seats), "slot identity not established"),
             (len({s["initial"] for s in seats}) == 1, "different starting HP"),
             (len(set(survivors)) == 1, "different final owner, HP, break counters or parts"),
-            (hp_from_contacts == hp, "HP not explained by logged local contacts"),
+            (mask is None or hp_from_contacts == hp, "HP not explained by logged local contacts"),
             (bool(sent) and sent == applied, "inspect reports and any handover recovery"),
-            (all(v == 1 for v in sent.values()), "repeated report key"),
-            (mask == 15, "departure needs separate recovery review"),
+            (len({(src, seq) for src, seq, _ in sent}) == sent.total(), "repeated report key"),
+            (mask is not None, "no consensus roster; inspect reconnection or split room"),
+            (mask in (None, 15), "departure needs separate recovery review"),
+            (not any(s["after_last_sample"] for s in seats), "membership changed after last live sample"),
+            (not any(s["recovery"] for s in seats), "inspect recovery against the next native snapshots"),
             (hp == 0, "no recorded kill"),
             (all(s["resources_clear"] and s["pub"] for s in seats), "release or Flying Pub return unconfirmed")):
         if not good:
             reasons.append(label)
-    return dict(mode=spec[0], build=spec[1], quest=spec[2], ending_roster=mask, clients=seats,
+    result = dict(mode=spec[0], build=spec[1], quest=spec[2], ending_roster=mask, clients=seats,
                 sent=sent.total(), applied=applied.total(), direct_hp=hp_from_contacts,
                 release_spread_ms=spread,
+                queued=sum(sum(r["queued"]) for s in seats for r in s["recovery"]),
+                unmatched_damage=sum(v for _, _, v in (sent-applied).elements()),
                 unmatched_sent=sorted((sent-applied).elements()), unmatched_applied=sorted((applied-sent).elements()),
                 review=reasons)
+    if mask is None:
+        # There is no single authoritative end state for a partitioned session.
+        result["direct_hp"] = None
+        if ledger:
+            reasons.append("ledger unavailable without an agreed roster")
+    elif ledger:
+        try:
+            result["ledger"] = part_ledger([fight for _, fight in entries])
+            if result["ledger"][-1]["hp"] != hp:
+                reasons.append("last controller debit differs from final HP")
+        except ValueError as exc:
+            reasons.append("ledger requires review: " + str(exc))
+    return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("logs", nargs=4, type=Path, help="text or gzip logs for slots 0 through 3")
     parser.add_argument("--hunt", type=int, default=-1, help="1-based No.55 hunt, last by default")
+    parser.add_argument("--ledger", action="store_true", help="replay part debits from controller logs")
     args = parser.parse_args()
     try:
-        result = compare(args.logs, args.hunt)
+        result = compare(args.logs, args.hunt, ledger=args.ledger)
     except (ValueError, OSError, EOFError) as err:
         parser.error(str(err) if isinstance(err, ValueError) else "unreadable file or invalid gzip data")
     print(json.dumps(result, indent=2))

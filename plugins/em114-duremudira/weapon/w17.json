@@ -3,7 +3,7 @@
   "equipments": [
     {
       "id": 16717,
-      "name": "皇冰穿龙棍【流电】",
+      "name": "白皇冰穿龙棍",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 9600,
@@ -25,10 +25,9 @@
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10400,
-      "archive": "arc\\frontier\\no55\\t16737",
-      "model": "weapon\\frontier\\no55\\t16737",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21421, 2]]},
-      "offhand_model": "weapon\\frontier\\no55\\t16737_off",
+      "archive": "arc\\frontier\\no55\\t16757",
+      "model": "weapon\\frontier\\no55\\t16757",
+      "offhand_model": "weapon\\frontier\\no55\\t16757_off",
       "effects": ["frontier_tf:trial_sound"],
       "element": 6,
       "levels": [
@@ -39,7 +38,7 @@
     },
     {
       "id": 16757,
-      "name": "极雷穿龙棍【流电】",
+      "name": "苍皇冰穿龙棍",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10000,

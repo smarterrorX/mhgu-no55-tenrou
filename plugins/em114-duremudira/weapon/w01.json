@@ -3,7 +3,8 @@
   "equipments": [
     {
       "id": 16701,
-      "name": "皇冰短剑【霜灯】",
+      "name": "白皇冰片手剑",
+      "final_name": "白皇冰片手剑【绝】",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 9600,
@@ -25,10 +26,9 @@
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10400,
-      "archive": "arc\\frontier\\no55\\t16721",
-      "model": "weapon\\frontier\\no55\\t16721",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21272, 2]]},
-      "offhand_model": "weapon\\frontier\\no55\\t16721_off",
+      "archive": "arc\\frontier\\no55\\t16741",
+      "model": "weapon\\frontier\\no55\\t16741",
+      "offhand_model": "weapon\\frontier\\no55\\t16741_off",
       "sound_request": 29,
       "element": 6,
       "final_name": "冥毒短剑【流萤・绝】",
@@ -40,7 +40,7 @@
     },
     {
       "id": 16741,
-      "name": "极雷短剑【流萤】",
+      "name": "苍皇冰片手剑",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10000,
@@ -50,7 +50,7 @@
       "offhand_model": "weapon\\frontier\\no55\\t16741_off",
       "sound_request": 29,
       "element": 3,
-      "final_name": "极雷短剑【流萤・绝】",
+      "final_name": "苍皇冰片手剑【绝】",
       "levels": [
         {"attack": 127, "affinity": 15, "slots": 0, "element_value": 26, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26754, 3], [31662, 1]]}},
         {"attack": 220, "affinity": 15, "slots": 1, "element_value": 38, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},

@@ -3,7 +3,7 @@
   "equipments": [
     {
       "id": 16718,
-      "name": "皇冰爆速斧【鸣雷】",
+      "name": "白皇冰爆速斧",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 9600,
@@ -23,9 +23,8 @@
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10400,
-      "archive": "arc\\frontier\\no55\\t16738",
-      "model": "weapon\\frontier\\no55\\t16738",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21412, 2]]},
+      "archive": "arc\\frontier\\no55\\t16758",
+      "model": "weapon\\frontier\\no55\\t16758",
       "element": 6,
       "levels": [
         {"attack": 149, "affinity": 5, "slots": 0, "element_value": 21, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26757, 3], [31468, 1]]}},
@@ -35,7 +34,7 @@
     },
     {
       "id": 16758,
-      "name": "极雷爆速斧【星焰】",
+      "name": "苍皇冰爆速斧",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10000,

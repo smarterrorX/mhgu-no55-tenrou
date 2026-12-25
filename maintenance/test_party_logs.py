@@ -31,11 +31,11 @@ class LogAudit(unittest.TestCase):
         self.paths = [Path(tmp.name) / f"{i}.txt" for i in range(4)]
         self.raw = [log(i) for i in range(4)]
 
-    def run_case(self, hunt=-1):
+    def run_case(self, hunt=-1, ledger=False):
         for p, s in zip(self.paths, self.raw):
             data = b"\xdc\xde" + s.encode()
             p.write_bytes(gzip.compress(data) if p.suffix == ".gz" else data)
-        return compare(self.paths, hunt)
+        return compare(self.paths, hunt, ledger=ledger)
 
     def test_two_hunts_and_legacy_logs(self):
         self.paths[1] = self.paths[1].with_suffix(".gz")
@@ -79,6 +79,26 @@ class LogAudit(unittest.TestCase):
         self.assertEqual(result["clients"][1]["post_kill_rosters"], [14, 6])
         self.assertFalse(result["review"])
 
+    def test_handover_debit_needs_review_even_with_exact_next_hp(self):
+        sample = "[em114-resume] slot=0 hp=400 queued=[0, 0, 350, 0, 0, 0, 50] rate=1 flags=0\n"
+        self.raw[0] = log(0).replace("[em114-hp] ctrl=Some(0) owned=true hp=0",
+                                     sample + "[em114-hp] ctrl=Some(0) owned=true hp=0")
+        info = self.run_case()
+        self.assertTrue(info["review"])
+        self.assertEqual(info["queued"], 400)
+        self.assertEqual(info["clients"][1]["by_part"], [0, 0, 100, 0, 0, 0, 0])
+        self.assertTrue(info["clients"][0]["recovery"][0]["exact_delta"])
+        self.raw[0] = self.raw[0].replace("350,", "349,")
+        self.assertFalse(self.run_case()["clients"][0]["recovery"][0]["exact_delta"])
+
+    def test_transient_roster_and_truncated_release(self):
+        self.raw[0] = log(0).replace("mask=15", "mask=15\n[em114-members] mask=11\n[em114-members] mask=15")
+        self.assertTrue(self.run_case()["review"])
+        self.raw[0] = log(0).partition("[em114-return]")[0] + "[em114-return]"
+        self.assertFalse(self.run_case()["clients"][0]["resources_clear"])
+        self.raw[0] = log(0).replace("town 7", "town 71")
+        self.assertFalse(self.run_case()["clients"][0]["pub"])
+
     def test_one_missing_timestamp(self):
         self.raw[0] = log(0).replace("\n[em114-", "\n[00:00:01.000] [em114-")
         self.assertIn("incomplete death-to-release timing", self.run_case()["review"])
@@ -95,3 +115,82 @@ class LogAudit(unittest.TestCase):
         self.raw[2] = log(3)
         with self.assertRaises(ValueError):
             self.run_case()
+
+    def test_sequential_exits_keep_earlier_logs(self):
+        for seat, masks in enumerate(((13, 5), (), (13, 5), (13,))):
+            extra = "".join(f"[em114-members] mask={n}\n" for n in masks)
+            self.raw[seat] = self.raw[seat].replace("[hitsync]", extra + "[hitsync]", 1)
+        info = self.run_case()
+        self.assertEqual(info["ending_roster"], 5)
+        self.assertIn("departure needs separate recovery review", info["review"])
+
+    def test_split_room_does_not_claim_a_successor(self):
+        for seat in range(4):
+            mask = 3 if seat < 2 else 12
+            self.raw[seat] = self.raw[seat].replace("[hitsync]", f"[em114-members] mask={mask}\n[hitsync]", 1)
+        result = self.run_case(ledger=True)
+        self.assertIsNone(result["ending_roster"])
+        self.assertIsNone(result["direct_hp"])
+        self.assertNotIn("ledger", result)
+        self.assertTrue(result["review"])
+
+    def test_despawn_after_failure(self):
+        self.raw = [log(i).replace("hp=0", "hp=200") for i in range(4)]
+        self.raw[2] += "[em114-members] mask=13\n[em114-members] mask=4\n"
+        info = self.run_case()
+        self.assertEqual(info["ending_roster"], 15)
+        self.assertEqual(info["clients"][2]["after_last_sample"], [13, 4])
+        self.assertIn("no recorded kill", info["review"])
+
+    def test_part_ledger_addon_pair_and_overrun(self):
+        self.raw = [s.replace(
+            "mask=15\n", f"mask=15\n[em114-owner] ctrl=Some(0) owned={str(i==0).lower()}\n")
+                    for i, s in enumerate(self.raw)]
+        self.raw[2] = self.raw[2].replace("amount=100", "amount=81\n[em114-hit] hunter=2 local=true part=2 amount=19")
+        info = self.run_case(ledger=True)
+        self.assertFalse(info["review"])
+        self.assertEqual(info["ledger"][0]["resets"], [[2, 397]])
+        self.assertEqual(info["ledger"][0]["contacts"][2], [2, 1, 2, 100])
+        self.raw[2] = self.raw[2].replace("part=2 amount=19", "part=1 amount=19")
+        self.assertNotIn("ledger", self.run_case(ledger=True))
+
+    def test_late_report_is_not_a_second_debit(self):
+        self.raw = [log(i).replace("mask=15\n",
+                    f"mask=15\n[em114-owner] ctrl=Some(0) owned={str(i==0).lower()}\n") for i in range(4)]
+        self.raw[3] += "[em114-hit] hunter=3 local=true part=6 amount=9\n[hitsync] shot 2 sent: monster 0, damage 9\n"
+        self.raw[0] += "[hitsync] report 2 from slot 3 applied: monster 0, damage 9\n"
+        frames = self.run_case(ledger=True)["ledger"]
+        self.assertEqual(len(frames[0]["contacts"]), 4)
+        self.assertEqual(frames[0]["after_kill"], [[3, 2, 6, 9]])
+        self.raw[0] = self.raw[0].replace("report 2", "report 1")
+        self.raw[3] = self.raw[3].replace("shot 2", "shot 1")
+        self.assertIn("repeated report key", self.run_case(ledger=True)["review"])
+
+    def test_rollback_requires_matching_previous_receipts(self):
+        # The controller received the hit. The successor still observed the
+        # previous snapshot and queued that exact part once after disconnection.
+        def record(ctrl, local, hp, points):
+            return (f"[em114-hp] ctrl=Some({ctrl}) owned={str(local).lower()} hp={hp} mask=0 "
+                    f"stagger=[0,0,0,0,0,0,0] parts=[1,2,{points},4,5,6,7]\n")
+
+        for i in range(4):
+            self.raw[i] = ("[em114-ai] mode=classic build=11.6.0\n"
+                           "[hpscale] quest 11010015, 4 hunter(s)\n[em114-members] mask=15\n"
+                           f"[em114-owner] ctrl=Some(1) owned={str(i==1).lower()}\n" +
+                           record(1, i == 1, 400, 110))
+        self.raw[1] += ("[hitsync] report 7 from slot 2 applied: monster 0, damage 10\n" +
+                        record(1, True, 390, 100))
+        self.raw[2] += ("[em114-hit] hunter=2 local=true part=2 amount=10\n"
+                        "[hitsync] shot 7 sent: monster 0, damage 10\n")
+        for i in [0, 2, 3]:
+            self.raw[i] += ("[em114-members] mask=13\n"
+                            f"[em114-owner] ctrl=Some(0) owned={str(i==0).lower()}\n")
+            if i == 0:
+                self.raw[0] += "[em114-resume] slot=0 hp=400 queued=[0,0,10,0,0,0,0]\n"
+            self.raw[i] += record(0, i == 0, 390, 100)
+        result = self.run_case(ledger=True)
+        self.assertEqual(result["ending_roster"], 13)
+        self.assertEqual(result["ledger"][0]["previous_receipts"], [[2, 7, 2, 10]])
+        self.assertTrue(result["review"])
+        self.raw[1] = self.raw[1].replace("1,2,100", "1,2,99")
+        self.assertNotIn("ledger", self.run_case(ledger=True))

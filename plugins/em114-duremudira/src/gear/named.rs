@@ -27,7 +27,7 @@ impl Look {
         let model = weapons.model(id)?;
         // The packet can select only a stock-mapped No.55 entry. Reject a
         // conflicting third-party definition even if its numeric ID matches.
-        let name = alloc::format!(r"weapon\frontier\no55\t{item}");
+        let name = alloc::format!(r"weapon\frontier\no55\t{}", super::appearance(item));
         if model.model.to_bytes() != name.as_bytes() {
             return None;
         }

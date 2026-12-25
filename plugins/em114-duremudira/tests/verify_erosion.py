@@ -13,8 +13,9 @@ UPDATE, RESET = 0x39F8B8, 0x9D67C
 HOOKS = {0x178030, 0x1748A8, 0x17885C, 0x16C0C0, 0x170968, 0x9D6F8, 0xC0528, RESET}
 
 
-def fixture(args):
-    g, _, _ = prepare(args.elf.read_bytes(), args.sdk, args.native, HOOKS)
+def fixture(args, equipment=16700, rank=0, *, controllers=None, reverse=False, style=None):
+    g, _, _ = prepare(args.elf.read_bytes(), args.sdk, args.native, HOOKS,
+                      controllers=controllers, reverse=reverse)
     TenrouGame.prepare(g, HOOKS)
     boot(g, args.plugin, 0x5000000)
     assert {0x170968, UPDATE, 0x9D6F8, 0xC0528} <= g.hooks.keys(), g.logs[-4:]
@@ -25,12 +26,14 @@ def fixture(args):
     def write(p, fmt, *values):
         g.cpu.mem_write(p, struct.pack('<'+fmt, *values))
     g.replace, g.write = replace, write
-    g.files[SAVE] = character_save({}, equipment=16700)
+    kind, selected, vtable = style or (0, 0, 0x1749A88)
+    g.files[SAVE] = character_save({kind: selected} if selected else {}, equipment=equipment, upgrade=rank)
     select_character(g, 0)
     mgr, actor, vt = g.get(0x1885B58), g.alloc(25000), g.alloc(2224)
     equip = mgr + 124
     g.put(mgr + 28, actor)
-    g.cpu.mem_write(vt, bytes(g.cpu.mem_read(0x1749A88, 2224)))
+    write(equip + 1236, 'B', kind)
+    g.cpu.mem_write(vt, bytes(g.cpu.mem_read(vtable, 2224)))
     g.put(actor, vt)
     g.put(actor + 5060, equip)
     g.put(actor + 5068, 1)
@@ -89,10 +92,12 @@ def fixture(args):
     listener = g.alloc(4)
     replace(listener, lambda ev,*_: events.append(struct.unpack("<fI5xB", g.cpu.mem_read(ev+12,14))))
     assert g.run(g.get(api_for(g, b"mhgu::HunterDamageV2", b"HDM2")), listener)
+    g.contact_test = (shape, entry, collision, events)
     def read_rate():
         return struct.unpack('<f', g.cpu.mem_read(status+904,4))[0]
-    def hit(extra=0, hand=0, shot=False, actor=actor):
-        contact = actor + 12320 + hand * 184
+    def hit(extra=0, hand=0, shot=False, actor=actor, configure=None):
+        shell = g.alloc(8192) if shot else None
+        contact = shell + 5032 if shot else actor + 12320 + hand * 184
         g.run(RESET, m)
         g.run(0x1687A8, contact)
         g.run(0x168960, contact, 0, actor, row, shape, 0, 15, 1)
@@ -102,18 +107,19 @@ def fixture(args):
             write(contact+16,'B',2)
             write(contact+110,'B',0)
             g.put(contact+112,actor)
-            shell = g.alloc(8192)
             g.put(shell,0x1761870)
             g.put(contact+12,shell)
             replace(0x4A1B38, lambda *_: 42)
+        if configure is not None:
+            configure(contact)
         events.clear()
         trace=[]
         hooks=[]
-        if shot:
+        if shot and configure is None:
             for pc in (0x170968,0x176AD0,0x17885C,0x9D6F8):
                 hooks.append(g.cpu.hook_add(UC_HOOK_CODE,lambda c,p,*_:trace.append(hex(p)),begin=pc,end=pc))
         result=g.run(0x16C0C0, collision, contact, m)
-        if shot:
+        if shot and configure is None:
             assert '0x176ad0' in trace, trace
             print('Direct projectile path', trace, events)
         for h in hooks:g.cpu.hook_del(h)

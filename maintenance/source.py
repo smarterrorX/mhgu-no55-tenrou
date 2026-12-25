@@ -32,6 +32,14 @@ def read(folder, *args):
     return git(folder, *args).decode("utf-8").strip()
 
 
+def check_checkout(folder):
+    # Windows Git often checks LF blobs out as CRLF. Normalize only the
+    # read-only status comparison. The rebuilt tree must still match HEAD.
+    dirty = read(folder, "-c", "core.autocrlf=input", "status", "--porcelain", "--untracked-files=no")
+    require(not dirty, "Commit the reviewed tree on a branch before refreshing")
+    require(not read(folder, "ls-files", "-u"), "Unresolved conflicts")
+
+
 def encode(obj):
     return (json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode()
 
@@ -211,9 +219,7 @@ def replay(work, upstream, spec, refresh):
     diff = ["diff", "--cached", "--no-ext-diff", "--no-color", "--no-renames", "--full-index", base]
     if refresh:
         git(upstream, "merge-base", "--is-ancestor", base, "HEAD")
-        require(not read(upstream, "status", "--porcelain", "--untracked-files=no"),
-                "Commit the reviewed tree on a branch before refreshing")
-        require(not read(upstream, "ls-files", "-u"), "Unresolved conflicts")
+        check_checkout(upstream)
         selected = paths | set(spec["modified"])
         changed = set(read(upstream, "diff", "--no-ext-diff", "--no-renames",
                            "--name-only", base, "HEAD").splitlines())

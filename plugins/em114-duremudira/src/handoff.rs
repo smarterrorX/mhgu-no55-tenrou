@@ -2,7 +2,10 @@
 //! No shot reports or simulated hunter contacts are replayed. A second,
 //! independently routed packet carries the exact low part counters lost
 //! if GU's type-2 update was delayed as the controller left.
+#[path = "wire/balance.rs"]
+mod balance;
 use super::{PARTS, PartStream, Parts, Words, counts, low_key};
+pub use balance::{Balance, Group};
 
 pub(super) const RECEIPT: u32 = 0xe800_0000;
 pub(super) const SCALED: u32 = 0xe900_0000;

@@ -64,3 +64,30 @@ pub unsafe fn subscribe(callbacks: &'static SessionCallbacks) -> Option<bool> {
 pub unsafe fn publish(api: &'static SessionApi) -> bool {
     unsafe { SERVICE.publish(api) }
 }
+
+/// A direct contact whose positive HP delta has just entered GU's queue.
+/// Runs before the engine takes its multiplayer snapshot. Do not retain the
+/// pointers, launch another hit or run scene transitions in this callback.
+/// The existing post-dispatch observer remains suitable for HUDs and audio.
+pub type QueuedContact = unsafe extern "C" fn(actor: u32, hit: u32, part: u8, mode: i32, affinity: f32);
+
+#[doc(hidden)]
+#[repr(C)]
+pub struct QueueApi {
+    pub subscribe: extern "C" fn(QueuedContact) -> bool,
+}
+
+// Keep the SEV1 descriptor size and ABI unchanged for existing clients.
+const QUEUE: service::Endpoint<QueueApi> =
+    service::Endpoint::new(c"mhgu::QueuedContactV1", *b"QUE1");
+
+pub fn observe_queued_contact(callback: QueuedContact) -> Option<bool> {
+    unsafe { QUEUE.find_on_game_thread().map(|api| (api.subscribe)(callback)) }
+}
+
+/// # Safety
+/// Only the runtime may publish this process-lifetime service during startup.
+#[doc(hidden)]
+pub unsafe fn publish_queue(api: &'static QueueApi) -> bool {
+    unsafe { QUEUE.publish(api) }
+}

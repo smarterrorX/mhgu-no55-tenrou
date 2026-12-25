@@ -1,5 +1,5 @@
-//! Distribution-only adapter for the published SDKs without SEV1. Install
-//! only when SEV1 is absent. Forge chains original! to the previous detour.
+//! Install only adapters for optional services absent from the live SDK.
+//! Forge chains original! to the previous detour.
 //! Never replace a service registration that actively rejected this client.
 use super::EVENTS;
 #[cfg(tenrou_gear)]
@@ -8,7 +8,14 @@ use mhgu_sdk::{service::on_game_thread, sync::Shared};
 
 // Bind after the SDK damage observer. An event can occur inside a nested
 // GU dispatch. Save the outer frame on the stack and consume each match once.
-static CURRENT: Shared<Option<(u32, u32)>> = Shared::new(None);
+struct Frame {
+    target: u32,
+    attack: u32,
+    part: u32,
+    queued: bool,
+}
+static CURRENT: Shared<Option<Frame>> = Shared::new(None);
+static HAS_SESSION: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 #[forge::hook(offset = 0x170968)]
 unsafe fn dispatch(
@@ -26,7 +33,12 @@ unsafe fn dispatch(
     }
     let frame =
         (hit != 0 && target != 0 && part != 0 && unsafe { *((hit + 109) as *const u8) } == 1)
-            .then_some((target, hit));
+            .then_some(Frame {
+                target,
+                attack: hit,
+                part,
+                queued: false,
+            });
     let outer = CURRENT.with(|slot| core::mem::replace(slot, frame));
     let value = original!(manager, hit, target, point, from, to, part, flags);
     CURRENT.with(|slot| *slot = outer);
@@ -34,13 +46,50 @@ unsafe fn dispatch(
 }
 
 pub(super) fn observed(hit: &mhgu_sdk::combat::damage::HunterDamage) {
-    if hit.source.is_none()
+    if !HAS_SESSION.load(core::sync::atomic::Ordering::Relaxed)
+        && hit.source.is_none()
         && hit.amount != 0
         && let Some(notify) = EVENTS.contact
-        && let Some((target, attack)) = CURRENT.with(Option::take)
+        && let Some(Frame { target, attack, .. }) = CURRENT.with(Option::take)
     {
         unsafe { notify(target, attack, hit.hunter_slot, hit.local) };
     }
+}
+
+// Chain the SDK's already occupied queue address, inside Recomp's HitSync
+// snapshot. An outer post-damage observer runs too late for a guest's report.
+#[cfg(tenrou_gear)]
+#[forge::hook(offset = 0x9d6f8)]
+unsafe fn queue(actor: u32, part: u32, amount: i32, mode: i32) -> i32 {
+    let accepted = original!(actor, part, amount, mode);
+    if accepted > 0 && part < 8 && on_game_thread() {
+        let hit = CURRENT.with(|frame| {
+            let f = frame.as_mut()?;
+            if f.queued
+                || f.target != actor
+                || u32::from(unsafe { *((f.part + 8) as *const u8) }) != part
+            {
+                return None;
+            }
+            f.queued = true;
+            Some(f.attack)
+        });
+        if let Some(hit) = hit {
+            unsafe { crate::gear::venom::queued(actor, hit, part as u8, mode, 0.) }
+        }
+    }
+    accepted
+}
+
+#[cfg(tenrou_gear)]
+pub(super) fn install_queue(has_session: bool) {
+    let base = forge::mem::text_addr();
+    if has_session {
+        // SEV1 without QUE1 still delivers the post-contact callback.
+        HAS_SESSION.store(true, core::sync::atomic::Ordering::Relaxed);
+        forge::install_hook!(base, dispatch);
+    }
+    forge::install_hook!(base, queue);
 }
 
 #[forge::hook(offset = 0xc0528)]

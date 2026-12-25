@@ -1,5 +1,5 @@
 diff --git a/plugins/em114-duremudira/src/actor.rs b/plugins/em114-duremudira/src/actor.rs
-index fbe1be6f366559646f0c8277d064087d5e549ddb..c0af7518afb224cac9e8f7634f088468a0fccf78 100644
+index 39fc98bb167a311753c95fb133be3d34a5f93003..4ff6bf0cc690063df16041e03f7047117130dab3 100644
 --- a/plugins/em114-duremudira/src/actor.rs
 +++ b/plugins/em114-duremudira/src/actor.rs
 @@ -2,6 +2,7 @@
@@ -59,17 +59,24 @@ index fbe1be6f366559646f0c8277d064087d5e549ddb..c0af7518afb224cac9e8f7634f088468
          return;
      }
      if let Err(e) = mhfz_sdk::monster::register_port(&DEF) {
-@@ -162,6 +164,9 @@ pub extern "C" fn register() {
+@@ -162,9 +164,14 @@ pub extern "C" fn register() {
      if !mhgu_sdk::combat::damage::observe_hunter_damage(damage) {
          forge::log::prelude::warn!("No.55 hunter damage observer unavailable");
      }
 +    if events.is_none() {
 +        compat::install();
 +    }
+     #[cfg(tenrou_gear)]
+-    if mhgu_sdk::session::observe_queued_contact(crate::gear::venom::queued) != Some(true) {
+-        forge::log::prelude::warn!("No.55 requires QueuedContactV1 for weapon poison");
++    match mhgu_sdk::session::observe_queued_contact(crate::gear::venom::queued) {
++        Some(true) => (),
++        Some(false) => forge::log::prelude::warn!("No.55 rejected by QueuedContactV1"),
++        None => compat::install_queue(events.is_some()),
+     }
      if !mhgu_sdk::sound::bgm::register(port::SPECIES, c"sound\\bgm\\em\\bgm_em114_00", battle_music)
      {
-         forge::log::prelude::warn!("No.55 battle BGM service unavailable");
-@@ -171,6 +176,7 @@ pub extern "C" fn register() {
+@@ -175,6 +182,7 @@ pub extern "C" fn register() {
  
  // The three quests spawn a single em114. Avoid attribution on mixed spawns.
  extern "C" fn damage(hit: &mhgu_sdk::combat::damage::HunterDamage) {
@@ -78,23 +85,24 @@ index fbe1be6f366559646f0c8277d064087d5e549ddb..c0af7518afb224cac9e8f7634f088468
          if hit.local
              && (hit.source.is_none() || matches!(hit.source.get(), Some((0x314b5346, 518 | 525))))
 diff --git a/plugins/em114-duremudira/src/gear.rs b/plugins/em114-duremudira/src/gear.rs
-index e7019807ff2c50da15ae0de46c53822b72dca3f4..26ced0390ec6a2a4f6a8647b096cc2f483519973 100644
+index 4cb3bd6bb31232d4d3a0175ad4468105e430179c..539702efab3ab8c6496d1750229a56c5575a4db8 100644
 --- a/plugins/em114-duremudira/src/gear.rs
 +++ b/plugins/em114-duremudira/src/gear.rs
-@@ -1,8 +1,10 @@
+@@ -1,9 +1,11 @@
 -//! High native weapons use the SDK's complete WID2 record.
 -//! Only the nine independent weapons need a registered trial fallback.
 +//! High-ID native weapons use the runtime's WID2. Only the distribution
 +//! supports the previous WID1 runtime. Never wrap a WID2 packet twice.
  mod erosion;
+ mod fins;
  mod hands;
  pub(crate) mod hunt;
 +pub(crate) mod labels;
 +mod named;
  mod resource;
- use core::ptr::{read_unaligned, write_unaligned};
+ pub(crate) mod venom;
  
-@@ -11,6 +13,7 @@ const TAG: u32 = 0x9800_0000;
+@@ -21,6 +23,7 @@ const TAG: u32 = 0x9800_0000;
  const OWNER: u32 = 1436;
  const ATTR: u32 = 1400;
  const STAMP: u32 = u32::from_le_bytes(*b"T55a");
@@ -102,7 +110,7 @@ index e7019807ff2c50da15ae0de46c53822b72dca3f4..26ced0390ec6a2a4f6a8647b096cc2f4
  const TAIL: usize = (OWNER as usize + 24) / 4;
  const WID1: u32 = u32::from_le_bytes(*b"WID1");
  
-@@ -29,9 +32,17 @@ const PAIRS: [(u16, u16); 9] = [
+@@ -39,9 +42,17 @@ const PAIRS: [(u16, u16); 9] = [
  
  use mhgu_sdk::session::SessionCallbacks;
  
@@ -120,7 +128,7 @@ index e7019807ff2c50da15ae0de46c53822b72dca3f4..26ced0390ec6a2a4f6a8647b096cc2f4
      events
  }
  
-@@ -84,8 +95,11 @@ unsafe fn empty_tail(p: u32) -> bool {
+@@ -94,8 +105,11 @@ unsafe fn empty_tail(p: u32) -> bool {
      }
  }
  
@@ -133,7 +141,7 @@ index e7019807ff2c50da15ae0de46c53822b72dca3f4..26ced0390ec6a2a4f6a8647b096cc2f4
      Some(match item {
          16700 | 16720 | 16740 => (0, 11), // Iron Sword
          16701 | 16721 | 16741 => (1, 11),
-@@ -105,8 +119,62 @@ fn starter_row(item: u16) -> Option<(u8, u16)> {
+@@ -115,8 +129,62 @@ fn starter_row(item: u16) -> Option<(u8, u16)> {
      })
  }
  
@@ -196,7 +204,7 @@ index e7019807ff2c50da15ae0de46c53822b72dca3f4..26ced0390ec6a2a4f6a8647b096cc2f4
      if stream != 0
          && let Some(flags) = unsafe { profile(p) }
          && let Some(&(_, trial)) = PAIRS.iter().find(|pair| pair.0 == equip(flags))
-@@ -121,12 +189,33 @@ unsafe fn write_profile(p: u32, stream: u32) -> u32 {
+@@ -131,12 +199,33 @@ unsafe fn write_profile(p: u32, stream: u32) -> u32 {
          copy[ATTR as usize / 4] = TAG | u32::from(trial) << 1 | (flags & 1);
          return original!(copy.as_ptr() as u32, stream);
      }
@@ -247,10 +255,10 @@ index 4a51f6faaf71c4a55d8f659c65f0a730538de6c6..4d6da94db61110dea74a815e40ee9bf0
              }
              let hunter = unsafe { member.hunter() }?;
 diff --git a/plugins/em114-duremudira/src/gear/hunt.rs b/plugins/em114-duremudira/src/gear/hunt.rs
-index 86adda81d1f0d84ce26117bf9fb85f2f4d26feaf..b1d3b5f709b3b6868159b893469fdd3018ece73f 100644
+index 968770437deaf482b742d9e0ccc17f4a66f6fea0..1efb9206b680b5e4178382953966e14339aee151 100644
 --- a/plugins/em114-duremudira/src/gear/hunt.rs
 +++ b/plugins/em114-duremudira/src/gear/hunt.rs
-@@ -28,14 +28,15 @@ struct Target {
+@@ -29,14 +29,15 @@ struct Target {
  static TRACKED: Shared<[Option<Target>; MONSTER_CAPACITY]> = Shared::new([None; MONSTER_CAPACITY]);
  static ACTIVE: AtomicBool = AtomicBool::new(false);
  
@@ -270,18 +278,9 @@ index 86adda81d1f0d84ce26117bf9fb85f2f4d26feaf..b1d3b5f709b3b6868159b893469fdd30
          PAIRS
              .iter()
 diff --git a/plugins/em114-duremudira/src/gear/resource.rs b/plugins/em114-duremudira/src/gear/resource.rs
-index 2f56f76fb20430ca48e364017eb6e47428f7fb17..f9c7078ed1cfbc8d9219a01fa53b9c55919e1699 100644
+index ea954eec21873f1b13966f953d1c1f1d6eb20133..f9c7078ed1cfbc8d9219a01fa53b9c55919e1699 100644
 --- a/plugins/em114-duremudira/src/gear/resource.rs
 +++ b/plugins/em114-duremudira/src/gear/resource.rs
-@@ -4,7 +4,7 @@ use core::{ffi::CStr, mem::transmute};
- 
- // GU resource loader and owned references, as in mhgu-sdk resource.rs.
- // Do not call a filesystem loader in the model binding worker.
--pub(super) struct Resource(u32);
-+pub(super) struct Resource(pub(super) u32);
- impl Resource {
-     pub(super) fn acquire(kind: u32, path: &CStr) -> Option<Self> {
-         let base = forge::mem::text_addr();
 @@ -23,6 +23,13 @@ impl Resource {
              (word(p + 80) & 0x51 == 1).then_some(owned)
          }

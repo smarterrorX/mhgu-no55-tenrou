@@ -56,6 +56,20 @@ class RefreshTests(unittest.TestCase):
             source.refresh_files({}, self.plan)
         self.assertEqual(self.snapshot(), original)
 
+    def test_windows_checkout_accepts_crlf_and_rejects_edits(self):
+        path = self.root / "plugins/unit.rs"
+        path.unlink()  # Recreate this temporary file using Git for Windows defaults.
+        source.git(self.root, "-c", "core.autocrlf=true", "checkout-index", "-u", "plugins/unit.rs")
+        self.assertEqual(path.read_bytes(), b"fn old() {}\r\n")
+        source.check_checkout(self.root)
+        self.assertEqual(source.load(self.root, "plugins/unit.rs"), self.files["plugins/unit.rs"])
+        path.write_bytes(b"fn edit() {}\r\n")
+        with self.assertRaisesRegex(ValueError, "Commit the reviewed tree"):
+            source.check_checkout(self.root)
+        source.stage(self.root, self.plan)
+        with self.assertRaisesRegex(ValueError, "Commit the reviewed tree"):
+            source.check_checkout(self.root)
+
     def test_staged_change_is_preserved(self):
         source.stage(self.root, {"release.json": b"{}\n"})
         before = self.snapshot()

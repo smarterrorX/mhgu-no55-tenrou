@@ -3,7 +3,8 @@
   "equipments": [
     {
       "id": 16706,
-      "name": "皇冰轻弩【霰】",
+      "name": "白皇冰轻弩",
+      "final_name": "白皇冰轻弩【绝】",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 9600,
@@ -23,9 +24,8 @@
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10400,
-      "archive": "arc\\frontier\\no55\\t16726",
-      "model": "weapon\\frontier\\no55\\t16726",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [26756, 2]]},
+      "archive": "arc\\frontier\\no55\\t16746",
+      "model": "weapon\\frontier\\no55\\t16746",
       "sound_request": 122,
       "final_name": "冥毒轻弩【流矢・绝】",
       "levels": [
@@ -36,7 +36,7 @@
     },
     {
       "id": 16746,
-      "name": "极雷轻弩【流矢】",
+      "name": "苍皇冰轻弩",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
       "rarity": 7,
       "price": 10000,
@@ -44,7 +44,7 @@
       "model": "weapon\\frontier\\no55\\t16746",
       "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21405, 2]]},
       "sound_request": 122,
-      "final_name": "极雷轻弩【流矢・绝】",
+      "final_name": "苍皇冰轻弩【绝】",
       "levels": [
         {"attack": 127, "affinity": 15, "slots": 0, "reload_speed": 6, "recoil": 6, "deviation": 0, "special_shots": [16, 40, 0, 0, 0], "unique_shell": [49, 56, 57, 74, 74], "unique_have_shell_count": [28, 28, 20, 0, 0], "unique_shell_count": [5, 5, 5, 0, 0], "load_shell_count": [6, 6, 4, 4, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3], "load_enable_shell": [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1], "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [25324, 3], [31661, 1]]}},
         {"attack": 220, "affinity": 15, "slots": 1, "reload_speed": 6, "recoil": 6, "deviation": 0, "special_shots": [16, 40, 0, 0, 0], "unique_shell": [49, 56, 57, 74, 74], "unique_have_shell_count": [36, 36, 28, 0, 0], "unique_shell_count": [5, 5, 5, 0, 0], "load_shell_count": [7, 7, 5, 5, 4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 3], "load_enable_shell": [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1], "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
