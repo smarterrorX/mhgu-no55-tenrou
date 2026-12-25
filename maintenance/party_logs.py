@@ -55,6 +55,9 @@ def extract(path, index):
     pos = index - 1 if index > 0 else len(starts) + index
     # Cut off a following ordinary quest as well as a second No.55 hunt.
     fight = text[starts[pos].start():starts[pos+1].start() if pos + 1 < len(starts) else None]
+    # Some QA clients append on restart. A new process entering the pub is
+    # not proof that the old process settled its quest or released any FX.
+    fight = re.split(r"(?m)^(?:\[[\d:.]+\]\s*)?MHGU Recomp \d+\.\d+", fight, maxsplit=1)[0]
     quests = list(RUN.finditer(fight))
     require(bool(quests), "missing quest registration")
     if len(quests) > 1:
@@ -345,6 +348,21 @@ def compare(paths, index=-1, *, ledger=False):
                 unmatched_damage=sum(v for _, _, v in (sent-applied).elements()),
                 unmatched_sent=sorted((sent-applied).elements()), unmatched_applied=sorted((applied-sent).elements()),
                 review=reasons)
+    if mask is not None and mask != 15:
+        # Never silently turn a three-client return into a four-client pass.
+        # A shutdown can predate other departures. Use the agreed final roster
+        # and keep every existing full-session warning above.
+        live = [s for s in seats if mask & (1 << s["slot"])]
+        times = [s["release_ms"] for s in live]
+        result["survivors"] = dict(
+            slots=[s["slot"] for s in live],
+            consistent=len(set(survivors)) == 1,
+            zero=[s["slot"] for s in live if s["final"] == 0],
+            released=[s["slot"] for s in live if s["resources_clear"]],
+            returned=[s["slot"] for s in live if s["pub"]],
+            release_spread_ms=max(times) - min(times)
+            if len(times) > 1 and None not in times else None,
+        )
     if mask is None:
         # There is no single authoritative end state for a partitioned session.
         result["direct_hp"] = None

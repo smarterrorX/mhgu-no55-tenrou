@@ -124,12 +124,38 @@ class LogAudit(unittest.TestCase):
         self.assertEqual(info["ending_roster"], 5)
         self.assertIn("departure needs separate recovery review", info["review"])
 
+    def test_fresh_boot_is_not_previous_quest_return(self):
+        self.raw[2] = self.raw[2].replace(
+            "[discord] town 7", "[01:11:22.333] MHGU Recomp 0.24.1\n[discord] town 7")
+        info = self.run_case()
+        self.assertFalse(info["clients"][2]["pub"])
+        self.assertIn("release or Flying Pub return unconfirmed", info["review"])
+
+    def test_follow_survivors_only(self):
+        for seat, release in enumerate(("00:00:14.600", None, "01:00:14.601", "02:00:14.655")):
+            if release is None:
+                self.raw[seat] = self.raw[seat].split("[hitsync]")[0]
+                continue
+            row = self.raw[seat].replace("[hitsync]", "[em114-members] mask=13\n[hitsync]", 1)
+            self.raw[seat] = "".join(
+                (f"[{release[:2]}:00:00.000] " if " hp=0 " in line else
+                 f"[{release}] " if "[em114-return]" in line else "") + line
+                for line in row.splitlines(True))
+        self.raw[3] = self.raw[3].replace("tracked=0", "tracked=1")
+        info = self.run_case()
+        self.assertIn("departure needs separate recovery review", info["review"])
+        self.assertIsNone(info["release_spread_ms"])
+        self.assertEqual(info["survivors"], dict(slots=[0, 2, 3], consistent=True,
+                                                 zero=[0, 2, 3], released=[0, 2],
+                                                 returned=[0, 2, 3], release_spread_ms=55))
+
     def test_split_room_does_not_claim_a_successor(self):
         for seat in range(4):
             mask = 3 if seat < 2 else 12
             self.raw[seat] = self.raw[seat].replace("[hitsync]", f"[em114-members] mask={mask}\n[hitsync]", 1)
         result = self.run_case(ledger=True)
         self.assertIsNone(result["ending_roster"])
+        self.assertNotIn("survivors", result)
         self.assertIsNone(result["direct_hp"])
         self.assertNotIn("ledger", result)
         self.assertTrue(result["review"])
