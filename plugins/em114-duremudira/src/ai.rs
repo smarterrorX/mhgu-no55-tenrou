@@ -234,6 +234,23 @@ fn family(slot: u8) -> u8 {
     }
 }
 
+/// Unknown equipment and Prowlers are valid targets but belong to neither set.
+#[derive(Clone, Copy, Default)]
+pub struct WeaponMasks {
+    pub melee: u8,
+    pub ranged: u8,
+}
+
+// Historical replays describe a known mixed team by the gunner mask alone.
+impl From<u8> for WeaponMasks {
+    fn from(ranged: u8) -> Self {
+        Self {
+            melee: !ranged & 15,
+            ranged,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Brain {
     seed: u16,
@@ -278,12 +295,28 @@ impl Brain {
         threat: &ranged::Threat,
         eligible: u8,
         squared: [f32; 4],
+        weapons: impl Into<WeaponMasks>,
+        previous: Option<u8>,
     ) -> Option<u8> {
         if !self.opened {
             // 10DD4070 -> 10846130 scans the in-area roster in slot order.
             return (0..4).find(|i| eligible & (1 << i) != 0);
         }
-        threat.select(eligible, self.seed, squared)
+        let first = threat.select(eligible, self.seed, squared)?;
+        // Only an independent enhanced draw can favor a comparable gunner.
+        // Keep the low 5 bits for the script. Never advance the network seed.
+        let WeaponMasks { melee, ranged } = weapons.into();
+        if self.enhanced() && self.seed & 0x60 == 0 && melee & (1 << first) != 0 {
+            let candidates = eligible & ranged;
+            if let Some(next) = threat.select(candidates, self.seed, squared)
+                && Some(next) != previous
+                && squared[next as usize] <= 5000. * 5000.
+                && threat.near_tie(first, next)
+            {
+                return Some(next);
+            }
+        }
+        Some(first)
     }
 
     pub fn enhanced(&self) -> bool {
@@ -450,25 +483,35 @@ impl Brain {
         }
     }
 
-    // Only at a fresh selection. The accepted request and its turn already
-    // have GU slots, so ownership transfer needs no new wire encoding.
-    pub fn counter(&self, slot: u8, hp: u32, max: u32, distance: f32, yaw: i16) -> Option<u8> {
-        if self.classic
-            && self.opened
-            && self.last != 142
-            && hp > 0
-            && slot == IDLE
-            && !self.health_due(hp, max)
-            && Front::contains(distance, yaw)
+    // Only the decision tick may divert focus. Return the attack and its
+    // actual hunter together, so a suppressed counter never changes aggro.
+    pub fn counter(
+        &self,
+        slot: u8,
+        health: (u32, u32),
+        front: &Front,
+        eligible: u8,
+        sight: impl FnOnce(u8) -> Option<(f32, i16)>,
+    ) -> Option<(u8, u8)> {
+        let (hp, max) = health;
+        if !self.classic
+            || !self.opened
+            || self.last == 142
+            || hp == 0
+            || max == 0
+            || slot != IDLE
+            || self.health_due(hp, max)
         {
-            Some(if yaw.unsigned_abs() <= 910 {
-                142
-            } else {
-                TURN + 6
-            })
-        } else {
-            None
+            return None;
         }
+        let hunter = front.ready(eligible)?;
+        let (distance, yaw) = sight(hunter)?;
+        let action = if yaw.unsigned_abs() <= 910 {
+            142
+        } else {
+            TURN + 6
+        };
+        Front::contains(distance, yaw).then_some((hunter, action))
     }
 
     /// Input yaw is target minus actor, wrapping one turn at 65536.

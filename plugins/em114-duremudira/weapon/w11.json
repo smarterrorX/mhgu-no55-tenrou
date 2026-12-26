@@ -5,7 +5,7 @@
       "id": 16711,
       "name": "白皇冰双剑",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
-      "rarity": 7,
+      "rarity": 11,
       "price": 9600,
       "archive": "arc\\frontier\\no55\\t16711",
       "model": "weapon\\frontier\\no55\\t16711",
@@ -13,19 +13,19 @@
       "offhand_model": "weapon\\frontier\\no55\\t16711_off",
       "sound_request": 0,
       "element": 5,
-      "element2": 5,
+      "element2": 6,
       "final_name": "白皇冰双剑【绝】",
       "levels": [
-        {"attack": 127, "affinity": 10, "slots": 0, "element_value": 20, "element_value2": 20, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26754, 3], [31662, 1]]}},
-        {"attack": 220, "affinity": 10, "slots": 1, "element_value": 30, "element_value2": 30, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
-        {"attack": 336, "affinity": 10, "slots": 2, "element_value": 40, "element_value2": 40, "sharpness_type": 129, "sharpness_level": 10}
+        {"attack": 127, "affinity": 10, "slots": 0, "element_value": 20, "element_value2": 7, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26754, 3], [31662, 1]]}},
+        {"attack": 220, "affinity": 10, "slots": 1, "element_value": 30, "element_value2": 10, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
+        {"attack": 336, "affinity": 10, "slots": 2, "element_value": 40, "element_value2": 13, "sharpness_type": 129, "sharpness_level": 10}
       ]
     },
     {
       "id": 16731,
       "name": "冥毒双剑【双星】",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
-      "rarity": 7,
+      "rarity": 11,
       "price": 10400,
       "archive": "arc\\frontier\\no55\\t16751",
       "model": "weapon\\frontier\\no55\\t16751",
@@ -43,7 +43,7 @@
       "id": 16751,
       "name": "苍皇冰双剑",
       "details": "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计",
-      "rarity": 7,
+      "rarity": 11,
       "price": 10000,
       "archive": "arc\\frontier\\no55\\t16751",
       "model": "weapon\\frontier\\no55\\t16751",
@@ -51,12 +51,12 @@
       "offhand_model": "weapon\\frontier\\no55\\t16751_off",
       "sound_request": 0,
       "element": 3,
-      "element2": 3,
+      "element2": 6,
       "final_name": "苍皇冰双剑【绝】",
       "levels": [
-        {"attack": 127, "affinity": 10, "slots": 0, "element_value": 20, "element_value2": 20, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26759, 3], [31469, 1]]}},
-        {"attack": 220, "affinity": 10, "slots": 1, "element_value": 30, "element_value2": 30, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
-        {"attack": 336, "affinity": 10, "slots": 2, "element_value": 40, "element_value2": 40, "sharpness_type": 129, "sharpness_level": 10}
+        {"attack": 127, "affinity": 10, "slots": 0, "element_value": 20, "element_value2": 7, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26759, 3], [31469, 1]]}},
+        {"attack": 220, "affinity": 10, "slots": 1, "element_value": 30, "element_value2": 10, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
+        {"attack": 336, "affinity": 10, "slots": 2, "element_value": 40, "element_value2": 13, "sharpness_type": 129, "sharpness_level": 10}
       ]
     }
   ]

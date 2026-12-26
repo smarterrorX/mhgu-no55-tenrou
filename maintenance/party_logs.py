@@ -30,6 +30,37 @@ def seven(values):
 
 
 RESUME = re.compile(r"\[em114-resume\] slot=(\d) hp=(\d+) queued=\[([\d, ]+)\]")
+RECONCILE = re.compile(r"\[em114-reconcile\] event=([a-z-]+) slot=(\d+) owner=(\d+) "
+                       r"live=(\d+) hp=(\d+) age=([\d.]+) gap=([\d.]+) seen=(\d+) time=([\d.]+)"
+                       r"(?: held=\[([\d, ]+)\])?")
+REJECT = re.compile(r"\[em114-reject\] slot=(\d+) hp=(\d+) sealed=(true|false) reason=([a-z-]+)")
+STAIRS = re.compile(r"\[em114-stairs\] quest=(\d+) local=(\d+) expected=(\d+) live=(\d+) "
+                    r"present=(\d+) inside=(\d+) remaining=(-?\d+) timer=(-?\d+) quick=(true|false)")
+FX_END = re.compile(r"\[em114-fx-end\] missed=(\d+) plume_stopped=(\d+)")
+UNRECOGNIZED = re.compile(r"\[hitsync\] slot ([0-3]): its weapon \(kind (\d+), id (\d+)\) "
+                          r"isn't in this game: its hit reports aren't used")
+
+
+def diagnostics(fight):
+    """Only return numeric snapshots and reason codes. Do not echo raw player logs."""
+    stairs = [dict(quest=int(quest), local=int(local), expected=int(expected), live=int(live), present=int(present),
+                   inside=int(inside), remaining=int(left), timer=int(timer), quick=quick == "true")
+              for quest, local, expected, live, present, inside, left, timer, quick in STAIRS.findall(fight)]
+    return dict(
+        # This identifies the observer's decision, not the remote player's
+        # actual weapon or a damage amount. Do not infer a correction from it.
+        unknown_gear=[dict(slot=int(slot), kind=int(kind), equipment=int(item))
+                      for slot, kind, item in UNRECOGNIZED.findall(fight)],
+        reconciliation=[dict(event=event, slot=int(slot), owner=int(owner), live=int(live),
+                             hp=int(hp), age=float(age), gap=float(gap), seen=int(seen), elapsed=float(t),
+                             held=seven(held) if held else None)
+                        for event, slot, owner, live, hp, age, gap, seen, t, held in RECONCILE.findall(fight)],
+        rejections=[dict(slot=int(slot), hp=int(hp), sealed=sealed == "true", reason=why)
+                    for slot, hp, sealed, why in REJECT.findall(fight)],
+        stairs=stairs,
+        effects=[dict(missed=int(missed), plume_stopped=int(stopped))
+                 for missed, stopped in FX_END.findall(fight)],
+    )
 
 
 def recovery(fight, seat):
@@ -346,7 +377,7 @@ def compare(paths, index=-1, *, ledger=False):
                           hits=len(local), direct=sum(by_part), by_part=by_part, sent=len(emissions),
                           reported=sum(int(d) for _, _, d in emissions), received=len(incoming),
                           controllers=sorted(active),
-                          recovery=resumed,
+                          recovery=resumed, **diagnostics(fight),
                           shots=sum(kind == "shot" for kind, *_ in emissions),
                           identified=bool(local or owner_slots), release_ms=release_ms(fight),
                           members=members,
@@ -360,6 +391,33 @@ def compare(paths, index=-1, *, ledger=False):
     hp = survivors[0][1]
     hp_from_contacts = max(0, seats[0]["initial"] - sum(s["direct"] for s in seats))
     reasons = []
+    modern = re.match(r"^(\d+)\.(\d+)(?:\.|$)", spec[1])
+    detailed = bool(modern and tuple(map(int, modern.groups())) >= (11, 9))
+    if any(any(row["held"] or ()) for s in seats for row in s["reconciliation"]):
+        reasons.append("ambiguous part balance withheld; inspect subsequent native receipts")
+    if any(s["unknown_gear"] for s in seats):
+        reasons.append("unrecognized weapon: compare controller copies and reported damage separately")
+    if any(s["rejections"] for s in seats):
+        reasons.append("handover entry rejected before native damage queue")
+    if any(end["missed"] for s in seats for end in s["effects"]):
+        reasons.append("incomplete effect requests")
+    if detailed or any(s["stairs"] for s in seats):
+        for s in seats:
+            if detailed and s["final"] == 0 and len(s["effects"]) != 1:
+                reasons.append(f"seat {s['slot']}: missing or repeated effect retirement")
+            if s["final"] == 0 and len(s["stairs"]) != 1:
+                reasons.append(f"seat {s['slot']}: expected one result decision")
+            for step in s["stairs"]:
+                if step["quest"] != spec[2] or step["local"] != s["slot"] or step["expected"] != spec[3]:
+                    reasons.append(f"seat {s['slot']}: result belongs to another quest or seat")
+                if step["quick"] and not (
+                    step["live"] == step["present"] == step["inside"]
+                    and step["live"] == mask
+                    and step["inside"] & (1 << s["slot"])
+                    and step["inside"].bit_count() >= 2
+                    and step["remaining"] > 0
+                ):
+                    reasons.append(f"seat {s['slot']}: inconsistent stair decision")
     if room["host_end_by_slot"]:
         reasons.append("LDN host connection ended during combat")
     if room["split"]:

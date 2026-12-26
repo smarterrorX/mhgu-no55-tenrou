@@ -23,7 +23,7 @@ fn candidate(hunter: mhgu_sdk::hunter::Hunter<'_>) -> Option<([f32; 3], Option<u
 // GU 1.4 refreshes sEnemy+9644 in 692AC before updating the monsters.
 // As in 6946C, a set bit means absent. A departed hunter may still have
 // a living character in the area. Read only from the game-thread callback.
-fn members() -> u8 {
+pub(crate) fn members() -> u8 {
     unsafe {
         let p = ((forge::mem::text_addr() + 0x1851fe0) as *const u32).read_unaligned();
         if p == 0 {
@@ -44,8 +44,7 @@ pub(super) struct Party {
 struct Roster {
     slots: [Option<Target>; 4],
     eligible: u8,
-    ranged: u8,
-    melee: u8,
+    weapons: ai::WeaponMasks,
     squared: [f32; 4],
 }
 
@@ -75,9 +74,9 @@ impl Party {
                     roster.slots[i] = Some((position, ranged));
                     roster.eligible |= bit;
                     if ranged {
-                        roster.ranged |= bit;
+                        roster.weapons.ranged |= bit;
                     } else if matches!(weapon, Some(0..=3 | 7..=9 | 11..=14)) {
-                        roster.melee |= bit;
+                        roster.weapons.melee |= bit;
                     }
                 }
             }
@@ -100,7 +99,7 @@ impl Party {
     // Don't treat a missing class, Prowler or unused w05 as melee.
     pub fn weapons(&self, ctx: &MonsterContext<'_>) -> (u8, u8) {
         let r = self.roster(ctx);
-        (r.eligible, r.melee)
+        (r.eligible, r.weapons.melee)
     }
 
     pub fn present(&self, ctx: &MonsterContext<'_>) -> u8 {
@@ -137,21 +136,30 @@ impl Party {
     // The frame tick only needs a live target. Compute the HD bearing at
     // the actual decision point, after any motion or arena correction.
     pub fn acquire(&self, ctx: &mut MonsterContext<'_>, choose: bool) -> Option<[f32; 3]> {
+        self.focus(ctx, choose, None)
+    }
+
+    fn focus(
+        &self,
+        ctx: &mut MonsterContext<'_>,
+        choose: bool,
+        counter_target: Option<u8>,
+    ) -> Option<[f32; 3]> {
         let roster = self.roster(ctx);
-        let (eligible, ranged) = (roster.eligible, roster.ranged);
+        let (eligible, ranged) = (roster.eligible, roster.weapons.ranged);
         let (previous, target) = state(ctx, |s| {
             let keep = s
                 .target
                 .filter(|&i| !choose && i < 4 && eligible & (1 << i) != 0);
-            let counter =
-                if s.brain.is_classic() && ctx.current_action() == ActionId::new(3, ai::IDLE) {
-                    s.front.ready(eligible)
-                } else {
-                    None
-                };
-            let next = counter
-                .or(keep)
-                .or_else(|| s.brain.select_target(&s.threat, eligible, roster.squared));
+            let next = counter_target.or(keep).or_else(|| {
+                s.brain.select_target(
+                    &s.threat,
+                    eligible,
+                    roster.squared,
+                    roster.weapons,
+                    s.target,
+                )
+            });
             s.brain
                 .set_gunner(next.is_some_and(|i| ranged & (1 << i) != 0));
             (s.target, next)
@@ -313,6 +321,19 @@ impl Party {
         let simulate = visible || ctx.network_controller().is_some_and(|slot| slot < 4);
         let mut sight = None;
         let mut draw = None;
+        let counter = if simulate && ctx.current_action() == ActionId::new(3, ai::IDLE) {
+            let eligible = self.present(ctx);
+            state(ctx, |s| {
+                s.brain
+                    .counter(slot, (hp, max), &s.front, eligible, |hunter| {
+                        let (p, _) = self.hunter(ctx, Some(hunter))?;
+                        let b = bearing(ctx.simulation_position(), p);
+                        Some((b.distance, Angle::from_units(ctx.yaw()).delta_to(b.yaw)))
+                    })
+            })
+        } else {
+            None
+        };
         let next = if ai::home::turning(slot) {
             let present = simulate && self.present(ctx) != 0;
             state(ctx, |s| s.brain.resume_home(slot, hp, max, present))
@@ -325,7 +346,11 @@ impl Party {
                 .map_or(0., |p| bearing(ctx.simulation_position(), p).distance);
             ai::charge_next(slot, distance, blocked)
         } else if simulate
-            && let Some(p) = self.acquire(ctx, slot != ai::IDLE && !ai::pending(slot))
+            && let Some(p) = self.focus(
+                ctx,
+                slot != ai::IDLE && !ai::pending(slot),
+                counter.map(|(hunter, _)| hunter),
+            )
         {
             let b = bearing(ctx.simulation_position(), p);
             let yaw = Angle::from_units(ctx.yaw());
@@ -346,10 +371,7 @@ impl Party {
                 // Replay the exact row and nested draw, even at range boundaries.
                 draw = Some((s.brain.packed(), b.distance, wall, rage));
                 let angle = yaw.delta_to(b.yaw);
-                if let Some(hunter) = s.front.ready(self.present(ctx))
-                    && s.target == Some(hunter)
-                    && let Some(counter) = s.brain.counter(slot, hp, max, b.distance, angle)
-                {
+                if let Some((hunter, counter)) = counter {
                     forge::log::prelude::info!("[em114-front] hunter={hunter} counter={counter}");
                     return counter;
                 }

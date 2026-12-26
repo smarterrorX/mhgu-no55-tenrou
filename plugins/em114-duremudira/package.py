@@ -22,7 +22,7 @@ def equipment(native, nx, dat):
 def build(finish_body):
     # No dedicated picker texture for em167. Borrow only the family illustration.
     package_monster(
-        ROOT, titles, map_id=71, spawn=(0.0, 0.0, 0.0),
+        ROOT, titles, map_id=71, spawn=(-114.0, 10000.0, -257.0),
         prepare_quests=prepare_quests, icon_species={114: 132}, finish_enemy=finish_body,
         finish_overlay=equipment if os.getenv("DUREMUDIRA_GEAR") == "1" else None,
     )

@@ -35,6 +35,8 @@ pub(super) fn close_rift(ctx: &MonsterContext<'_>) {
     }
 }
 
+const TAIL_DEBRIS_SCALE: f32 = 0.94;
+
 pub(super) fn tail(ctx: &mut MonsterContext<'_>, clip: u16) {
     let offset = if clip == 96 { -1000. } else { -500. };
     if let Some(m) = ctx.character().joint_transform(18) {
@@ -56,6 +58,8 @@ pub(super) fn tail(ctx: &mut MonsterContext<'_>, clip: u16) {
                 scale: 1.2,
             },
         );
-        contact(ctx, ATTACK_SDT_28, q, dir, 1.);
+        // Limit the correction to these two tail-origin debris shells.
+        // Do not shrink SDT 17 sharing HTS 27 or the attached tail.
+        contact(ctx, ATTACK_SDT_28, q, dir, TAIL_DEBRIS_SCALE);
     }
 }

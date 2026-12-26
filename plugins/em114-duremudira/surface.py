@@ -57,18 +57,35 @@ def coat(data):
     return bytes(out), touched
 
 
+def hunter_mix(data):
+    """Only No.55's one-note common01 bank. Keep source PCM and pitch unchanged."""
+    name = br"sound\se\em\em114_00\hunter\w141"
+    at = 32 + len(name) + 1
+    if (data[:4] != b"SBKR" or len(data) != at + 80 or unpack_from("<I", data, 12) != (1,)
+            or data[32:at] != name + b"\0" or data[at + 9] != 42):
+        raise ValueError("Unexpected em167 hunter cue 35")
+    # The GU thunder mix masks the first puffs at the original gain.
+    out = bytearray(data)
+    out[at + 9] = 54
+    return bytes(out)
+
+
 def finish_body(path):
     found = []
+    cues = []
 
     def apply(name, kind, unpack):
+        if kind == 0x15D782FB and name == r"sound\se\em\em114_00\hunter":
+            cues.append(name)
+            return name, hunter_mix(unpack())
         if kind == 0x2749C8A8 and name == r"enemy\em114\em114_00\mod\em114_00":
             updated, slots = coat(unpack())
             found.append(slots)
             return name, updated
 
     data = archive(path, apply)
-    if len(found) != 1:
-        raise ValueError("Expected exactly one No.55 body MRL")
+    if len(found) != 1 or len(cues) != 1:
+        raise ValueError("Expected one No.55 body MRL and one hunter bank")
     path.write_bytes(data)
 
 

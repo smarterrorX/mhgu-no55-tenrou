@@ -1,5 +1,7 @@
 # 极傲皇冰龙 No.55
 
+11.9 调整控怪端离开时的见证时钟、交接后直击识别及同房楼梯检查。请全队更新至相同版本。坏毒烟雾在退场时释放，无目标回位不开放爪击和落地攻击。11.8 增加激光的逐人防御强化检查，调整加强模式的远程选人，修复盾斧猎人辿异吼震的受击动作。高空入场、双属性与楼梯校验继续由本插件处理。玩家版附带试玩说明。见[回放和联机验收](docs/validation.md)与[天廊工房](docs/weapons.md)。
+
 本插件移植 MHF-Z 的「極み傲るドゥレムディラ」。到集会所下位 ★3 接「远古的天穹之塔」、上位 ★7 接「童话：永生的巫女与禁忌的门番」，或到猎人酒场 G ★4 接「轰鸣于忘却彼方的致死雷电」，从任务板左侧的出发点进入天廊。沿初始朝向直走，直接穿过大门。限时 50 分钟讨伐，击杀后经对面大门到楼梯，全员到齐加速结算。三档分别随原版 `10334`、`10701`、`11408` 解锁。三档契约金依次为 1,200、1,600、2,900 z。全队累计五次力尽失败，猫饭保险沿用 GU。每档结算提供两组共 21 种素材，本体基础剥取四次，另有 7 种素材。
 
 | 内容 | 原作 | GU |
@@ -8,14 +10,14 @@
 | 任务 | `23649` 讨伐，与 `23648` 击退区分 | `11010015` 下位 ★3、`11010016` 上位 ★7、`11010017` G ★4 |
 | 场地 | 天廊入口 `st414`、战斗区 `st398` | [天廊 m71](../frontier-maps/docs/tenrou.md)，0 区单向进入 1 区 |
 | 体力与肉质 | 小屋 `dolem_nt.htm` 个体 No.55「極傲」，30,000 | [战斗数据](docs/combat.md)，两份七部位肉质表一致，[模拟器体力倍率](docs/quest.md) |
-| 攻击与全体防御率 | [任务倍率](docs/quest.md#攻防倍率) | 下位 6.10 / 0.58，上位 12.00 / 0.42，G 位 20.50 / 0.30 |
+| 攻击与全体防御率 | [任务倍率](docs/quest.md#攻防倍率) | 下位 6.10 / 0.68，上位 12.00 / 0.52，G 位 20.50 / 0.40 |
 | 图标 | 167 无独立任务图，借用同族 132 的图 | `10167`，仅影响任务贴图 |
 
 本机猎人首次入场并实际力尽、活着回到营地、再进战区时，通过剑王 SDK 将 GU 回避保护延长至至少 90 运行帧。只触发一次，不延长队友的保护，也不重置怪物动作。
 
 ## 构建与验收
 
-`MHFZ_SDT` 指向本地解压的 `mhfsdt` 二进制表。从仓库根目录运行，按[构建说明](https://github.com/super-wzk/mhgu-mods/blob/760e266c85c3eb27ed91533ee125d12742bcc40d/docs/build.md)<!--no55-base-->准备 Forge、资源目录与本地 ELF。怪物的 `--vita` 默认为 `research/mhfz/eboot.bin.elf`，原生回放使用 `research/mhgu/main.elf` 和 Unicorn 2。雷番另从 PC 的 `sound/common01.snd` 读取第 35 号请求，见[毒雾声](docs/toxin.md#毒雾声)。生成资源留在各插件的 `dist` 与 `target`。
+`MHFZ_SDT` 指向本地解压的 `mhfsdt` 二进制表。从仓库根目录运行，按[构建说明](https://github.com/super-wzk/mhgu-mods/blob/0f76432b9c780df37a0de1ccea74eff04a1abcae/docs/build.md)<!--no55-base-->准备 Forge、资源目录与本地 ELF。怪物的 `--vita` 默认为 `research/mhfz/eboot.bin.elf`，原生回放使用 `research/mhgu/main.elf` 和 Unicorn 2。雷番另从 PC 的 `sound/common01.snd` 读取第 35 号请求，见[毒雾声](docs/toxin.md#毒雾声)。生成资源留在各插件的 `dist` 与 `target`。
 
 怪物自带构建时的 EMD 选择表提取和校验。请使用支持 SessionEventsV1 的同版 SDK。启用工房时还需 QueuedContactV1 以便在网络快照前处理两条路线的毒积蓄。可选的 DUREMUDIRA_BLENDER 对原始模型做曲面细化，见[曲面与贴图](docs/geometry.md)。
 
@@ -52,4 +54,4 @@ python3 tools/tests/verify_packed_release.py --include-duremudira --include-fron
 
 开发者可单独构建两个插件。天廊与古迹共用地图插件，环境音跟随地图。怪物、任务和专属战斗曲在怪物包中。原表与经典模式门外蓝箱为空，加强模式每位猎人最多领取六瓶特效药。
 
-可选的[天廊工房](docs/weapons.md)提供白皇冰和苍皇冰两条路线，保留旧第三路线的存档编号及升级。需在打包时启用 `DUREMUDIRA_GEAR=1`。不选工房时无需 XR 武器归档或 NumPy。
+可选的[天廊工房](docs/weapons.md)提供白皇冰和苍皇冰两条路线，保留旧第三路线的存档编号及升级。R11 将 17 类武器的三条路线统一为稀有度 11。需在打包时启用 `DUREMUDIRA_GEAR=1`。不选工房时无需 XR 武器归档或 NumPy。

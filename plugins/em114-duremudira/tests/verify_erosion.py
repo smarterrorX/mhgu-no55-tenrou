@@ -193,6 +193,20 @@ def run(args):
     def expect(value):
         assert math.isclose(rate(), value, abs_tol=1e-6), (rate(),value,g.logs[-4:])
 
+    # Reflections (518), Kaiki (522) and Kenshin (525) are SDK reports,
+    # not fresh hunter/target pairs. Check both empty and expiring stacks.
+    msg = g.alloc(36)
+    report = g.get(api_for(g, b'mhgu::HunterDamageV2', b'HDM2')+4)
+
+    def secondary_contacts():
+        for ident in (518, 522, 525):
+            g.write(msg, '3ffIH6BII', 1., 2., 3., 1., 25, 57, 0, 0, 1, 20, 0, 0, 0x314B5346, ident)
+            assert g.run(report, msg) == 1
+        for hand in (0, 1):
+            hit(0x08000000, hand)
+
+    secondary_contacts()
+    expect(.50)
     first = hit()
     expect(.55)
     second = hit()
@@ -245,17 +259,8 @@ def run(args):
     tick(1)
     check(5)
     print('1402:2: ten selectors, joints 8 and 12, five scales, no sound, release, sheathe, faint, redraw.')
-    # Any source reported using the SDK (including both skill follow-ups)
-    # lacks a live hit/target pair. Neither it nor a raw poison tick can
-    # count as a hunter's direct strike. Both blade serials are excluded.
-    msg = g.alloc(36)
-    report = g.get(api_for(g, b'mhgu::HunterDamageV2', b'HDM2')+4)
     tick(599 - 6)  # sheathe, redraw, faint, revive, skeleton loss, rebind
-    for ident in (518,525):
-        g.write(msg,'3ffIH6BII', 1.,2.,3.,1.,25,57,0,0,1,20,0,0,0x314B5346,ident)
-        assert g.run(report, msg) == 1
-    for hand in (0,1):
-        hit(0x08000000, hand)
+    secondary_contacts()
     g.run(0x9D6F8,m,0,7,0)
     expect(.75)
     tick(1)
@@ -265,7 +270,7 @@ def run(args):
     tick(1800)
     expect(.50)
     drained()
-    print('No idle reset by 518/525, Wolf’s Maw on either hand or an unpaired queue. 600 frames per step.')
+    print('No stack or idle reset by 518/522/525, Wolf’s Maw on either hand or an unpaired queue. 600 frames per step.')
 
     hit()
     expect(.55)

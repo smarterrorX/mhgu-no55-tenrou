@@ -145,16 +145,27 @@ fn keep_each_hunters_hits_separate_and_forget_a_departed_attacker() {
 fn front_counter_uses_the_existing_turn_and_cannot_override_hp_casts() {
     use super::super::{Brain, HEALTH, IDLE, OPENER, clips};
     let mut b = Brain::classic();
-    assert_eq!(b.counter(IDLE, 100, 100, 400., 0), None);
+    let mut front = Front::default();
+    front.hit(1);
+    front.advance(105., 2);
+    front.hit(1);
+    front.advance(15., 2);
+    let request = |b: &Brain, slot, hp, distance, yaw| {
+        b.counter(slot, (hp, 100), &front, 3, |id| {
+            assert_eq!(id, 1);
+            Some((distance, yaw))
+        })
+    };
+    assert_eq!(request(&b, IDLE, 100, 400., 0), None);
     b.observe(OPENER);
     b.observe(IDLE);
-    assert_eq!(b.counter(IDLE, 49, 100, 700., 0), None);
+    assert_eq!(request(&b, IDLE, 49, 700., 0), None);
     assert_eq!(b.choose(IDLE, 49, 100, 700., 0), HEALTH);
-    assert_eq!(b.counter(IDLE, 100, 100, 700., 0), Some(142));
-    assert_eq!(b.counter(153, 100, 100, 700., 0), None);
-    assert_eq!(b.counter(IDLE, 100, 100, 700., 10000), None);
-    let turn = b.counter(IDLE, 100, 100, 700., 6000).unwrap();
-    assert_eq!(turn, 166);
+    assert_eq!(request(&b, IDLE, 100, 700., 0), Some((1, 142)));
+    assert_eq!(request(&b, 153, 100, 700., 0), None);
+    assert_eq!(request(&b, IDLE, 100, 700., 10000), None);
+    let (hunter, turn) = request(&b, IDLE, 100, 700., 6000).unwrap();
+    assert_eq!((hunter, turn), (1, 166));
     b.observe(turn);
     let mut replica = Brain::default();
     replica.restore(b.packed());
@@ -163,5 +174,50 @@ fn front_counter_uses_the_existing_turn_and_cannot_override_hp_casts() {
     assert_eq!(clips(142), [100]);
     replica.observe(142);
     replica.observe(IDLE);
-    assert_eq!(replica.counter(IDLE, 100, 100, 700., 0), None);
+    assert_eq!(request(&replica, IDLE, 100, 700., 0), None);
+}
+
+#[test]
+fn front_target_only_changes_on_a_valid_decision_and_never_replays_on_handoff() {
+    use super::super::{Brain, HEALTH, IDLE, OPENER};
+    // Seat 0 is behind the tail. Only seat 1 has been pressing the front legs.
+    let mut front = Front::default();
+    for frame in 0..119 {
+        if matches!(frame, 0 | 15) {
+            front.hit(1);
+        }
+        front.advance(1., 2);
+    }
+    let mut b = Brain::classic();
+    b.observe_seeded(OPENER, 123);
+    b.observe(IDLE);
+    let sight = |i| Some((950., if i == 1 { 910 } else { i16::MIN }));
+    assert_eq!(b.counter(IDLE, (100, 100), &front, 3, sight), None);
+    front.advance(1., 2);
+    let original = b.packed();
+    for _ in 0..2 {
+        assert_eq!(b.counter(IDLE, (50, 100), &front, 3, sight), Some((1, 142)));
+        assert_eq!(b.counter(IDLE, (49, 100), &front, 3, sight), None);
+        assert_eq!(b.counter(IDLE, (100, 100), &front, 1, sight), None);
+        assert_eq!(b.counter(IDLE, (100, 100), &front, 3, |_| None), None);
+        assert_eq!(
+            b.counter(IDLE, (100, 100), &front, 3, |_| Some((951., 0))),
+            None
+        );
+        assert_eq!(b.packed(), original);
+    }
+    b.observe(HEALTH);
+    b.observe(IDLE);
+    assert_eq!(b.counter(IDLE, (19, 100), &front, 3, sight), None);
+    b.observe(142);
+    b.observe(IDLE);
+    let mut peer = Brain::default();
+    peer.restore(b.packed());
+    assert_eq!(peer.counter(IDLE, (100, 100), &front, 3, sight), None);
+    for enhanced in [false, true] {
+        let mut other = Brain::new(enhanced);
+        other.observe(OPENER);
+        other.observe(IDLE);
+        assert_eq!(other.counter(IDLE, (100, 100), &front, 3, sight), None);
+    }
 }

@@ -1,4 +1,4 @@
-"""Use the built NRO to apply a second channel. Never submit poison from the driver."""
+"""Use the built NRO to apply a second channel. Separate native flag controls from elemental-only probes."""
 import json
 from pathlib import Path
 from verify_erosion import fixture, replay_parser, SAVE, character_save, select_character
@@ -110,6 +110,18 @@ def check(args):
             equip(16720 + kind, 2)
             assert probe(flag, shot=shot)[1] == 0
         print('W%02d all tiers, both routes and legacy alias OK' % kind, flush=True)
+
+    # 176AD0 accepts independent channel flags, but uses a shared attack
+    # amount. A pre-existing coating or status must win without extra poison.
+    # These are injected hit fields, not a claim about stock weapon records.
+    equip(16700)
+    for flag, damage in ((0, 60), (0x10, 70), (THUNDER, 90), (ICE, 80)):
+        for index, ailment in enumerate((POISON, PARA, BLAST)):
+            amount, _ = probe(flag | ailment)
+            queued = [g.half(s + 1202 + 2 * slot) for slot in (12, 13, 15)]
+            assert amount == damage and queued == [40 * (i == index) for i in range(3)], (
+                flag, ailment, amount, queued)
+    print("GU 176AD0: 12 native channels, no duplicate buildup.")
 
     equip(16708)
     assert [bool(probe(ICE, (x, y))[1]) for x, y, _ in rng] == [ok for _, _, ok in rng]

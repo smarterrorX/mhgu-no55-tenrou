@@ -35,37 +35,16 @@ fn sixty_hz_matches_all_twenty_six_hd_steps_and_resumes_after_transfer() {
 }
 
 #[test]
-fn warming_ends_before_the_intro_and_never_spends_the_timer_offscreen() {
+fn no_preroll_or_gate_delay_on_activation() {
     for hz in [15, 30, 60, 90, 120, 144, 165, 240] {
-        let mut w = Wait::default();
-        assert!(!w.preparing(false, false, 4.));
-        assert!(!w.preparing(true, true, 4.));
-        assert!(!w.advance(false, false, 4.));
-        let mut frames = 0;
-        while w.preparing(true, false, 60. / hz as f32) {
-            assert!(!w.advance(true, false, 60. / hz as f32));
-            frames += 1;
-            assert!(frames <= hz);
+        let mut wait = Wait::default();
+        let dt = 60. / hz as f32;
+        for _ in 0..hz {
+            assert!(!wait.advance(false, true, dt));
         }
-        assert_eq!(frames, (hz + 9) / 10);
-        assert!(w.advance(true, true, 0.));
+        assert!(wait.advance(true, true, dt));
+        assert_eq!(height(0.), 10000.);
     }
-}
-
-#[test]
-fn previous_hunters_cannot_use_up_local_preparation() {
-    let mut wait = Wait::default();
-    for _ in 0..892 {
-        assert!(!wait.advance(true, false, 2.));
-    }
-    // Only this client now has the model in its active arena.
-    assert!(wait.preparing(true, false, 1.));
-    assert!(!wait.preparing(true, true, 1.));
-    for _ in 0..7 {
-        assert!(!wait.advance(true, false, 2.));
-    }
-    assert!(wait.advance(true, false, 2.));
-    assert!(!wait.preparing(true, false, 1.));
 }
 
 #[test]

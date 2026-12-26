@@ -58,7 +58,7 @@ def inspect(native, base_hp, nan, entry, tier):
     assert resources[rf"quest\supp\supp_{number}"] == struct.pack("<fI", 1., 1) + bytes(160)
     assert set(names[:14]) <= {n.split("\\")[-1] for n in resources}
     spawn = resources[r"quest\boss\setEmMain\b_m71em114_00"]
-    assert struct.unpack_from("<I4x3f", spawn, 12) == (1, 0., 0., 0.)
+    assert struct.unpack_from("<I4x3f", spawn, 12) == (1, -114., 10000., -257.)
     rem = {n.split("\\")[-1]: data for n, data in resources.items() if n.startswith("quest\\rem\\")}
     assert set(rem) == set(names[8:13])
     rewards = set()
@@ -100,7 +100,7 @@ def main():
     nan = difficulty_table(original)
     with TemporaryDirectory() as directory:
         native = Path(directory)
-        build_arena_quests(original, native, quests, actor.species, actor.tag, 71, (0., 0., 0.), titles)
+        build_arena_quests(original, native, quests, actor.species, actor.tag, 71, (-114., 10000., -257.), titles)
         prepare_quests(native, quests)
         emit(native, MANIFEST, manifest)
         expected = validate(native, config, base_hp, nan)

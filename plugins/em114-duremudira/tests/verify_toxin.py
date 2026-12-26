@@ -57,7 +57,7 @@ def matrix(args, rows, flags):
     for enhanced in (False, True):
         receive, g, h, armor = load(args, enhanced)
         for i, (row, mask) in enumerate(zip(rows, flags, strict=True)):
-            bad = enhanced and (bool(mask & 0x100000) or i in (50, 51))
+            bad = enhanced and bool(mask & 0x100000)
             for skill, thunder in [(None, -20), (None, 14), (None, 15), (None, 24), (None, 25),
                                    (1, 0), (60, 0)]:
                 g.run(START, QUEST)
@@ -83,7 +83,7 @@ def matrix(args, rows, flags):
             writer = csv.writer(stream)
             writer.writerow("enhanced hde family sdt mask hts skill thunder hp defense dose flag shock".split())
             writer.writerows(report)
-    print(f"{len(report)} ARM contacts, 6 lethal beam controls, {len(rows) - 4} thunder records and four control variants per mode.")
+    print(f"{len(report)} ARM contacts, 8 lethal beam controls, {len(rows) - 4} thunder records and four control variants per mode.")
 
 
 def immunity(args, rows, flags):
@@ -96,7 +96,7 @@ def immunity(args, rows, flags):
             receive(row, None, hp=150, defence=1600, rate=1., damage_only=True)
             g.write(h + 12834, "H", 0)
             g.run(0x2EE508, h)
-            bad = enhanced and (bool(mask & 0x100000) or i in (50, 51))
+            bad = enhanced and bool(mask & 0x100000)
             assert g.half(armor + 842) == (1 if bad else 1600)
             assert g.half(h + 10380) == int(bad)
             assert g.get(h + 10320) & 0x30 == (0x20 if row[12] & 0x40 else 0)
@@ -115,6 +115,42 @@ def immunity(args, rows, flags):
     print(f"GU venom filtered: {len(rows) * 2} contacts plus 4 skipped or stale contacts passed.")
 
 
+def evasion(args, rows):
+    """Force late contacts after broad phase. GU's ordinary ailment path is independent."""
+    from unicorn import UC_HOOK_CODE
+    receive, g, h, armor = load(args)
+    count = 0
+
+    # Execute GU's real predicate independently of the synthetic late hit.
+    for timer, action in ((0., 0), (-1., 0), (.001, 0), (0., 1), (0., 2), (2., 1)):
+        g.write(h + 11072, "f", timer)
+        g.write(h + 10058, "B", action)
+        assert g.run(0x2A680C, h) == int(timer > 0 or bool(action & 1))
+    g.write(h + 11072, "f", 0.)
+    g.write(h + 10058, "B", 0)
+    for index in (38, 39, 41, 49):
+        for before, after, flag in ((0., 0., 0), (2., 2., 0), (.01, 0., 0), (0., .01, 0),
+                                    (0., 0., 1), (-.01, -.01, 0), (float("nan"), 0., 0)):
+            g.run(START, QUEST)
+
+            def arm(*_):
+                g.write(h + 11072, "f", before)
+                g.write(h + 10058, "B", flag)
+
+            hook = g.cpu.hook_add(UC_HOOK_CODE, arm, begin=0x168BE8, end=0x168BE8)
+            try:
+                receive(rows[index], None, hp=150, defence=1600, rate=1., damage_only=True)
+            finally:
+                g.cpu.hook_del(hook)
+            g.write(h + 11072, "f", after)
+            g.write(h + 10058, "B", 0)
+            g.run(0x2EE508, h)
+            expected = before <= 0 and after <= 0 and not flag
+            assert g.half(armor + 842) == (1 if expected else 1600), (index, before, after, flag)
+            count += 1
+    print(f"{count} laser admission and delayed resolution checks passed.")
+
+
 def guarding(args, rows, flags):
     # Use GU's guard angle, stamina, skill and guardability checks. Stub
     # the weapon's guard reaction, sounds and the post-guard buff.
@@ -126,27 +162,51 @@ def guarding(args, rows, flags):
         g.put(methods + off, nop)
     for pc in (0x2F2EDC, 0x2F2FA0):
         g.replace(pc)
-    blocked = 0
+
+    def contact(row, skill, yaw, fresh=True):
+        receive(row, skill, defence=1600, hp=150, damage_only=True, fresh=fresh)
+        g.write(armor + 1236, "B", 3)
+        g.write(h + 5088, "f", 9000.)
+        g.put(h + 5280, 0)
+        g.put(h + 9488, 0x10)
+        g.write(h + 12824, "H", yaw)
+        g.run(0x2EE508, h)
+
+    blocked = marked_blocks = 0
     for index, row in enumerate(rows):
         for skill in (None, 171, 317):
             for yaw in (0, 32768):
                 g.run(START, QUEST)
-                receive(row, skill, defence=1600, hp=150, damage_only=True)
-                g.write(armor + 1236, "B", 3)
-                g.write(h + 5088, "f", 9000.)
-                g.put(h + 5280, 0)
-                g.put(h + 9488, 0x10)
-                g.write(h + 12824, "H", yaw)
-                g.run(0x2EE508, h)
+                contact(row, skill, yaw)
                 needs_up = index in (15, 16, 17, 23, 38, 39, 41, 49)
                 guard = not yaw and index != 42 and (not needs_up or skill is not None)
                 blocked += int(guard)
-                bad = bool(flags[index] & 0x100000) or index in (50, 51)
+                marked = bool(flags[index] & 0x100000)
+                marked_blocks += int(guard and marked)
+                bad = marked and not guard
                 blocked_status = guard or index in (47, 48, 50, 51)
                 assert g.half(armor + 842) == (1 if bad else 1600), (index, skill, yaw)
                 assert g.half(h + 10380) == (1 if bad else 0 if blocked_status else 16), (index, skill, yaw)
                 assert g.get(h + 10320) & 0x30 == (0 if blocked_status else 0x20), (index, skill, yaw)
-    print(f"GU lance, {6 * len(rows)} contacts, {blocked} guarded. Only marked hits and empowered shells bypass guard.")
+    assert marked_blocks > 0
+    # An actual unguarded hit after a block must still arm the clock.
+    # A second block with the ailment active must not reset or cure it.
+    g.run(START, QUEST)
+    contact(rows[21], None, 0)
+    assert g.half(armor + 842) == 1600
+    contact(rows[21], None, 32768, fresh=False)
+    assert g.half(armor + 842) == 1
+    g.write(h + 28, "f", 299.)
+    g.run(UPDATE, QUEST)
+    contact(rows[21], None, 0, fresh=False)
+    hp = g.half(h + 5078)
+    assert hp > 1 and g.half(armor + 842) == 1
+    g.write(h + 28, "f", 1.)
+    g.run(UPDATE, QUEST)
+    assert g.half(h + 5078) == hp - 1
+    print("Block, exposed hit and later block preserved the original tick at 300.")
+
+    print(f"GU lance, {6 * len(rows)} contacts, {blocked} guarded, {marked_blocks} marked blocks without new toxin.")
 
 
 def shield(args, rows):
@@ -205,13 +265,13 @@ def shield(args, rows):
 
     for index, immune in ((50, 10), (51, 14)):
         for skill, cost in ((None, 360), (169, 200), (168, 150)):
-            assert test(index, skill) == (150, 1, 1, cost, False)
+            assert test(index, skill) == (150, 925, 0, cost, False)
             for weapon in (3, 14):
-                assert test(index, skill, weapon, False) == (148, 1, 1, 360, True)
+                assert test(index, skill, weapon, False) == (148, 925, 0, 360, True)
         for changes in (dict(yaw=32768), dict(stamina=149.), dict(stance=False)):
-            assert test(index, **changes) == (141, 1, 1, 0, False)
-        assert test(index, stamina=150.) == (150, 1, 1, 150, False)
-        assert test(index, charge=1) == (150, 1, 1, 200, False)
+            assert test(index, **changes) == (141, 925, 0, 0, False)
+        assert test(index, stamina=150.) == (150, 925, 0, 150, False)
+        assert test(index, charge=1) == (150, 925, 0, 200, False)
         # A passive immunity does not cancel GU's accepted GP. Keep
         # ordinary guard recoil separate and never arm poison on either.
         assert test(index, immune) == (150, 925, 0, 360, False)
@@ -507,7 +567,7 @@ def medicine(args, rows):
 
 
 def plume(args, rows):
-    """Record particle and sound calls from the same simulated hunter joint."""
+    """Record the plume, its matching sound and their independent lifetimes."""
     from unicorn.arm_const import UC_ARM_REG_SP
     receive, g, h, _ = load(args)
     receive(rows[23], None, hp=150, defence=925, rate=1.)
@@ -524,34 +584,72 @@ def plume(args, rows):
     g.replace(0xB68280, lambda resource, cue, *_: int((resource, cue) == (bank, 4131)))
     sound = []
 
+    # Simulate an unmapped joint during the second pulse. Both layers
+    # and the cue should still share the same finite world-space origin.
+    def expected():
+        return (float(frame), 26., -105.) if frame < 100 else (44., 94., 12.)
+
     def queue(system, group, resource, cue):
         actor, position = unpack_from("<II", g.cpu.mem_read(g.cpu.reg_read(UC_ARM_REG_SP), 8))
         assert (system, group, resource, cue, actor) == (engine, 7, bank, 4131, h)
-        assert g.cpu.mem_read(position, 12) == g.cpu.mem_read(matrix + 48, 12)
+        assert unpack_from("<3f", g.cpu.mem_read(position, 12)) == expected()
         sound.append(frame)
         return 1
 
     g.replace(0x4EEAA4, queue)
-    g.replace(0xC1628, lambda actor, joint, *_: matrix if (actor, joint) == (h, 4) else 0)
+    g.replace(0xC1628, lambda actor, joint, *_: matrix if (actor, joint) == (h, 4) and frame < 100 else 0)
     g.replace(0x3268D8, lambda *_: handle)
     g.replace(0x3288C4, lambda n, *_: g.alloc(n))
     for addr in (0x328900, 0x326C78, 0x8A7DC4):
         g.replace(addr)
-    calls = []
+    calls, units, stopped, drops = [], [], [], []
+    g.replace(0x887660, lambda p, *_: drops.append(p))
+    g.replace(0x32A400, lambda u, *_: stopped.append(u))
+    for entry in (0x32A104, 0xC9D98):
+        g.replace(g.trampolines.get(entry, entry))
 
     def spawn(_, unit, *args):
-        assert g.cpu.mem_read(unit + 304, 12) == g.cpu.mem_read(matrix + 48, 12)
+        assert unpack_from("<3f", g.cpu.mem_read(unit + 304, 12)) == expected()
         calls.append((frame, g.get(g.cpu.reg_read(UC_ARM_REG_SP))))
+        units.append(unit)
         return 1
 
     g.replace(0x3267D0, spawn)
     g.write(h + 28, "f", 1.)
+    g.write(h + 64, "3f", 44., 14., 12.)
     for frame in range(1, 125):
         g.write(matrix + 48, "3f", frame, 26., -105.)
         g.run(UPDATE, QUEST)
     assert calls == [(56, 689), (56, 690), (102, 689), (102, 690)], calls
     assert sound == [56, 102], sound
-    print("HD 1402:2, both layers and one common01 cue 35 at GU joint 4 on frames 56 and 102.")
+    assert drops.count(pel) == 2 and not stopped
+    # Native retirement removed one unit before the hunter crossed the gate.
+    # The second update must neither stop it again nor repeat any cleanup.
+    scene = g.get(0x188CA48)
+    g.run(g.hooks[0x32A104], units[0])
+    g.write(scene + 73, "B", 0)
+    for _ in range(2):
+        g.run(UPDATE, QUEST)
+    assert sorted(stopped) == sorted(units[1:]), (stopped, units)
+
+    # A recycled address now belongs to the new dose. One of its layers
+    # could not be allocated. Only the accepted one may be retired.
+    g.write(scene + 73, "B", 1)
+    receive(rows[23], None, hp=150, defence=925, rate=1.)
+    g.write(h + 28, "f", 65.)
+    g.write(h + 64, "3f", 44., 14., 12.)
+    allocations = iter([units[0], 0])
+    g.replace(0x3288C4, lambda *_: next(allocations))
+    g.run(UPDATE, QUEST)
+    assert units[4:] == [units[0]] and drops.count(pel) == 3
+    g.run(g.hooks[0xC9D98], receive.enemy)
+    assert sorted(stopped) == sorted(units[:4]), (stopped, units)
+    assert drops.count(bank) == 1
+    # A quest update can still see the old combat phase after actor teardown.
+    g.run(UPDATE, QUEST)
+    assert len(sound) == 3 and drops.count(pel) == 3
+    print("HD 1402:2, both layers and one common01 cue 35 at joint 4 (56), player fallback (102).")
+    print("Plume: native release, area exit, same-address reuse, partial allocation and final bank retirement.")
 
 
 if __name__ == "__main__":
@@ -564,6 +662,7 @@ if __name__ == "__main__":
     assert len(rows) == 63 and sum(bool(f & 0x100000) for f in flags) == 25
     matrix(args, rows, flags)
     immunity(args, rows, flags)
+    evasion(args, rows)
     guarding(args, rows, flags)
     shield(args, rows)
     timer(args, rows)

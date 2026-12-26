@@ -7,7 +7,7 @@ use mhgu_sdk::{
     monster::{ailments::HitAilment, context::MonsterContext},
 };
 
-fn base(kind: u16, rank: u16) -> u16 {
+pub(super) fn base(kind: u16, rank: u16) -> u16 {
     // Fast multi-hit moves and each individual projectile use smaller doses.
     let tiers = match kind {
         0 | 2 | 12 => [16, 22, 28],

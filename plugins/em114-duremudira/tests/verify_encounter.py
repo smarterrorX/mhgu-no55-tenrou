@@ -336,6 +336,11 @@ def replay(args, number):
     print("Item, Prowler, quest restriction, gate and remote actor checks passed.")
 
     controller = g.alloc(224)
+    # 692AC stores absent slots, not present ones. This is a separate
+    # manager from sPlayer and a stale actor may survive a roster change.
+    roster = g.alloc(9648)
+    g.put(0x1851FE0, roster)
+    g.put(roster + 9644, 15 ^ 3)
     g.put(controller + 188, 1200)
     g.put(QUEST + 236, 0x129)
     g.put(QUEST + 240, 114)
@@ -404,6 +409,19 @@ def replay(args, number):
         position(peer, x, y, z)
         wait()
     position(peer)
+    for live in (0, 1, 5, 7):
+        g.put(roster + 9644, 15 ^ live)
+        wait()
+    g.put(roster + 9644, 15 ^ 3)
+    g.put(players + 32, local)  # two slots pointing at one hunter
+    wait()
+    g.put(players + 28, hunters[2])
+    g.put(players + 32, peer)  # no local hunter
+    wait()
+    g.put(players + 28, local)
+    byte(door + 392, 0)  # no registered exit despite matching actors
+    wait()
+    byte(door + 392, 1)
     for address, temporary, original in ((peer + 4180, 0, 1), (scene + 73, 0, 1), (stage + 420, 2, 0),
                                          (QUEST + 5736, 1, 2), (QUEST + 5736, 0, 2)):
         byte(address, temporary)
@@ -415,6 +433,9 @@ def replay(args, number):
         g.put(address, original)
 
     for size in range(1, 5):
+        mask = (1 << size) - 1
+        live = mask if size > 1 else 0
+        g.put(roster + 9644, 15 ^ live)
         for index, actor in enumerate(hunters):
             g.put(players + 28 + 4 * index, actor if index < size else 0)
         byte(QUEST + 5736, size)
@@ -424,16 +445,27 @@ def replay(args, number):
         byte(QUEST + 81, 4 if size == 1 else 0)
         position(local, 6244.)
         if size == 4:
+            g.put(roster + 9644, 2)  # all four actors alive, slot 1 is disconnected
+            wait()
+            g.put(roster + 9644, 0)
             byte(hunters[3] + 4180, 0)
             wait()
             byte(hunters[3] + 4180, 1)
             position(hunters[3], 850., 0., -275.)
             wait()
             position(hunters[3])
+            position(hunters[2], 6952., 1550., 200.)
+            position(peer, 6952., -60., -1216.)
+        before_log = len(g.logs)
         g.run(FINISH, controller)
         assert g.get(QUEST + 80) & 255 == 4
         assert g.get(controller + 4) == 1 << 24 and g.get(controller + 188) == 30
         assert g.get(QUEST + 208) == 1800
+        stamps = [msg for _, msg in g.logs[before_log:] if "[em114-stairs]" in msg]
+        assert len(stamps) == 1 and (
+            f"quest={number} local=0 expected={size} live={live} present={mask} inside={mask} "
+            "remaining=1200 timer=30 quick=true xyz="
+        ) in stamps[0], stamps
     print("Native peer success, gate, timer fallback and 1-4 hunter stair checks passed.")
 
     # The fourth hunter remains at camp. GU must start its regular success
@@ -449,6 +481,8 @@ def replay(args, number):
         assert g.get(fallback + 188) == remaining and g.get(QUEST + 80) & 255 == 3
     g.run(0x6A11C8, fallback)
     assert g.get(fallback + 188) == 450 and g.get(QUEST + 80) & 255 == 4
+    assert any("expected=4 live=15 present=15 inside=7 remaining=0 timer=450 quick=false" in msg
+               for _, msg in g.logs)
     print("Native one-minute slay countdown with a hunter missing passed.")
 
     # Exercise the actual GU push dispatcher. Supply one nearby monster and

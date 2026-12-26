@@ -1,6 +1,6 @@
 # 雷番与天廊 · No.55
 
-面向 GU 1.4 与 MHGURecomp 0.24.1 的独立源码仓库。保留剑王 [mhgu-mods](https://github.com/super-wzk/mhgu-mods) 的代码路径，让怪物、地图和共享转换工具能分开审查。玩家安装请使用经过验证的发布压缩包，直接下载本仓库不能游玩。
+独立源码仓库。本轮使用 GU 1.4 与 MHGURecomp 0.24.1 复核，玩家包不锁定客户端版本。保留剑王 [mhgu-mods](https://github.com/super-wzk/mhgu-mods) 的代码路径，让怪物、地图和共享转换工具能分开审查。玩家安装请使用经过验证的发布压缩包，直接下载本仓库不能游玩。
 
 联机排查可先读[四人同局核对](MAINTENANCE.md#同一场四人任务的复核)。已测范围见[整场记录](VALIDATION.md#同局报告的交叉检查)和[同角色工房记录](VALIDATION.md#从同一个任务角色重读改装)。
 
@@ -8,33 +8,36 @@
 | --- | --- |
 | [发布记录](CHANGELOG.md) · [源码版本](release.json) | 上游提交、重放树、补丁校验和、单独任务索引校验和 |
 | [极傲皇冰龙](plugins/em114-duremudira/README.md) · [游玩与设置](plugins/em114-duremudira/PLAY.md) | 任务编号、平衡、原表与经典及加强模式、构建步骤 |
-| [天廊工房](plugins/em114-duremudira/docs/weapons.md) | 31 种素材、17 类武器、三级配方和同队显示 |
+| [天廊工房](plugins/em114-duremudira/docs/weapons.md) | 30 种材料和 1 种任务药、17 类武器、三级配方和同队显示 |
 | [天廊](plugins/frontier-maps/docs/tenrou.md) | m71 地图、补给、照明、碰撞、入口与楼梯结算 |
 | [独立任务索引](separate/quest-index/README.md) | 可选的 GU 多语言任务预载过滤器，单独构建，单独回退 |
 | [开发与重放](MAINTENANCE.md) · [发布范围](PUBLISHING.md) | 本地验证、上游升级、PR 预演与发布边界 |
 
-## 11.6.0 双皇冰 · 长期维护基线
+## 11.9.5 · 长期维护版联机试用
 
-> **联机前必读**　四人请使用同一玩家包与配套运行时。建房人须留到全队回酒馆。控怪权可以在同一房间内交接，解散的房间无法由任务插件合并。当前多人记录来自本机独立客户端，跨电脑复测仍开放。
+玩家包 `No55-Tenrou-11.9.5-R11.zip`，SHA-256 为 `4541695d5b51e32bd9f26811a8d194cbc75e0726b5b5f62f193ec169a663dc98`。这个摘要不适用于 GitHub 的源码下载。
 
-[固定源码版本](https://github.com/smarterrorX/mhgu-no55-tenrou/tree/v11.6.0) · [验收与未完成项](VALIDATION.md) · [同局日志复核](MAINTENANCE.md#同一场四人任务的复核)
+相对 11.9.4，雷番下位、上位和 G 位的全体防御率各提高 0.10，现为 **0.68、0.52、0.40**。同一击对雷番造成的伤害增加。基础体力、攻击倍率、肉质、AI、装备和交易条件均保持原样。当前为联机试用版本，已核的范围见[本版回放结果](VALIDATION.md)。五连战、异机复测和三种独立武器的客端伤害仍待验收。
 
-玩家包 SHA-256 为 `aa2cf1b070396607359a4a24f2de3fb6502037a524be1381a28a7c03860bbc9d`。已持有相同摘要的 11.6.0 无需重装。GitHub 自动生成的源码归档与玩家包用途不同，不能将源码归档解压到游戏目录。
+**先核对四份压缩包的 SHA-256。** 本次换主确认使用 DHF5，DHF2 至 DHF4 无法提供所需确认。部分候选共享 DHF5，只对协议号无法确认版本一致。全队安装相同版本，避免在任务途中更换组件。首次游玩可选下位三星「远古的天穹之塔」，优先使用 GU 原生武器类别。
 
-[玩家标签](https://github.com/smarterrorX/mhgu-no55-tenrou/tree/v11.6.0)固定在剑王 [a3962a59](https://github.com/super-wzk/mhgu-mods/tree/a3962a59d60757236ab15fa850c5cabb38dc329c)。本仓库的 `main` 已更新至 [760e266c](https://github.com/super-wzk/mhgu-mods/tree/760e266c85c3eb27ed91533ee125d12742bcc40d)，包含对工房测试输入的修正。两版的雷番与天廊运行代码一致。要复核原包请使用标签下的版本清单和脚本。
-
-感谢剑王及上游贡献者。另参考 dongshu 的 [MHGU-Frontier-Porting-Kit](https://github.com/ds1556648768-ux/MHGU-Frontier-Porting-Kit/tree/554339953609226bfccfb117246cab80e040e248) 工作流程。本轮在原框架内实现改动，没有合入该套件的代码或资源。见[来源、许可及联系范本](SOURCES.md)和[实测范围](VALIDATION.md)。
+- [本次验收与限制](VALIDATION.md)分别记录离线回放、同机四端和异机状态。扩展武器仍有非控怪端漏伤风险。原生流程因身份或技能不受支持而拒绝的命中，不能作为待补伤害。
+- [剑王 mhgu-mods](https://github.com/super-wzk/mhgu-mods/tree/0f76432b9c780df37a0de1ccea74eff04a1abcae) 是本版基准。旧标签 [v11.6.0](https://github.com/smarterrorX/mhgu-no55-tenrou/tree/v11.6.0) 仅供复核旧版，请勿混用两版的清单。
+- 维护库只收源码、文档和重放工具。玩家包需要本地游戏资源，Git 自动生成的源码归档不能直接放进游戏。未加入游戏或 Recomp 版本锁。
+- 感谢剑王及上游项目贡献者。另核对 [Adam 的兼容接口](https://github.com/wxy5592/Adam-MHGU-Mods/tree/a98897f99f505876cf506a41fd75a24040dffee9) 和 [dongshu 的移植工具链](https://github.com/ds1556648768-ux/MHGU-Frontier-Porting-Kit/tree/888e0f16973c20093a386747de3071267e5711d3)。见[来源及授权范围](SOURCES.md)。
 
 - **两条武器线**　17 类各生产白皇冰（冰＋毒）和苍皇冰（雷＋毒），共 34 把。旧档另有 17 个保留编号可继续强化。斩击斧使用强击瓶。六类武器带动作联动的装饰，长枪采用双螺旋或三螺旋钻刃。
 - **任务和战斗**　三档共用天廊，基础体力 30,000，50 分钟，五次力尽。默认经典。出发前可切换原表、经典或加强。修正入场接续与旋转量化，核查雷击、喷射和转身爪击。加强模式的坏毒药剂只在当前任务有效。
-- **联机**　换主时先核对已经结算的部位和体力。仅在其余成员对同一状态达成一致、余量可确认时采用累计补偿。主机退出导致整个房间断开时不能靠它保持房间。试玩版的本机多端记录与真实跨电脑验证分别列在[验收记录](VALIDATION.md)。
+- **联机**　换主时先核对已经结算的部位和体力。仅在其余成员对同一状态达成一致、余量可确认时采用累计补偿。主机退出导致整个房间断开时不能靠它保持房间。同机多端已测范围与仍需异机复核的项目见[验收记录](VALIDATION.md)。
 - **安装**　玩家包不包含共享 SDK、Adam、XR 或额外启动器。全队先核对游戏、SDK、雷番、装备和技能配置。
 
 如果只想快速检查命中、换主与粒子释放，先用 [轻量回放](MAINTENANCE.md#轻量回放)运行 Rust 用例。可以追加本地 GU 代码回放，全程无需启动图形窗口。
 
 ### 安装前注意
 
-剑王 [高编号武器的装备规则](https://github.com/super-wzk/mhgu-mods/blob/760e266c85c3eb27ed91533ee125d12742bcc40d/plugins/mhgu-sdk-runtime/docs/equipment.md)采用带参数的 V3 附档。启动前同时备份 GU 系统档、SDK 角色附档及配装。联机全队使用同版。如果装备带战灰等自定义参数，应保留能识别对应 WCM1 数据的 SDK 与武器控制器。切勿把 V3 交给旧版 1.1.0 装备助手处理，也不要用旧附档覆盖新进度。本仓库的旧版装备安装工具仍只接受其原来核验过的运行时，试玩包不会运行它。
+本轮发现一个组合问题。独立 SDK `4265aa73ba16` 与所测 Adam 新增武器合集一起加载时，有五张装备补丁表不被识别。Adam 配套 SDK `227b9d1b94ff` 在相同表下未见这组提示。两者均能加载本次任务防御率，但装备兼容性要单独检查。升级雷番无需更换共享 SDK，不要混装不同批次的组件，或用他人的附档覆盖自己的角色。
+
+剑王 [高编号武器的装备规则](https://github.com/super-wzk/mhgu-mods/blob/0f76432b9c780df37a0de1ccea74eff04a1abcae/plugins/mhgu-sdk-runtime/docs/equipment.md)采用带参数的 V3 附档。启动前同时备份 GU 系统档、SDK 角色附档及配装。联机全队使用同版。如果装备带战灰等自定义参数，应保留能识别对应 WCM2 数据的 SDK 与武器控制器。切勿把 V3 交给旧版 1.1.0 装备助手处理，也不要用旧附档覆盖新进度。本仓库的旧版装备安装工具仍只接受其原来核验过的运行时，试玩包不会运行它。
 
 先装同一份剑王包和各自已确认兼容的扩展，最后合并雷番压缩包的 `mods` 目录。整目录替换上游的 `2-frontier-monsters` 和 `3-frontier-maps` 会连同雷番和天廊一起移除，此时再覆盖同一版雷番即可。避免把缺少资源的存档带进工房保存。
 

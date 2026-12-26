@@ -21,14 +21,15 @@ struct Ticket {
     actor: u32,
     serial: u16,
     shell: bool,
-    immune: bool,
 }
 
 impl Ticket {
     fn current(self, actor: u32) -> bool {
         self.actor == actor
             && crate::encounter::fighting(actor)
-            && unsafe { latest(actor) == Some(self.serial) && *field::<i16>(actor, 5078) > 0 }
+            && unsafe {
+                crate::actor::guard::current(actor, self.serial) && *field::<i16>(actor, 5078) > 0
+            }
     }
 }
 
@@ -37,11 +38,23 @@ pub(super) fn active(actor: u32) -> bool {
 }
 
 pub fn reset() {
+    crate::zenith::reset();
     CONTACT.with(|p| *p = None);
     ACTIVE.with(|s| *s = None);
+    crate::units::stop_plume();
 }
 
-pub fn contact(hit: &HunterHit<'_>, enhanced: bool, immune: bool) {
+// GU 2A680C checks both the action protection bit and the positive evade
+// timer. Check once at contact and again at settlement. Do not grant a
+// late ticket when an invulnerable hit outlives its last fractional frame.
+fn evasive(actor: u32) -> bool {
+    unsafe {
+        let timer = *field::<f32>(actor, 11072);
+        !timer.is_finite() || timer > 0. || *field::<u8>(actor, 10058) & 1 != 0
+    }
+}
+
+pub fn contact(hit: &HunterHit<'_>, enhanced: bool) {
     let actor = hit.hunter().actor_address();
     if unsafe { mhgu_sdk::hunter::local() } != Some(actor) {
         return;
@@ -52,33 +65,22 @@ pub fn contact(hit: &HunterHit<'_>, enhanced: bool, immune: bool) {
     );
     // GU can still accept a charge blade GP with High Grade Earplugs
     // or Tremor Res. Keep the contact until the guard result is known.
-    let armed =
-        enhanced && (shell || carries(hit.shape_group())) && crate::encounter::fighting(actor);
+    // Shells have GP/recoil metadata, never a Frontier SDT toxin flag.
+    let armed = enhanced
+        && (shell || (carries(hit.shape_group()) && !evasive(actor)))
+        && crate::encounter::fighting(actor);
+    crate::zenith::contact(hit, armed && shell);
     CONTACT.with(|p| {
         *p = armed.then(|| Ticket {
             actor,
             serial: hit.hit_serial(),
             shell,
-            immune,
         })
     });
 }
 
 unsafe fn field<T>(actor: u32, offset: u32) -> *mut T {
     (actor + offset) as *mut T
-}
-
-// 170758 appends hit +52 to this 20-entry ring. A later contact, including
-// one from a different monster, must not consume an old status request.
-unsafe fn latest(actor: u32) -> Option<u16> {
-    unsafe {
-        let cursor = *field::<u8>(actor, 12776);
-        if cursor >= 20 {
-            return None;
-        }
-        let slot = (u32::from(cursor) + 19) % 20;
-        Some(*field(actor, 12778 + slot * 2))
-    }
 }
 
 impl Toxin {
@@ -139,10 +141,14 @@ impl Toxin {
     }
 }
 
-// GU 2EE508 calls this before the normal status branch. Keep the guard
-// result (including style guards), chip, recoil and stamina under GU control.
+// GU/SDK 2F0670 reports a successful block before the ailment path.
+// Cancel only this hunter's pending contact. Never start, cure, refresh,
+// or pause an existing toxin for a shield, GP, or successful style guard.
 pub(crate) unsafe extern "C" fn guarded(actor: u32) {
-    unsafe { settle(actor) };
+    crate::zenith::guarded(actor);
+    CONTACT.with(|p| {
+        p.take_if(|ticket| ticket.actor == actor);
+    });
 }
 
 // 11DDD34 is the charge blade's accepted guard reaction. Its bit 5
@@ -185,7 +191,7 @@ unsafe fn settle(actor: u32) {
     }
     let start = CONTACT
         .with(|p| p.take_if(|t| t.actor == actor))
-        .filter(|t| !t.immune && t.current(actor));
+        .filter(|t| !t.shell && t.current(actor) && !evasive(actor));
     ACTIVE.with(|state| {
         if let Some(ticket) = start
             && state.is_none()
@@ -254,6 +260,9 @@ pub fn update(hunter: Option<Hunter<'_>>, fighting: bool) -> u32 {
         (seconds, ticks, t.plume.due(t.clock.0 as u16))
     });
     // Never call back into GU with the lock held. A tick may cause a cart.
+    if seconds == 0 {
+        crate::units::stop_plume();
+    }
     for _ in 0..ticks {
         unsafe { hunter.deal_environment_damage(1) };
         if !unsafe { hunter.is_alive() } {
@@ -262,17 +271,35 @@ pub fn update(hunter: Option<Hunter<'_>>, fighting: bool) -> u32 {
                     unsafe { t.release(actor) };
                 }
             });
+            crate::units::stop_plume();
             return 0;
         }
     }
     // 10848420 reads FSKL 20 (GU bone 4), 112247BE emits 1402:2 in world space.
-    if puff
-        && let Some(point) = hunter.character().direct_joint_position(4)
-        && point.iter().all(|v| v.is_finite())
-    {
-        use crate::port::{EFFECTS, FX_1402_2};
-        unsafe { EFFECTS.emit(FX_1402_2, mhgu_sdk::particle::Anchor::World(point, 0)) };
-        super::SOUND.play_hunter_at(hunter, 35, point);
+    if puff && crate::actor::has_actor() {
+        // GU may temporarily unbind the joint during an equipment swap.
+        // Preserve the authored clock and sound even across that gap.
+        let player = hunter.character();
+        let joint = player
+            .direct_joint_position(4)
+            .filter(|p| p.iter().all(|v| v.is_finite()));
+        let point = joint.unwrap_or_else(|| {
+            let [x, y, z] = player.position();
+            [x, y + 80., z]
+        });
+        if point.iter().all(|v| v.is_finite()) {
+            // Enlarge the plume for GU's camera, not its timing or hit area.
+            let layers = crate::units::plume(mhgu_sdk::particle::Anchor::ScaledWorld {
+                position: point,
+                angles: [0; 3],
+                scale: 1.20,
+            });
+            let queued = super::SOUND.try_play_hunter_at(hunter, 35, point);
+            forge::log::prelude::debug!(
+                "[em114-plume] remaining={seconds} joint={} xyz={point:?} layers={layers} cue35={queued}",
+                joint.is_some()
+            );
+        }
     }
     seconds
 }

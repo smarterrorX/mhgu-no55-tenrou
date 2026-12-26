@@ -2,7 +2,8 @@
 //! End a continuous effect on its source marker, death or zone unload.
 use crate::port::{self, EFFECTS};
 use alloc::vec::Vec;
-use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+pub(crate) mod model;
 mod tracked;
 use mhfz_sdk::effects::ChildClock;
 use mhgu_sdk::monster::context::MonsterContext;
@@ -10,29 +11,30 @@ use mhgu_sdk::{
     particle::{self, Anchor},
     sync::Shared,
 };
-use tracked::{Ticket, Track};
+use tracked::{Snapshot, Track};
 static LIVE: Shared<Track> = Shared::new(Track::new());
 static OBSERVING: AtomicBool = AtomicBool::new(false);
+static MISSED: AtomicU32 = AtomicU32::new(0);
+
+// No live monster has a null actor address. A local hunter's world-space
+// plume outlives monster motion changes, but never its own status or hunt.
+const PLUME: u32 = 0;
+static PLUME_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 extern "C" fn released(unit: u32) {
     LIVE.with(|track| track.release(unit));
 }
 
-fn layers(actor: u32, channel: u16, route: usize, anchor: Anchor) -> bool {
-    if !OBSERVING.load(Relaxed) {
-        if !particle::observe_release(released) {
-            return false;
-        }
-        OBSERVING.store(true, Relaxed);
+// Count incomplete requests, not individual frames or missing models.
+// The native selector API only reports accepted layers; it does not
+// distinguish a missing manager from an allocation or spawn failure.
+#[cold]
+fn missed(reason: &str, route: usize, expected: u16, accepted: u16) {
+    if MISSED.fetch_add(1, Relaxed) == 0 {
+        forge::log::prelude::warn!(
+            "[em114-fx-miss] reason={reason} route={route} expected={expected} accepted={accepted}"
+        );
     }
-    let mut accepted = false;
-    unsafe {
-        EFFECTS.emit_tracked(route, anchor, |unit| {
-            accepted = true;
-            LIVE.with(|track| track.record(actor, channel, unit));
-        })
-    };
-    accepted
 }
 
 // Same bank-frame child clock as em057_11. One clock per parent route,
@@ -69,65 +71,132 @@ impl Pulse {
     }
 }
 
-pub fn emit(ctx: &MonsterContext<'_>, channel: u16, route: usize, anchor: Anchor) {
-    let owner = ctx.actor_address();
-    if !layers(owner, channel, route, anchor) || port::child_tracks(route).is_empty() {
-        return;
+// A marker, shock ring or child tick can fire many routes. One stack-local
+// reference covers the burst. Never store a borrowed PEL across GU updates,
+// and keep per-route registrations and per-unit release callbacks intact.
+#[derive(Default)]
+pub(crate) struct Batch {
+    bank: Option<particle::BankRef>,
+}
+
+impl Batch {
+    fn layers(&mut self, actor: u32, channel: u16, route: usize, anchor: Anchor) -> u16 {
+        if !OBSERVING.load(Relaxed) {
+            if !particle::observe_release(released) {
+                missed("observer", route, 0, 0);
+                return 0;
+            }
+            OBSERVING.store(true, Relaxed);
+        }
+        let mut accepted = 0;
+        unsafe {
+            if self.bank.is_none() {
+                self.bank = EFFECTS.open();
+            }
+            let Some(bank) = &self.bank else {
+                missed("bank", route, 0, 0);
+                return 0;
+            };
+            let Some(expected) = bank.layer_count(route) else {
+                missed("route", route, 0, 0);
+                return 0;
+            };
+            bank.emit_tracked(route, anchor, |unit| {
+                accepted += 1;
+                LIVE.with(|track| track.record(actor, channel, unit));
+            });
+            if accepted != expected {
+                missed("layers", route, expected, accepted);
+            }
+        }
+        accepted
     }
-    let origin = match anchor {
-        Anchor::World(p, yaw)
-        | Anchor::ScaledWorld {
-            position: p,
-            angles: [0, yaw, 0],
-            ..
-        } => Origin::World(p, yaw),
-        Anchor::Joint { joint, offset, .. } => Origin::Joint(joint, offset.unwrap_or([0.; 3])),
-        _ => return,
-    };
-    let mut pulse = Pulse {
-        owner,
-        channel,
-        route,
-        origin,
-        clock: ChildClock::default(),
-    };
-    if pulse.advance(0., |fx, at| child(ctx, fx, at)) {
-        PULSES.with(|v| v.push(pulse));
+
+    pub fn emit(&mut self, ctx: &MonsterContext<'_>, channel: u16, route: usize, anchor: Anchor) {
+        let owner = ctx.actor_address();
+        if self.layers(owner, channel, route, anchor) == 0 || port::child_tracks(route).is_empty() {
+            return;
+        }
+        let origin = match anchor {
+            Anchor::World(p, yaw)
+            | Anchor::ScaledWorld {
+                position: p,
+                angles: [0, yaw, 0],
+                ..
+            } => Origin::World(p, yaw),
+            Anchor::Joint { joint, offset, .. } => Origin::Joint(joint, offset.unwrap_or([0.; 3])),
+            _ => return,
+        };
+        let mut pulse = Pulse {
+            owner,
+            channel,
+            route,
+            origin,
+            clock: ChildClock::default(),
+        };
+        if pulse.advance(0., |fx, at| self.child(ctx, fx, at)) {
+            PULSES.with(|v| v.push(pulse));
+        }
+    }
+
+    fn child(&mut self, ctx: &MonsterContext<'_>, route: usize, at: Origin) {
+        let anchor = match at {
+            Origin::World(p, yaw) => Anchor::World(p, yaw),
+            Origin::Joint(joint, offset) => {
+                let Some(parent) = ctx.character().particle_parent() else {
+                    return;
+                };
+                Anchor::Joint {
+                    parent,
+                    joint,
+                    offset: Some(offset),
+                }
+            }
+        };
+        // Secondary debris/electricity finishes at its own emission point,
+        // independently of any subsequent beam turn or cancellation.
+        self.layers(ctx.actor_address(), 0, route, anchor);
     }
 }
 
-fn child(ctx: &MonsterContext<'_>, route: usize, at: Origin) {
-    let anchor = match at {
-        Origin::World(p, yaw) => Anchor::World(p, yaw),
-        Origin::Joint(joint, offset) => {
-            let Some(parent) = ctx.character().particle_parent() else {
-                return;
-            };
-            Anchor::Joint {
-                parent,
-                joint,
-                offset: Some(offset),
-            }
-        }
-    };
-    // Secondary debris/electricity finishes at its own emission point,
-    // independently of any subsequent beam turn or cancellation.
-    layers(ctx.actor_address(), 0, route, anchor);
+pub fn emit(ctx: &MonsterContext<'_>, channel: u16, route: usize, anchor: Anchor) {
+    Batch::default().emit(ctx, channel, route, anchor);
+}
+
+pub(crate) fn plume(anchor: Anchor) -> u16 {
+    let count = Batch::default().layers(PLUME, 0, port::FX_1402_2, anchor);
+    if count != 0 {
+        PLUME_ACTIVE.store(true, Relaxed);
+    }
+    count
+}
+
+pub(crate) fn stop_plume() -> usize {
+    // A healthy hunter must not scan the monster's sparks every tick.
+    if !PLUME_ACTIVE.load(Relaxed) {
+        return 0;
+    }
+    PLUME_ACTIVE.store(false, Relaxed);
+    stop(PLUME, None)
 }
 
 pub fn advance(ctx: &MonsterContext<'_>, dt: f32) {
-    let mut pending = Vec::new();
+    let mut pending = Snapshot::new();
     PULSES.with(|v| {
         v.retain_mut(|p| {
             p.owner != ctx.actor_address() || p.advance(dt, |fx, at| pending.push((fx, at)))
         })
     });
-    for (fx, at) in pending {
-        child(ctx, fx, at);
+    let mut batch = Batch::default();
+    for (fx, at) in pending.drain() {
+        batch.child(ctx, fx, at);
     }
 }
 /// Sample only after the last actor leaves. Never release a bank owned by GU.
 pub fn finish() -> (usize, usize, usize, usize) {
+    let plume_stopped = stop_plume();
+    let missed = MISSED.swap(0, Relaxed);
+    forge::log::prelude::info!("[em114-fx-end] missed={missed} plume_stopped={plume_stopped}");
     let pulses = PULSES.with(|v| {
         let count = v.len();
         if count == 0 {
@@ -143,9 +212,9 @@ pub fn finish() -> (usize, usize, usize, usize) {
 
 pub fn stop(actor: u32, channel: Option<u16>) -> usize {
     PULSES.with(|v| v.retain(|p| p.owner != actor || channel.is_some_and(|ch| p.channel != ch)));
-    let tickets: Vec<_> = LIVE.with(|track| track.tickets(actor, channel).collect());
+    let tickets = LIVE.with(|track| track.snapshot(actor, channel));
     let mut count = 0;
-    for ticket in tickets {
+    for ticket in tickets.drain() {
         if LIVE.with(|track| track.take(ticket)) {
             unsafe { particle::stop_unit(ticket.unit) };
             count += 1;
@@ -173,30 +242,16 @@ pub fn pose(actor: u32, channel: u16, p: [f32; 3], ray: Option<(u16, [f32; 3])>)
     });
     // The ray has eight layers, lightning three. Snapshot before native
     // callbacks can re-enter LIVE, preserving any extra layers in order.
-    let (units, used, extra) = LIVE.with(|track| {
-        let ids = track.tickets(actor, Some(channel));
-        let mut units = [Ticket::default(); 8];
-        let mut used = 0;
-        let mut extra = Vec::new();
-        for id in ids {
-            if used < units.len() {
-                units[used] = id;
-                used += 1;
-            } else {
-                extra.push(id);
-            }
-        }
-        (units, used, extra)
-    });
-    for ticket in units.into_iter().take(used).chain(extra) {
-        if !LIVE.with(|track| track.valid(ticket)) {
+    let (units, stamp) = LIVE.with(|track| (track.snapshot(actor, Some(channel)), track.stamp()));
+    for ticket in units.drain() {
+        if !LIVE.with(|track| track.current(ticket, stamp)) {
             continue;
         }
         let unit = ticket.unit;
         if let Some((yaw, xyz)) = ray {
             unsafe {
                 particle::pose_world_unit(unit, p, [0, yaw, 0]);
-                if LIVE.with(|track| track.valid(ticket)) {
+                if LIVE.with(|track| track.current(ticket, stamp)) {
                     ray_scale(unit, xyz);
                 }
             }

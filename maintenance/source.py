@@ -131,7 +131,7 @@ def scope():
     for rel in [spec["template"], *(k for name in groups for k in spec[name])]:
         require(re.fullmatch(r"[a-zA-Z0-9._/-]+", rel) and not rel.startswith(("/", "-"))
                 and not set(rel.lower().split("/")) & {"", ".", "..", ".git", "target", "dist"}
-                and (rel == spec["template"] or rel.endswith((".toml", ".py", ".rs",
+                and (rel in (spec["template"], MONSTER + ".gitattributes") or rel.endswith((".toml", ".py", ".rs",
                      ".json", ".md", ".ld", ".gitignore", "Cargo.lock"))), f"Unsafe path: {rel}")
     names = spec["added"] + spec["modified"] + [MONSTER + n for n in spec["reuse"]]
     require(len(set(names)) == len(names) and all(n.startswith(("crates/", "plugins/", "tools/", "docs/"))

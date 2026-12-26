@@ -2,6 +2,7 @@
 !*/
 !/.gitignore
 !/.gitattributes
+!/plugins/em114-duremudira/.gitattributes
 !/README.md
 !/MAINTENANCE.md
 !/PUBLISHING.md

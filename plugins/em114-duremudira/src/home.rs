@@ -7,19 +7,8 @@ pub const POINT: [f32; 3] = [-114., 0., -257.];
 pub struct Wait {
     ticks: u16,
     phase: f32,
-    local_frames: f32,
 }
 impl Wait {
-    // A remote hunter can start the shared wait before our model loads.
-    // Spend these six scene frames only on a drawable local instance.
-    pub fn preparing(&mut self, present: bool, near: bool, dt: f32) -> bool {
-        if !present || near || self.ticks >= 900 || self.local_frames >= 6. - 0.0001 {
-            return false;
-        }
-        self.local_frames += dt;
-        true
-    }
-
     pub fn advance(&mut self, present: bool, near: bool, dt: f32) -> bool {
         if !present {
             return false;

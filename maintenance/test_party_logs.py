@@ -37,6 +37,59 @@ class LogAudit(unittest.TestCase):
             p.write_bytes(gzip.compress(data) if p.suffix == ".gz" else data)
         return compare(self.paths, hunt, ledger=ledger)
 
+    def test_native_rejection_is_not_a_receipt(self):
+        self.raw[0] += ("[em114-reconcile] event=ready slot=0 owner=0 live=13 hp=200 "
+                        "age=13.126 gap=0.000 seen=13 time=100.050\n"
+                        "[em114-reject] slot=0 hp=200 sealed=true reason=queue\n")
+        result = self.run_case()
+        owner = result["clients"][0]
+        self.assertEqual(owner["reconciliation"][0]["seen"], 13)
+        self.assertEqual(owner["rejections"][0]["reason"], "queue")
+        self.assertEqual(result["queued"], 0)
+        self.assertIn("handover entry rejected before native damage queue", result["review"])
+
+    def test_new_format_requires_real_closing_rows(self):
+        self.raw = [s.replace("build=11.5.0", "build=11.9.0") for s in self.raw]
+        result = self.run_case()
+        self.assertEqual(sum("result decision" in x for x in result["review"]), 4)
+        self.assertEqual(sum("effect retirement" in x for x in result["review"]), 4)
+        for i in range(4):
+            self.raw[i] += (f"[em114-stairs] quest=11010015 local={i} expected=4 live=15 "
+                            "present=15 inside=15 remaining=9 timer=5 quick=true\n"
+                            "[em114-fx-end] missed=0 plume_stopped=2\n")
+        self.raw[3] = self.raw[3].replace("=15 ", "=13 ")
+        self.raw[0] = self.raw[0].replace("quest=11010015 local=0", "quest=11010016 local=1")
+        self.raw[2] += ("[em114-reconcile] event=ready slot=2 owner=2 live=15 hp=200 "
+                        "age=9 gap=0 seen=15 time=43.1 held=[0,0,0,0,0,0,4]\n")
+        result = self.run_case()
+        self.assertIn("seat 3: inconsistent stair decision", result["review"])
+        self.assertIn("seat 0: result belongs to another quest or seat", result["review"])
+        self.assertTrue(any("withheld" in r for r in result["review"]))
+        self.assertEqual(result["queued"], 0)
+
+    def test_unsupported_peer_with_matching_final_hp_is_not_a_pass(self):
+        self.raw[0] += ("[hitsync] slot 2: its weapon (kind 7, id 0) isn't in this game: "
+                        "its hit reports aren't used for the rest of this quest\n")
+        result = self.run_case()
+        self.assertEqual(result["clients"][0]["unknown_gear"], [{"slot": 2, "kind": 7, "equipment": 0}])
+        self.assertTrue(any("unrecognized weapon" in text for text in result["review"]))
+        self.assertEqual(result["queued"], 0)
+
+    def test_distinguish_stairs_countdown_and_resource_miss(self):
+        for i in range(4):
+            self.raw[i] += (f"[em114-stairs] quest=11010015 local={i} expected=4 live=15 "
+                            "present=15 inside=15 remaining=90 timer=30 quick=true xyz=[]\n"
+                            "[em114-fx-end] missed=0 plume_stopped=2\n")
+        clean = self.run_case()
+        self.assertTrue(all(c["stairs"][0]["quick"] for c in clean["clients"]))
+        self.assertFalse(any("stair decision" in r for r in clean["review"]))
+        self.raw[2] = self.raw[2].replace("inside=15", "inside=11").replace("missed=0", "missed=1")
+        bad = self.run_case()
+        self.assertIn("incomplete effect requests", bad["review"])
+        self.assertIn("seat 2: inconsistent stair decision", bad["review"])
+        self.raw[2] = self.raw[2].replace("quick=true", "quick=false")
+        self.assertFalse(any("stair decision" in r for r in self.run_case()["review"]))
+
     def test_two_hunts_and_legacy_logs(self):
         self.paths[1] = self.paths[1].with_suffix(".gz")
         self.raw = [lobby(i, "script") + log(i) for i in range(4)]

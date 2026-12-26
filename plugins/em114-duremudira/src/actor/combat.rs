@@ -29,7 +29,7 @@ pub(super) fn preload_sounds() {
 }
 
 // Called by the final actor's game-thread destructor, outside ACTORS.
-// The hunter plume bank stays lazy in hunts without enhanced poison.
+// Enhanced hunts also preload the hunter plume bank.
 pub(super) fn release_sounds() -> usize {
     [&BASE, &PLUS, &crate::toxin::SOUND]
         .into_iter()
@@ -193,10 +193,18 @@ pub(super) fn event(ctx: &mut MonsterContext<'_>, clip: u16, stamp: u32, _sample
     if ctx.health().0 == 0 {
         return;
     }
+    let mut batch = units::Batch::default();
     for r in at(motion_effects(clip), stamp, |r| r.frame) {
         if let Some(anchor) = anchor(ctx, r) {
-            units::emit(ctx, 0, r.route, anchor);
+            batch.emit(ctx, 0, r.route, anchor);
         }
+    }
+    // The return to the tower centre reuses the battle pivots and landing.
+    // A hunter may enter the arena mid-return. Keep the original motion,
+    // sound and dust, but never arm a claw or landing on that hunter.
+    let action = ctx.current_action();
+    if action.group == 3 && crate::ai::home::returning(action.slot) {
+        return;
     }
     for &(_, frame, channel, id) in strikes(clip) {
         if frame == stamp {

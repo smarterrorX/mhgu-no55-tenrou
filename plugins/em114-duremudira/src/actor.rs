@@ -4,7 +4,9 @@ mod arrival;
 mod combat;
 pub(crate) mod compat;
 mod control;
+pub(crate) use control::members;
 mod geometry;
+pub(crate) mod guard;
 mod launch;
 mod network;
 pub(crate) use combat::beam_sound;
@@ -87,12 +89,12 @@ extern "C" fn refresh_rates(ctx: &MonsterContext<'_>) -> f32 {
     {
         match (quest.number(), quest.rank()) {
             (crate::encounter::LOW_QUEST, Some(QuestRank::Low)) => {
-                ctx.retune_defense(89, 0.80, 0.58)
+                ctx.retune_defense(89, 0.80, 0.68)
             }
             (crate::encounter::HIGH_QUEST, Some(QuestRank::High)) => {
-                ctx.retune_defense(116, 0.70, 0.42)
+                ctx.retune_defense(116, 0.70, 0.52)
             }
-            (11_010_017, Some(QuestRank::G)) => ctx.retune_defense(126, 0.40, 0.30),
+            (11_010_017, Some(QuestRank::G)) => ctx.retune_defense(126, 0.40, 0.40),
             _ => {}
         }
     }
@@ -119,8 +121,9 @@ extern "C" fn hunter_hit(
     } else if (1..=120).contains(&hit.hit_power()) {
         hit.limit_pending_damage(149);
     }
+    guard::beam(hit);
     launch::contact(ctx.actor_address(), hit);
-    crate::toxin::contact(hit, state(ctx, |s| s.brain.enhanced()), protected);
+    crate::toxin::contact(hit, state(ctx, |s| s.brain.enhanced()));
 }
 
 extern "C" fn battle_music(_: u16) -> u32 {
@@ -154,11 +157,14 @@ pub extern "C" fn register() {
         forge::log::prelude::error!("No.55 species error {e:?}");
         return;
     }
+    crate::units::model::register();
+    arrival::register();
     crate::encounter::install();
     crate::toxin::install();
     crate::zenith::install();
     combat::install();
     launch::install();
+    guard::install();
     #[cfg(tenrou_gear)]
     crate::gear::install();
     if !mhgu_sdk::combat::damage::observe_hunter_damage(damage) {
@@ -182,13 +188,13 @@ pub extern "C" fn register() {
 
 // The three quests spawn a single em114. Avoid attribution on mixed spawns.
 extern "C" fn damage(hit: &mhgu_sdk::combat::damage::HunterDamage) {
-    compat::observed(hit);
+    let direct = compat::observed(hit);
     if hit.kind == port::SPECIES {
         if hit.local
             && (hit.source.is_none() || matches!(hit.source.get(), Some((0x314b5346, 518 | 525))))
             && unsafe { mhgu_sdk::hunter::local() }.is_some_and(crate::encounter::fighting)
         {
-            network::local_hit(hit);
+            network::local_hit(hit, direct);
         }
         forge::log::prelude::info!(
             "[em114-hit] hunter={} local={} part={} amount={} hz={} src={:08x}.{}",
@@ -208,8 +214,8 @@ struct State {
     sync: network::Sync,
     brain: ai::Brain,
     wait: ai::home::Wait,
+    prime_frames: f32,
     airborne: bool,
-    waiting_hidden: bool,
     death: bool,
     reactions: reactions::State,
     ambient: f32,
@@ -226,6 +232,13 @@ struct State {
     effects: frost::Effects,
 }
 static ACTORS: Shared<BTreeMap<u32, State>> = Shared::new(BTreeMap::new());
+
+// The quest update may outlive the last local monster. In particular,
+// no late hunter effect should reload a bank after the final destructor.
+pub(crate) fn has_actor() -> bool {
+    ACTORS.with(|actors| !actors.is_empty())
+}
+
 fn state<R>(ctx: &MonsterContext<'_>, f: impl FnOnce(&mut State) -> R) -> R {
     let addr = ctx.actor_address();
     ACTORS.with(|all| {
@@ -248,6 +261,7 @@ extern "C" fn credit(ctx: &MonsterContext<'_>, slot: u8) {
     });
 }
 extern "C" fn destroyed(actor: u32) {
+    arrival::reset(actor);
     launch::reset(actor);
     crate::shadow::remove(actor);
     let stopped = crate::units::stop(actor, None);
@@ -273,7 +287,7 @@ extern "C" fn created(ctx: &mut MonsterContext<'_>) {
     } else {
         "script"
     };
-    forge::log::prelude::info!("[em114-ai] mode={mode} build=11.6.0 tempo=1.02 pose100=8");
+    forge::log::prelude::info!("[em114-ai] mode={mode} build=11.9.5 tempo=1.02 pose100=8");
     // Allocate and sort the marker lists outside the visible descent.
     // Each list is cached once, even between consecutive hunts.
     for &clip in ai::clips(ai::OPENER).iter().chain(&[7, 31]) {
@@ -282,6 +296,8 @@ extern "C" fn created(ctx: &mut MonsterContext<'_>) {
     combat::preload_sounds();
     if crate::settings::current() {
         crate::zenith::preload();
+        // The first HD puff may arrive within 30 GU frames of a hit.
+        unsafe { crate::toxin::SOUND.preload() };
     }
 }
 pub(crate) fn sweep_axis(ctx: &MonsterContext<'_>) -> Option<Angle> {
@@ -322,6 +338,7 @@ fn contain(ctx: &mut MonsterContext<'_>) {
 }
 unsafe extern "C" fn tick(ctx: &mut MonsterContext<'_>, action: ActionId) {
     let active = ctx.in_active_area();
+    arrival::reset(ctx.actor_address());
     let scene = scene_frames().clamp(0., 4.);
     let dt = crate::timing::action_frames(scene);
     let party = control::Party::new();
@@ -343,26 +360,15 @@ unsafe extern "C" fn tick(ctx: &mut MonsterContext<'_>, action: ActionId) {
     if dead || (!waiting && action != network::INTRO) {
         arrival::land(ctx);
     }
-    // GU can briefly reset the spawn height before the first motion request.
-    // Hide the waiting pose and restore all groups at the first live sample.
-    let preparing =
-        waiting && active && ctx.character().has_model() && arrival::preparing(ctx, &party, dt);
-    let restore = state(ctx, |a| {
-        if waiting {
-            a.waiting_hidden = true;
-        }
-        !waiting && active && !dead && core::mem::take(&mut a.waiting_hidden)
-    });
-    // Never resurrect a hidden actor when GU fades the corpse out.
+    // The quest creates the model at its actual aerial spawn. Keep the
+    // same groups across admission so the first visible clip needs no
+    // group rebuild. GU still owns area culling and the corpse fade.
     let broken = ctx.broken_parts_mask();
     for &(group, phases, required, forbidden) in port::BODY_GROUPS {
-        if !waiting && !restore && required | forbidden == 0 {
+        if required | forbidden == 0 {
             continue;
         }
-        let visible = (!waiting || preparing)
-            && phases != 0
-            && broken & required == required
-            && broken & forbidden == 0;
+        let visible = phases != 0 && broken & required == required && broken & forbidden == 0;
         if (!visible || (active && !dead)) && ctx.character().draw_group_visible(group) != visible {
             ctx.set_draw_group_visible(group, visible);
         }
@@ -426,7 +432,7 @@ unsafe extern "C" fn tick(ctx: &mut MonsterContext<'_>, action: ActionId) {
         ctx.set_yaw(Angle::from_units(yaw));
     }
     if waiting && gate.is_some() {
-        arrival::wait(ctx, &party, dt, preparing);
+        arrival::wait(ctx, &party, dt);
         return;
     }
     // GU can keep a carted hunter as controller. Continue targeting and

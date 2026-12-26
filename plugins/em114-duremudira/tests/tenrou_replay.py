@@ -67,7 +67,7 @@ class TenrouGame(Game):
     def decode(self, native, number, ext=None):
         if ext is None:
             ext = quest_data(native, number)
-        return decode_boss(self, ext, number, map_id=71, species=114, native=native, position=(0., 0., 0.))
+        return decode_boss(self, ext, number, map_id=71, species=114, native=native, position=(-114., 10000., -257.))
 
     def spawn(self, native, number, sdk, plugin, hooks):
         self.prepare(hooks)

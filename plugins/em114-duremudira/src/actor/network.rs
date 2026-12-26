@@ -24,6 +24,7 @@ pub(super) struct Sync {
     pub(super) membership: Option<u8>,
     pub(super) parts: wire::PartStream,
     balance: wire::Balance,
+    projectile_log: u8,
     stream: wire::Stream,
     pub authority: Option<(Option<u8>, bool)>,
     pub elapsed: f32,
@@ -222,31 +223,65 @@ pub(super) unsafe extern "C" fn clear_damage(actor: u32, status: u32) {
     let hit = ACTORS.with(|m| {
         let sync = &mut m.get_mut(&actor)?.sync;
         let closing = sync.balance.take();
-        sync.parts.take_hits().or(closing)
+        let fast = sync.parts.take_hits();
+        Some((fast.or(closing)?, sync.membership, fast.is_none()))
     });
-    if let Some((slot, before, damage, effect)) = hit
-        && status != 0
-        && let Some(ctx) = unsafe { MonsterContext::from_raw(actor) }
-        && ctx.kind() == crate::port::SPECIES
-        && status == unsafe { ((actor + 5160) as *const u32).read() }
-        && ctx.locally_owned()
-        && ctx.network_controller() == Some(slot)
-        && record(&ctx, ctx.health().0, true) == before
-    {
-        let queue = (status + 1160) as *mut [u16; 7];
-        if unsafe { queue.read() } == [0; 7] {
-            unsafe {
-                queue.write(damage);
-                ((actor + 5164) as *mut u32).write(effect.rate);
-                ((actor + 5168) as *mut u16).write(effect.flags);
-            }
-            forge::log::prelude::info!(
-                "[em114-resume] slot={slot} hp={} queued={damage:?} rate={} flags={}",
-                before.hp,
-                f32::from_bits(effect.rate),
-                effect.flags
-            );
+    let Some(((slot, before, damage, effect), expected, sealed)) = hit else {
+        return;
+    };
+    // Both candidates have already been consumed. A rejection must not
+    // silently retry on a different native record or after a rejoin.
+    let apply = || -> Result<(), &'static str> {
+        if status == 0 || status != unsafe { ((actor + 5160) as *const u32).read() } {
+            return Err("status");
         }
+        let ctx = unsafe { MonsterContext::from_raw(actor) }.ok_or("actor")?;
+        if ctx.kind() != crate::port::SPECIES
+            || !ctx.locally_owned()
+            || ctx.network_controller() != Some(slot)
+        {
+            return Err("owner");
+        }
+        if expected != Some(super::members()) {
+            return Err("roster");
+        }
+        if record(&ctx, ctx.health().0, true) != before {
+            return Err("record");
+        }
+        let queue = (status + 1160) as *mut [u16; 7];
+        if unsafe { queue.read() } != [0; 7] {
+            return Err("busy");
+        }
+        unsafe {
+            queue.write(damage);
+            ((actor + 5164) as *mut u32).write(effect.rate);
+            ((actor + 5168) as *mut u16).write(effect.flags);
+        }
+        Ok(())
+    };
+    let result = apply();
+    if !sealed {
+        ACTORS.with(|all| {
+            if let Some(state) = all.get_mut(&actor) {
+                state
+                    .sync
+                    .balance
+                    .fast(before, damage, result.is_ok().then_some(effect));
+            }
+        });
+    }
+    if let Err(reason) = result {
+        forge::log::prelude::info!(
+            "[em114-reject] slot={slot} hp={} sealed={sealed} reason={reason}",
+            before.hp
+        );
+    } else {
+        forge::log::prelude::info!(
+            "[em114-resume] slot={slot} hp={} queued={damage:?} rate={} flags={} sealed={sealed}",
+            before.hp,
+            f32::from_bits(effect.rate),
+            effect.flags
+        );
     }
 }
 
@@ -314,6 +349,8 @@ pub(super) fn update(
     }
     if !dead && role.0.is_some() && ctx.character().area() == 1 && party.live.count_ones() >= 2 {
         peer::balance(ctx, record, party.live, dt);
+    } else {
+        state(ctx, |s| s.sync.balance.interrupt());
     }
     reactions::progress(ctx, record.stagger);
     let mask = ctx.broken_parts_mask();
@@ -366,6 +403,7 @@ pub(super) fn update(
         );
     }
     if membership != Some(live) {
+        crate::encounter::stairs::observe(live);
         forge::log::prelude::info!("[em114-members] mask={live}");
     }
     // A sole shooter should resolve their own projectiles in the arena,

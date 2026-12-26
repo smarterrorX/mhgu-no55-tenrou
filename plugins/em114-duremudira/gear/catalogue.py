@@ -49,6 +49,8 @@ def verify(native):
         distinct = set()
         for weapon in data["equipments"]:
             ident = weapon["id"]
+            if weapon["rarity"] != 11:
+                raise ValueError(f"Unexpected weapon rarity for {ident}")
             code = ident - 16700
             # Keep an existing instance in its original upgrade tree. Its
             # visual alias never creates a second shop entry or a third ARC.
@@ -63,9 +65,10 @@ def verify(native):
                     or len(weapon["levels"]) != 3 or weapon.get("shop")
                     or "upgrade_recipe" in weapon["levels"][2]):
                 raise ValueError(f"Unexpected weapon {ident}")
-            if kind == 11 and not legacy and (weapon["element"] != weapon["element2"] or
-                    any(l["element_value"] != l["element_value2"] for l in weapon["levels"])):
-                raise ValueError(f"Hand element mismatch on {ident}")
+            if not legacy and kind in (11, 16, 17, 18):
+                doses = [7, 10, 13] if kind in (11, 17) else [10, 14, 18]
+                if weapon.get("element2") != 6 or [lv.get("element_value2") for lv in weapon["levels"]] != doses:
+                    raise ValueError(f"Secondary poison mismatch on {ident}")
             if kind == 3 and weapon["pwl"]["gmk_mot_no"] != 1:
                 raise ValueError(f"Missing native drill action on {ident}")
             if kind == 8 and weapon.get("bin_type") != 0:

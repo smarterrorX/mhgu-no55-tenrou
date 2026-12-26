@@ -2,6 +2,7 @@
 //! the controller tests the hunter distances for requesting the action.
 use super::{control::Party, state};
 use crate::ai::{self, home};
+use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use mhgu_sdk::monster::context::MonsterContext;
 
 fn pose(ctx: &mut MonsterContext<'_>, height: f32) {
@@ -11,20 +12,60 @@ fn pose(ctx: &mut MonsterContext<'_>, height: f32) {
     ctx.set_motion_position([x, height, z]);
 }
 
-pub(super) fn preparing(ctx: &MonsterContext<'_>, party: &Party, dt: f32) -> bool {
-    let (present, near) = party.approach(ctx);
-    state(ctx, |s| s.wait.preparing(present, near, dt))
+// A8138 combines the authoritative position and the local model offset.
+// GU can clear the offset after an action tick. Change it only for the
+// draw-pose calculation during the arena fade. Never move the active actor.
+static PRIME: AtomicU32 = AtomicU32::new(0);
+
+pub(super) fn reset(actor: u32) {
+    if PRIME.load(Relaxed) == actor {
+        PRIME.store(0, Relaxed);
+    }
 }
 
-pub(super) fn wait(ctx: &mut MonsterContext<'_>, party: &Party, dt: f32, preparing: bool) {
+#[forge::hook(offset = 0xa8138)]
+unsafe fn prepare_skin(actor: u32) -> u32 {
+    if actor == 0 || actor != PRIME.load(Relaxed) {
+        return original!(actor);
+    }
+    unsafe {
+        let offset = (actor + 4996) as *mut f32;
+        let status = *((actor + 5160) as *const u32);
+        if *offset != 0. || status == 0 || *((status + 68) as *const f32) != home::height(0.) {
+            return original!(actor);
+        }
+        *offset = -11725.;
+        let result = original!(actor);
+        *offset = 0.;
+        result
+    }
+}
+
+pub(super) fn register() {
+    forge::install_hook!(forge::mem::text_addr(), prepare_skin);
+}
+
+pub(super) fn wait(ctx: &mut MonsterContext<'_>, party: &Party, dt: f32) {
     let (present, near) = party.approach(ctx);
     let ready = state(ctx, |s| {
         s.airborne = true;
         s.wait.advance(present, near, dt)
     });
-    // Submit the skin during the area fade below the opaque arena floor.
-    // No shadow or attacks run here. The live descent still starts at 10000.
-    pose(ctx, if preparing { -1725. } else { home::height(0.) });
+    // The quest constructor, waiting actor and MOT 11 share a column.
+    // Reassert the high origin after GU updates the active-area floor.
+    pose(ctx, home::height(0.));
+    if !ready && present && ctx.in_active_area() && ctx.character().has_model() {
+        let first = state(ctx, |s| {
+            if s.prime_frames >= 5. {
+                return false;
+            }
+            s.prime_frames += dt;
+            true
+        });
+        if first {
+            PRIME.store(ctx.actor_address(), Relaxed);
+        }
+    }
     if ready && ctx.locally_owned() {
         forge::log::prelude::info!("[em114-arrival] near={near} present={present} y=10000");
         party.next(ctx, ai::IDLE);

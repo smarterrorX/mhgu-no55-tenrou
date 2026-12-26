@@ -31,6 +31,7 @@ pub fn reset(enemy: u32) {
             *s = Launch::default();
         }
     });
+    crate::actor::guard::clear();
     PAIR.store(0, Relaxed);
 }
 
@@ -99,11 +100,13 @@ fn expired(timer: f32) -> bool {
 #[forge::hook(offset = 0x169878)]
 unsafe fn pair(attack: u32, actor: u32) -> u32 {
     let result = original!(attack, actor);
+    crate::actor::guard::clear();
     PAIR.store(0, Relaxed);
-    if result == 1
-        && actor != 0
-        && attack != 0
-        && matches!(unsafe { *((attack + 136) as *const u32) }, 43 | 46)
+    if result != 1 || actor == 0 || attack == 0 {
+        return result;
+    }
+    unsafe { crate::actor::guard::pair(attack, actor) };
+    if matches!(unsafe { *((attack + 136) as *const u32) }, 43 | 46)
         && let Some(owner) = unsafe { Contact::from_raw(attack) }.map(Contact::owner_address)
         && LAUNCH.with(|s| s.airborne && s.hunter == actor && owner == s.enemy)
     {

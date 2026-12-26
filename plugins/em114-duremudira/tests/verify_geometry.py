@@ -1,4 +1,6 @@
-"""Expand packaged beams using the installed SDK and GU 1.4 contact allocator."""
+"""Expand packaged beams and stationary tail debris using the SDK and GU allocator."""
+import re
+from pathlib import Path
 from math import cos, dist, pi, sin
 from struct import pack, unpack_from
 
@@ -35,6 +37,15 @@ def assets(native):
         if i != 49:
             assert unpack_from("<7f", shape, 16) == (0., 0., 200., 0., 0., 0., 3800.)
         result[i] = row, shape
+    # 1015FEE0 and 1021EF90 launch row 32 at two different offsets.
+    # Row 27 shares the same sphere. It must keep the authored 400 radius.
+    assert [i for i, group in enumerate(owners) if group == 27] == [27, 32]
+    count, start = unpack_from("<II", hts, 16 + 8 * 27)
+    assert count == 1
+    shape = hts[start:start + 48]
+    assert unpack_from("<3H6xf", shape) == (0xffff, 0xffff, 0, 400.)
+    for i in (27, 32):
+        result[i] = hde[16 + 32 * i:48 + 32 * i], shape
     return result
 
 
@@ -88,6 +99,10 @@ def replay(args):
 
     origin = (518., 195., -673.)
     checks = 0
+    source = (Path(__file__).resolve().parents[1] / "src/frost/terrain.rs").read_text(encoding="utf8")
+    scale = float(re.search(r"const TAIL_DEBRIS_SCALE: f32 = ([0-9.]+);", source)[1])
+    assert "contact(ctx, ATTACK_SDT_28, q, dir, TAIL_DEBRIS_SCALE)" in source
+    debris = {row: beams.pop(row) for row in (27, 32)}
     swept = beams.pop(49)
     for row, (record, geometry) in beams.items():
         g.put(groups + 4 * record[25], group)
@@ -151,6 +166,28 @@ def replay(args):
         assert (tag, r) == (1 if n == 96 else 2, 400.), (n, tag, r)
         assert dist(ends[:3], start) < .01 and dist(ends[3:], end) < .01, (n, ends, start, end)
     g.run(cancel, owner, shot)
+    for row, (record, geometry) in debris.items():
+        g.put(groups + 4 * record[25], group)
+        g.cpu.mem_write(shape, geometry)
+        g.cpu.mem_write(cfg, record)
+        for offset in (-500, -1000):
+            for yaw in range(0, 65536, 4096):
+                target = (origin[0], origin[1], origin[2] + offset)
+                write(arg, "HH3ffffI", row, yaw, *target, scale if row == 32 else 1., 0., 0., 0)
+                shot = g.run(create, owner, arg)
+                assert shot, (row, yaw)
+                g.put(manager + 8224, 0)
+                g.put(manager + 10288, 0)
+                g.run(g.hooks[0x16ABAC], manager)
+                hit = g.get(manager + 8224)
+                assert hit and not g.get(hit + 44)
+                write(hit + 6, "B", 255)
+                assert g.run(g.hooks[0x1696FC], hit) == 1
+                tag, r, *center = unpack_from("<B3x4f", g.cpu.mem_read(manager + 8240, 20))
+                assert (tag, r) == (1, 376. if row == 32 else 400.), (row, yaw, r)
+                assert dist(center, target) < .01
+                g.run(cancel, owner, shot)
+    print("64 debris checks at two offsets. SDT 28 radius 376, SDT 17 unchanged at 400.")
     print(f"{checks} static directions and 96 swept poses + 1 collapse, one serial, one shape per pass.")
 
 

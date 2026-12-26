@@ -448,9 +448,9 @@ def particles(data):
     # Verify every opacity key of the flash correction. Keep the three
     # unmodified beam siblings as controls, including the alpha-blended m8.
     opacity = {
-        # HD core alpha at 22% / 24%. The shell, terminal key and siblings
+        # Layer 16 rounds 64 × 0.9033 to 58. Shell, end key and siblings
         # are checked independently to catch changes outside 1400/5.
-        13: [64], 14: [64], 15: [128], 16: [57], 17: [56], 18: [0, 28],
+        13: [64], 14: [64], 15: [128], 16: [58], 17: [56], 18: [0, 28],
         19: [43], 20: [43], 22: [58, 7, 0], 24: [58, 7, 0], 28: [127],
         29: [118] * 5, 31: [72, 9, 0], 207: [39, 5, 0], 209: [107],
         210: [96] * 5, 249: [33, 12, 0], 260: [28, 3, 0], 261: [28, 3, 0],
@@ -511,7 +511,7 @@ def sounds(data):
         if bank == "hunter":
             wave = path + r"\w141"
             assert items == {wave} and u16(srq, 52) == 4096 + 35
-            assert sbk[-80 + 9] == 42 and u16(sbk, len(sbk) - 64) == 0
+            assert sbk[-80 + 9] == 54 and u16(sbk, len(sbk) - 64) == 0
             assert unpack_from("<II", data[0x79C47B59][wave], 96) == (37699, 48000)
         refs.update(items)
     assert refs == data[0x79C47B59].keys(), "sound bank and wave entries differ"

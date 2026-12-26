@@ -36,15 +36,16 @@ def damage(args):
                 hp, calls = receive(rows[index], active, defence=defence, hp=150, rate=rate)
                 assert (hp == 150) == (active == skill), (index, rate, defence, active, hp, calls)
                 assert calls == ([] if active == skill else [(slot, slot)])
-                assert g.half(h + 10380) == int(active != skill) and not g.get(h + 10320) & 0x30
-                assert g.half(armor + 842) == (defence if active == skill else 1)
+                assert g.half(h + 10380) == 0 and not g.get(h + 10320) & 0x30
+                assert g.half(armor + 842) == defence
                 checks += 1
     print(f"{checks} enhanced power and immunity checks passed")
 
 
 def run(args, enhanced):
     frames = bank(args.native)
-    _, g, h, armor = load(args, enhanced)
+    rows = strikes(args.native)
+    receive, g, h, armor = load(args, enhanced)
     # GU's 53A06C -> 27C6A0 computes the packed IDs. Only replace the
     # renderer, audio, model loader and final request to leave the reaction.
     vt, manager, table, loader, res, release = g.get(h), *(g.alloc(n) for n in (16, 64, 4, 192, 4))
@@ -78,34 +79,77 @@ def run(args, enhanced):
     for off in (1132, 1848):
         g.put(vt + off, g.get(vt + 152))
 
-    def start(action, weapon=3, female=0, hp=150, area=1):
+    def arm(index):
+        # The contact harness refreshes the hunter for each hit. Restore
+        # only the model and occupied banks, never the accepted hit ring.
+        banks = bytes(g.cpu.mem_read(h + 3844, 64))
+        hp, calls = receive(rows[index], None, defence=1600, hp=150, rate=6.1)
+        slot = 15 if index == 50 else 22
+        assert 0 < hp < 150 and calls == [(slot, slot)], (index, hp, calls)
+        assert g.half(armor + 842) == 1600 and g.half(h + 10380) == 0
+        g.put(h + 240, res)
+        g.cpu.mem_write(h + 3844, banks)
+
+    def start(action, weapon=3, female=0, hp=None, area=1):
         played.clear()
         exit_actions.clear()
         g.put(h + 4, 0)
         g.put(h + 1204, 0)
         g.write(h + 4180, "B", area)
-        g.write(h + 5078, "H", hp)
+        if hp is not None:
+            g.write(h + 5078, "H", hp)
         g.write(h + 9478, "H2xH", 64, action)
         g.write(armor + 1236, "B3xB", weapon, female)
 
-    for pc, grade, action, first in CASES:
+    for index, (pc, grade, action, first) in enumerate(CASES, 50):
+        # A 64:15/22 action by itself is insufficient. Same-grade
+        # non-Tenrou contacts and newer ring entries must fall through.
+        start(action, hp=150)
+        g.run(pc, h, grade)
+        assert not played
+        g.put(receive.enemy + 46576, 113)
+        arm(index)
+        g.put(receive.enemy + 46576, 114)
+        start(action)
+        g.run(pc, h, grade)
+        assert not played
+        arm(index)
+        cursor = (g.cpu.mem_read(h + 12776, 1)[0] + 19) % 20
+        serial = h + 12778 + 2 * cursor
+        g.write(serial, "H", g.half(serial) ^ 1)
+        start(action)
+        g.run(pc, h, grade)
+        assert not played
+        arm(51 if index == 50 else 50)
+        start(action)
+        g.run(pc, h, grade)
+        assert not played
+        arm(index)
+        g.run(START, QUEST)
+        start(action)
+        g.run(pc, h, grade)
+        assert not played
         for weapon, hp, area, slot, strength in (
-            (14, 150, 1, action, grade), (1, 0, 1, action, grade),
+            (5, 150, 1, action, grade), (15, 150, 1, action, grade),
+            (255, 150, 1, action, grade), (1, 0, 1, action, grade),
             (1, 150, 0, action, grade), (1, 150, 1, 9, grade), (1, 150, 1, action, 0),
         ):
+            arm(index)
             start(slot, weapon, hp=hp, area=area)
             g.run(pc, h, strength)
             assert not played
         for i in range(8, 16):
             g.put(h + 3844 + 4 * i, res + i)
+        arm(index)
         start(action)
         g.run(pc, h, grade)
         assert not played
         g.put(h + 3844 + 4 * 11, 0)
-        for female, weapon in product(range(2), range(14)):
+        for female, weapon in product(range(2), (*range(5), *range(6, 15))):
+            arm(index)
             start(action, weapon, female)
             g.run(pc, h, grade)
-            if not enhanced:
+            if enhanced != 1:
                 assert not played
                 continue
             base = 11 * 256 + 128 * female + first
@@ -121,11 +165,15 @@ def run(args, enhanced):
             g.run(pc, h, grade)
             assert exit_actions == [(h, 12)], exit_actions
             assert all(g.get(h + 3844 + 4 * i) == res + i for i in range(8, 16) if i != 11)
-    print(f"enhanced={enhanced}: 2 actions x 2 models x 14 weapons and 12 fallback cases passed")
+            # Re-enter the same action without receiving another shell.
+            start(action, weapon, female)
+            g.run(pc, h, grade)
+            assert not played
+    print(f"mode {enhanced}: 2 actions x 2 models x 14 weapons and 26 fallback cases passed")
 
 
 if __name__ == "__main__":
     args = contact_parser(__doc__).parse_args()
     damage(args)
-    for mode in (True, False):
+    for mode in (0, 1, 2):
         run(args, mode)

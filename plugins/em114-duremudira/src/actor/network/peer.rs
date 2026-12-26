@@ -2,12 +2,19 @@
 //! replace the SDK handler. Unknown tags pass through GU and the SDK intact.
 use super::{ACTORS, MonsterContext, ai, wire};
 use crate::{encounter, port};
-use mhgu_sdk::{combat::damage::HunterDamage, service::on_game_thread};
+use mhgu_sdk::{
+    combat::damage::HunterDamage,
+    equipment::EquipmentManager,
+    hunter::party::{self, Role, Roster},
+    service::on_game_thread,
+    weapon::EquipmentId,
+};
 
 const MAGIC: u32 = u32::from_le_bytes(*b"DHR1");
 const COUNTER: u32 = u32::from_le_bytes(*b"DHC1");
 const TOTAL: u32 = u32::from_le_bytes(*b"DHT2");
-const CLOSE: u32 = u32::from_le_bytes(*b"DHF2");
+// The older seals have no binding for an isolated native projectile.
+const CLOSE: u32 = u32::from_le_bytes(*b"DHF5");
 const VTABLE: u32 = 0x1741604;
 
 #[repr(C)]
@@ -31,6 +38,33 @@ fn member() -> u8 {
     let get: unsafe extern "C" fn() -> u32 =
         unsafe { core::mem::transmute(forge::mem::text_addr() + 0x49694) };
     unsafe { get() as u8 }
+}
+
+// Resolve the actual combatant only for a credit, never once per tick.
+// The hub's profile and an independent style's GU display stub are not
+// authority for HitSync. Missing services leave native damage untouched.
+fn native_source(slot: u8, role: Role) -> Option<u16> {
+    let actor = if role == Role::Player {
+        unsafe { mhgu_sdk::hunter::local() }?
+    } else {
+        unsafe { Roster::current() }?.peer(slot as usize)?
+    };
+    let m = party::member(actor)?;
+    if m.slot != slot || m.role != role {
+        return None;
+    }
+    let load = m.loadout()?;
+    let kind = unsafe { mhgu_sdk::hunter::equipped_weapon(actor) };
+    let registered = EquipmentId::new(load.equipment).and_then(|id| {
+        Some(
+            EquipmentManager::current()?
+                .weapons()
+                .definition(id)?
+                .weapon
+                .get(),
+        )
+    });
+    wire::Balance::native_kind(load.weapon, load.equipment, kind, registered).then_some(load.weapon)
 }
 
 fn route(ctx: &MonsterContext<'_>, peer: u8, roster: u8, counter: bool) -> Option<u32> {
@@ -69,24 +103,67 @@ fn addressed(
 }
 
 // Run on the local damage callback only. Release ACTORS before calling GU.
-pub(in crate::actor) fn local_hit(hit: &HunterDamage) {
+pub(in crate::actor) fn local_hit(hit: &HunterDamage, direct: Option<(u32, u32, bool)>) {
+    let weapon = native_source(hit.hunter_slot, Role::Player);
     let packet = ACTORS.with(|all| {
         if all.len() != 1 {
             return None;
         }
         let (&actor, s) = all.iter_mut().next()?;
         let slot = hit.hunter_slot;
-        let parts = &mut s.sync.parts;
         let ctx = unsafe { MonsterContext::from_raw(actor) }?;
         let counter = !hit.source.is_none();
         let live = s.sync.membership?;
+        let mut verified = false;
+        if !counter
+            && slot < 4
+            && live.count_ones() > 1
+            && matches!(weapon, None | Some(4 | 6 | 10))
+        {
+            let reason = match direct {
+                _ if weapon.is_none() => "identity",
+                _ if ctx.locally_owned() => "owner",
+                None => "no-frame",
+                Some((target, _, _)) if target != actor => "target",
+                Some((_, 0, _)) => "no-queue",
+                Some((_, u32::MAX, _)) => "split",
+                Some((_, n, _)) if n != hit.amount => "amount",
+                Some((_, _, false)) => "projectile",
+                Some((_, _, true)) => {
+                    verified = true;
+                    "native"
+                }
+            };
+            // At most one successful and one declined sample per local seat.
+            let bit = 1 << (2 * slot + u8::from(verified));
+            if s.sync.projectile_log & bit == 0 {
+                s.sync.projectile_log |= bit;
+                forge::log::prelude::info!(
+                    "[em114-projectile] slot={slot} reason={reason} part={} amount={} queued={:?}",
+                    hit.part,
+                    hit.amount,
+                    direct.map(|v| v.1)
+                );
+            }
+        }
+        if weapon.is_none() {
+            s.sync.balance.unsupported();
+            return None;
+        }
+        let parts = &mut s.sync.parts;
         let modifier = unsafe {
             wire::PartEffect::new(
                 ((actor + 5164) as *const u32).read(),
                 ((actor + 5168) as *const u16).read(),
             )
         };
-        s.sync.balance.note(slot, hit.part, hit.amount, modifier);
+        if verified {
+            s.sync
+                .balance
+                .credit(slot, hit.part, hit.amount, modifier, true);
+        } else {
+            s.sync.balance.note(slot, hit.part, hit.amount, modifier);
+        }
         let roster = if ctx.locally_owned() {
             if !counter || s.sync.authority != Some((Some(slot), true)) {
                 return None;
@@ -178,13 +255,8 @@ pub(super) fn echo(ctx: &MonsterContext<'_>, (slot, original, shot): (u8, u32, w
 // Reuse the registered 40-byte quest codec. A balance is only an
 // observation, never a request to run damage or a new HitSync report.
 pub(super) fn balance(ctx: &MonsterContext<'_>, body: wire::Record, live: u8, dt: f32) {
-    let Some(owner @ 0..=3) = ctx.network_controller() else {
-        return;
-    };
+    let owner = ctx.network_controller().unwrap_or(255);
     let slot = member();
-    if slot >= 4 || ctx.locally_owned() != (owner == slot) {
-        return;
-    }
     let spawn = ctx.spawn();
     let group = wire::Group {
         slot,
@@ -193,7 +265,23 @@ pub(super) fn balance(ctx: &MonsterContext<'_>, body: wire::Record, live: u8, dt
         maximum: ctx.health().1,
         spawn: u32::from(spawn.set_id) << 16 | u32::from(spawn.revision) << 8,
     };
-    let message = super::state(ctx, |s| s.sync.balance.tick(group, body, dt));
+    let valid = slot < 4 && owner < 4 && ctx.locally_owned() == (owner == slot);
+    let (message, report) = super::state(ctx, |s| {
+        let b = &mut s.sync.balance;
+        let message = if valid {
+            b.tick(group, body, dt)
+        } else {
+            b.interrupt();
+            None
+        };
+        (message, b.report())
+    });
+    if let Some((event, age, gap, seen, time, held)) = report {
+        forge::log::prelude::info!(
+            "[em114-reconcile] event={event} slot={slot} owner={owner} live={live} hp={} age={age:.3} gap={gap:.3} seen={seen} time={time:.3} held={held:?}",
+            body.hp
+        );
+    }
     if let Some((closed, shot)) = message
         && let Some(mut packet) = build(ctx, slot, live, shot, false)
     {
@@ -235,6 +323,13 @@ fn observe(data: &Packet, source: u8) -> bool {
     }
     let slot = member();
     if slot >= 4 || slot == source {
+        return false;
+    }
+    // Empty cumulative heartbeats carry no entitlement. They may arrive
+    // before GU has finished creating the player's quest equipment.
+    if (matches!(data.magic, MAGIC | COUNTER) || wire::Balance::has_credit(data.shot))
+        && native_source(source, Role::Remote).is_none()
+    {
         return false;
     }
     ACTORS.with(|all| {

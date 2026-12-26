@@ -5,7 +5,7 @@ from tenrou_replay import TenrouGame, boot, replay_parser
 from verify_stage import find_service
 
 
-def check(args, maps, present, content_first):
+def check(args, maps, present, content_first, *, companion=None):
     game = TenrouGame(args.elf.read_bytes())
     game.prepare({0x3D7E90})
     # Reverse registration allocates copied equipment records through GU's __aeabi_memclr.
@@ -15,13 +15,16 @@ def check(args, maps, present, content_first):
     plugins = [(args.sdk, 0x9000000), (args.native / "plugins/em114_duremudira.nro", 0x5000000)]
     if maps:
         plugins.append((maps, 0x6000000))
+    if companion:
+        plugins.append((companion, 0x6200000))
     for file, base in reversed(plugins) if content_first else plugins:
         game.io_mount = file == args.sdk
         boot(game, file, base)
         game.io_mount = False
     assert any("em114_00 registered" in line for _, line in game.logs), game.logs
     registered = game.get(find_service(game, b"mhgu::Stage", b"STG2") + 4)
-    assert {n for n in (70, 71) if game.run(registered, n)} == present
+    actual = {n for n in (70, 71) if game.run(registered, n)}
+    assert actual == present, (actual, present, content_first, game.logs[-4:])
     assert 0x3D7E90 in game.trampolines, game.logs
     script, cache, answer = game.alloc(2304), game.alloc(4), game.alloc(4)
     for offset, value in ((567, 1), (568, cache), (569, 1)):
@@ -41,9 +44,16 @@ def check(args, maps, present, content_first):
 if __name__ == "__main__":
     cli = replay_parser(__doc__, "native", "sdk", "maps")
     cli.add_argument("--former", type=Path, help="optional m70-only map plugin")
+    cli.add_argument("--standalone", action="store_true", help="the maps argument is the m71-only build")
     args = cli.parse_args()
     for first in (False, True):
         check(args, None, set(), first)
         if args.former:
             check(args, args.former, {70}, first)
-        check(args, args.maps, {70, 71}, first)
+        if args.standalone:
+            check(args, args.maps, {71}, first)
+            if args.former:
+                check(args, args.maps, {70, 71}, first, companion=args.former)
+                check(args, args.former, {70, 71}, first, companion=args.maps)
+        else:
+            check(args, args.maps, {70, 71}, first)

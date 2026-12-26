@@ -1055,7 +1055,7 @@ index 10626d896b028d9cfc083c0980bba945fe161e6b..6c90c948d9f57112e734686fc15c8582
  extern "C" fn register() {
      let Some(stage) = StageManager::current() else {
 diff --git a/plugins/mhgu-sdk-runtime/README.md b/plugins/mhgu-sdk-runtime/README.md
-index 314846833de9442cd9f31865a185dc20414b2e72..a05ea8f3feca066e1701feedeff9f133c68a18fc 100644
+index c5294ac1ccb9d02d05b190070ebb2825f6fc2cb3..ad4d0215e75772db08681736ee417722f350a852 100644
 --- a/plugins/mhgu-sdk-runtime/README.md
 +++ b/plugins/mhgu-sdk-runtime/README.md
 @@ -4,6 +4,7 @@ Forge 插件由 `mhgu-sdk-runtime` 构建，发布为 `mhgu-sdk.nro`。它提供
@@ -1260,10 +1260,10 @@ index d7aa9d9b04dd85411ebbf2c64acab401049d7ff7..c666aea37495c474a316b887d25af3fe
          let actor = read(part + 48);
          if manager == 0 || actor == 0 || args.is_null() {
 diff --git a/plugins/mhgu-sdk-runtime/src/weapon/profile.rs b/plugins/mhgu-sdk-runtime/src/weapon/profile.rs
-index bc012f2b15ed66af91c0535f26d386ed93ca9a95..6bbde049f8b7b3f96bc0365aab1f19e954ce13f9 100644
+index 69e3f6b5ae15d2081c77e47e2d45b99c87e6bdeb..2821eeae5963cdb7750a966cbd5fce4a4ffbbc63 100644
 --- a/plugins/mhgu-sdk-runtime/src/weapon/profile.rs
 +++ b/plugins/mhgu-sdk-runtime/src/weapon/profile.rs
-@@ -325,6 +325,9 @@ unsafe fn receive(process: u32, packet: u32, sender: u32) {
+@@ -381,6 +381,9 @@ unsafe fn receive(process: u32, packet: u32, sender: u32) {
          let Ok(style) = PeerProfile::decode(packet, sender as usize, manager) else {
              return;
          };
@@ -1273,7 +1273,7 @@ index bc012f2b15ed66af91c0535f26d386ed93ca9a95..6bbde049f8b7b3f96bc0365aab1f19e9
          crate::weapon::party::discard(sender as usize);
          let prior = ROOM
              .with(|room| room[sender as usize].profile)
-@@ -405,6 +408,9 @@ fn clear_slot(manager: u32, slot: usize) {
+@@ -461,6 +464,9 @@ fn clear_slot(manager: u32, slot: usize) {
  
  #[forge::hook(offset = 0x2776d4)]
  unsafe fn remove_player(manager: u32, slot: u32) -> u32 {
@@ -1283,7 +1283,7 @@ index bc012f2b15ed66af91c0535f26d386ed93ca9a95..6bbde049f8b7b3f96bc0365aab1f19e9
      native::leave(slot as usize);
      unsafe { controller::remove_player(manager, slot as usize) };
      crate::weapon::party::clear(Some(slot as usize));
-@@ -414,6 +420,9 @@ unsafe fn remove_player(manager: u32, slot: u32) -> u32 {
+@@ -470,6 +476,9 @@ unsafe fn remove_player(manager: u32, slot: u32) -> u32 {
  
  #[forge::hook(offset = 0x273be0)]
  unsafe fn reset_manager(manager: u32) -> u32 {

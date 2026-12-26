@@ -38,7 +38,7 @@ def receiver(elf, modules=None, *, species=114):
         sdk, plugin = modules
         g = TenrouGame(elf)
         hooks = {0x178B00, 0x2F38F8, 0x27B9C8, 0x2FAFC4, 0x2F9238, 0x39F8B8, 0x3ABC00, 0x2BC420, 0x2BCBAC,
-                 0x2BB164, 0x169878, 0x2A680C}
+                 0x2BB164, 0x169878, 0x2A680C, 0x11E28B4}
         g.session_service = b"mhgu::SessionEventsV1" in sdk.read_bytes()
         # Both SDK families install the guard detour. Register its retail
         # trampoline before the SDK so the second hook cannot recurse.
@@ -103,7 +103,7 @@ def receiver(elf, modules=None, *, species=114):
 
     fresh_actor = bytes(g.cpu.mem_read(actor, 16000))
 
-    def receive(row, skill, *, defence=0, thunder=0, rate=1., hp=200, damage_only=False, fresh=True):
+    def receive(row, skill, *, defence=0, thunder=0, rate=1., hp=200, damage_only=False, fresh=True, pair=False):
         nonlocal active
         active = skill
         calls.clear()
@@ -116,6 +116,8 @@ def receiver(elf, modules=None, *, species=114):
         g.cpu.mem_write(record, row)
         g.run(0x168BE8, hit, 1, enemy, record, shapes, row[25], 0, 2)
         assert g.cpu.mem_read(hit + 85, 1)[0] == row[28]
+        if pair:
+            assert g.run(0x169878, hit, actor) == 1
         g.run(0x178B00, manager, hit, actor, point, point, point)
         assert g.cpu.mem_read(actor + 12768, 1)[0] and g.cpu.mem_read(actor + 12822, 1)[0] == row[6]
         if damage_only:

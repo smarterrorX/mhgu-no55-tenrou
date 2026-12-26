@@ -37,6 +37,14 @@ impl Threat {
         }
     }
 
+    // Half of one credited hit. A zero, a dead slot and the special
+    // 50,000 tier never earn an extra chance by weapon class.
+    pub(super) fn near_tie(&self, first: u8, candidate: u8) -> bool {
+        let high = self.points[first as usize];
+        let other = self.points[candidate as usize];
+        high <= 30_000 && other != 0 && high.saturating_sub(other) <= 1_500
+    }
+
     // 10852A80 discards the gain that would reach or exceed its ceiling.
     fn add(score: &mut u16, value: u16) {
         let sum = score.saturating_add(value);

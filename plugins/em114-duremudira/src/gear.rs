@@ -6,6 +6,7 @@ mod hands;
 pub(crate) mod hunt;
 pub(crate) mod labels;
 mod named;
+mod panel;
 mod resource;
 pub(crate) mod venom;
 
@@ -247,6 +248,7 @@ unsafe fn read_profile(p: u32, stream: u32) -> u32 {
 }
 
 pub fn install() {
+    panel::install();
     let base = forge::mem::text_addr();
     let vt = base + VTABLE;
     // The serializer is shared by different messages. Verify the owning

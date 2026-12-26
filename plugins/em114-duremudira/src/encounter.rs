@@ -1,6 +1,7 @@
 //! The three Tenrou hunts. GU owns area changes, kill credit, rewards and network play.
 
 mod carve;
+pub(crate) mod stairs;
 pub(crate) mod supply;
 use core::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use forge::{imgui, sys::imgui::ImVec2};
@@ -52,6 +53,7 @@ unsafe fn start(quest: u32) -> u32 {
     crate::toxin::reset();
     crate::settings::begin_quest();
     supply::reset();
+    stairs::reset();
     RETURN.store(0, Ordering::Relaxed);
     let result = original!(quest);
     if unsafe { zero_pay_hunt(quest) } {
@@ -128,36 +130,62 @@ fn stairs([x, y, z]: [f32; 3]) -> bool {
     (-60. ..=1550.).contains(&y) && dx * dx + dz * dz <= 708. * 708.
 }
 
-unsafe fn party_at_stairs(quest: u32) -> bool {
+// Capture the positions that actually decide the transition. A separate
+// sampler can miss the final hunter crossing the boundary just before fade.
+struct StairParty {
+    local: u8,
+    expected: u8,
+    live: u8,
+    present: u8,
+    inside: u8,
+    xyz: [[f32; 3]; 4],
+}
+
+unsafe fn stair_party(quest: u32) -> Option<StairParty> {
     let base = forge::mem::text_addr();
     unsafe {
         let players = read::<u32>(base, 0x1885b58);
         let stage = read::<u32>(base, 0x18977a0);
         if players == 0 || stage == 0 || read::<u8>(stage, 420) & 2 != 0 {
-            return false;
+            return None;
         }
         // 3ABC00 records one for offline play and the actual starter count
         // online. The lobby's transient participant list can be empty offline.
         let expected = read::<u8>(quest, 5736);
         if !(1..=4).contains(&expected) {
-            return false;
+            return None;
         }
-        let mut count = 0;
+        let local = Hunter::local()?.actor_address();
+        let mut seats = [0; 4];
+        let mut party = StairParty {
+            local: 4,
+            expected,
+            live: if expected == 1 { 0 } else { crate::actor::members() },
+            present: 0,
+            inside: 0,
+            xyz: [[0.; 3]; 4],
+        };
         // 274CE4 is GU's four-slot query. Read each copy, never move another hunter.
         for slot in 0..4 {
-            let Some(hunter) = Hunter::from_raw(read(players, 28 + slot * 4)) else {
+            let actor = read::<u32>(players, 28 + slot as u32 * 4);
+            let Some(hunter) = Hunter::from_raw(actor) else {
                 continue;
             };
-            if !hunter.is_quest()
-                || hunter.area() != 1
-                || !hunter.is_alive()
-                || !stairs(hunter.character().position())
-            {
-                return false;
+            if seats[..slot].contains(&actor) || !hunter.is_quest() {
+                return None;
             }
-            count += 1;
+            seats[slot] = actor;
+            if actor == local {
+                party.local = slot as u8;
+            }
+            party.present |= 1 << slot;
+            let pos = hunter.character().position();
+            party.xyz[slot] = pos;
+            if hunter.area() == 1 && hunter.is_alive() && stairs(pos) {
+                party.inside |= 1 << slot;
+            }
         }
-        count == expected
+        (party.local < 4).then_some(party)
     }
 }
 
@@ -307,19 +335,42 @@ unsafe fn update(quest: u32) -> u32 {
 #[forge::hook(offset = 0x6a1674)]
 unsafe fn finish(controller: u32) -> u32 {
     supply::expire();
-    let quick = controller != 0
-        && unsafe { read::<u8>(controller, 7) == 0 && read::<i32>(controller, 188) > 0 }
-        && unsafe { Hunt::current() }.is_some_and(|hunt| {
-            hunt.clear && hunt.area == 1 && unsafe { party_at_stairs(hunt.quest) }
-        });
-    if quick {
-        unsafe { ((controller + 188) as *mut i32).write_unaligned(0) };
+    let mut decision = None;
+    if controller != 0
+        && unsafe { read::<u8>(controller, 7) } == 0
+        && let Some(hunt) = unsafe { Hunt::current() }.filter(|h| h.clear)
+        && let Some(party) = unsafe { stair_party(hunt.quest) }
+    {
+        let remaining = unsafe { read::<i32>(controller, 188) };
+        let quick = remaining > 0
+            && hunt.area == 1
+            && party.present == party.inside
+            && stairs::ready(party.expected, party.present, party.live)
+            && stage::koware_is_triggered(1, 1);
+        if quick {
+            unsafe { ((controller + 188) as *mut i32).write_unaligned(0) };
+        }
+        if quick || remaining <= 0 {
+            decision = Some((unsafe { read::<u32>(hunt.quest, 224) }, remaining, quick, party));
+        }
     }
     let result = original!(controller);
-    if quick && unsafe { read::<u8>(controller, 7) == 1 && read::<i32>(controller, 188) > 30 } {
-        // Let the native success cue run briefly. Never skip a state or extend
-        // the native fallback if a player, gate or position update is missing.
-        unsafe { ((controller + 188) as *mut i32).write_unaligned(30) };
+    if let Some((quest, remaining, quick, party)) = decision {
+        let phase = unsafe { read::<u8>(controller, 7) };
+        let mut timer = unsafe { read::<i32>(controller, 188) };
+        if phase == 0 && quick && timer == 0 {
+            // GU deferred the change. Recheck all hunters on the next tick.
+            unsafe { ((controller + 188) as *mut i32).write_unaligned(remaining) };
+        } else if phase == 1 {
+            if quick && timer > 30 {
+                timer = 30;
+                unsafe { ((controller + 188) as *mut i32).write_unaligned(timer) };
+            }
+            forge::log::prelude::info!(
+                "[em114-stairs] quest={quest} local={} expected={} live={} present={} inside={} remaining={remaining} timer={timer} quick={quick} xyz={:?}",
+                party.local, party.expected, party.live, party.present, party.inside, party.xyz
+            );
+        }
     }
     result
 }
@@ -358,7 +409,8 @@ fn poison_hint() {
     }
     let text = imgui::calc_text_size(message, false, 0.);
     let list = imgui::DrawList::background();
-    let (x, y) = ((size.x - text.x) * 0.5, size.y * 0.72);
+    // Leave the hunter, status plume and nearby attack tells unobstructed.
+    let (x, y) = ((size.x * 0.045).max(18.), size.y * 0.43);
     list.add_rect_filled(
         ImVec2::new(x - 16., y - 8.),
         ImVec2::new(x + text.x + 16., y + text.y + 8.),

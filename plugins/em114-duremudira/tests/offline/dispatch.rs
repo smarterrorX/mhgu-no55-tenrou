@@ -114,6 +114,7 @@ mod particle {
     }
 }
 enum Anchor {
+    World(Point, u16),
     ScaledWorld {
         position: Point,
         angles: [u16; 3],
@@ -123,12 +124,26 @@ enum Anchor {
 mod units {
     use super::*;
     pub fn stop(_: u32, _: Option<u16>) {}
-    pub fn emit(ctx: &MonsterContext, _: u16, fx: Id, anchor: Anchor) {
-        let Anchor::ScaledWorld {
-            position,
-            angles,
-            scale,
-        } = anchor;
+    #[derive(Default)]
+    pub struct Batch;
+    impl Batch {
+        pub fn emit(&mut self, ctx: &MonsterContext, channel: u16, fx: Id, anchor: Anchor) {
+            emit(ctx, channel, fx, anchor);
+        }
+    }
+    pub fn emit(ctx: &MonsterContext, channel: u16, fx: Id, anchor: Anchor) {
+        assert_eq!(channel, 0);
+        let (position, angles, scale) = match anchor {
+            Anchor::World(point, yaw) => {
+                assert_eq!(yaw, ctx.yaw());
+                return super::emit(ctx, fx, point);
+            }
+            Anchor::ScaledWorld {
+                position,
+                angles,
+                scale,
+            } => (position, angles, scale),
+        };
         match fx {
             FX_1400_22 => {
                 assert_eq!(position[1], 30.);
@@ -177,7 +192,10 @@ fn reset(ctx: &MonsterContext, _: bool) {
     ctx.record("end", 0);
 }
 fn contact(ctx: &MonsterContext, row: Id, p: Point, yaw: u16, scale: f32) -> Option<u32> {
-    if [ATTACK_SDT_4, ATTACK_SDT_28, ATTACK_SDT_44, ATTACK_SDT_46].contains(&row) {
+    if row == ATTACK_SDT_28 {
+        // Only debris contacts shrink. The matching effect remains 1.2.
+        assert_eq!((p[1], scale * 400.), (30., 376.));
+    } else if [ATTACK_SDT_4, ATTACK_SDT_44, ATTACK_SDT_46].contains(&row) {
         assert_eq!((p[1], scale), (30., 1.));
     }
     ctx.record(row, yaw);

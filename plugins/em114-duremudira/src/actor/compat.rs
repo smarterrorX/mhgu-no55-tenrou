@@ -12,7 +12,8 @@ struct Frame {
     target: u32,
     attack: u32,
     part: u32,
-    queued: bool,
+    queued: u32,
+    ambiguous: bool,
 }
 static CURRENT: Shared<Option<Frame>> = Shared::new(None);
 static HAS_SESSION: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
@@ -37,7 +38,8 @@ unsafe fn dispatch(
                 target,
                 attack: hit,
                 part,
-                queued: false,
+                queued: 0,
+                ambiguous: false,
             });
     let outer = CURRENT.with(|slot| core::mem::replace(slot, frame));
     let value = original!(manager, hit, target, point, from, to, part, flags);
@@ -45,15 +47,68 @@ unsafe fn dispatch(
     value
 }
 
-pub(super) fn observed(hit: &mhgu_sdk::combat::damage::HunterDamage) {
+// Only called for the active GU 170968 frame after an accepted 9D6F8
+// entry. Derive the containing object from that live inline contact;
+// never follow the attack's unverified owner or vtable as a pointer.
+unsafe fn native_projectile(attack: u32) -> bool {
+    let Some(shell) = attack.checked_sub(5032) else {
+        return false;
+    };
+    if shell & 3 != 0 || shell < 0x0800_0000 || attack > 0xefff_ff8c {
+        return false;
+    }
+    unsafe {
+        if *((attack + 16) as *const u8) == 0
+            || *((attack + 110) as *const u8) != 0
+            || ((attack + 12) as *const u32).read() != shell
+        {
+            return false;
+        }
+        let Some(local) = mhgu_sdk::hunter::local() else {
+            return false;
+        };
+        if ((attack + 112) as *const u32).read() != local {
+            return false;
+        }
+        // GU 1.4 uShellPlw10 (bow) and uShellPlw04 (both bowguns).
+        // Check relocated module offsets, not fixed guest addresses.
+        let vt = (shell as *const u32)
+            .read()
+            .checked_sub(forge::mem::text_addr());
+        matches!(
+            (mhgu_sdk::hunter::equipped_weapon(local), vt),
+            (Some(10), Some(0x1761870 | 0x1761a08))
+                | (Some(4 | 6), Some(0x1760820 | 0x17609b8 | 0x1760b50))
+        )
+    }
+}
+
+pub(super) fn observed(hit: &mhgu_sdk::combat::damage::HunterDamage) -> Option<(u32, u32, bool)> {
     if !HAS_SESSION.load(core::sync::atomic::Ordering::Relaxed)
         && hit.source.is_none()
         && hit.amount != 0
         && let Some(notify) = EVENTS.contact
-        && let Some(Frame { target, attack, .. }) = CURRENT.with(Option::take)
+        && let Some(Frame {
+            target,
+            attack,
+            part,
+            queued,
+            ambiguous,
+        }) = CURRENT.with(Option::take)
     {
+        // A damage observer alone does not identify an actual arrow.
+        // Require one matching native queue result and its live shooter.
+        // If this adapter is not installed, the optional proof stays off.
+        let queued = if ambiguous { u32::MAX } else { queued };
+        let direct = hit.local
+            && hit.kind == crate::port::SPECIES
+            && queued == hit.amount
+            && queued != u32::MAX
+            && unsafe { *((part + 8) as *const u8) == hit.part && native_projectile(attack) };
         unsafe { notify(target, attack, hit.hunter_slot, hit.local) };
+        return Some((target, queued, direct));
     }
+    None
 }
 
 // Chain the SDK's already occupied queue address, inside Recomp's HitSync
@@ -65,13 +120,17 @@ unsafe fn queue(actor: u32, part: u32, amount: i32, mode: i32) -> i32 {
     if accepted > 0 && part < 8 && on_game_thread() {
         let hit = CURRENT.with(|frame| {
             let f = frame.as_mut()?;
-            if f.queued
-                || f.target != actor
-                || u32::from(unsafe { *((f.part + 8) as *const u8) }) != part
-            {
+            if f.target != actor {
                 return None;
             }
-            f.queued = true;
+            if f.queued != 0 || u32::from(unsafe { *((f.part + 8) as *const u8) }) != part {
+                // Decline the isolated proof even if two accepted hits
+                // target different parts. Keep the first matching venom
+                // callback independent of this stricter qualification.
+                f.ambiguous = true;
+                return None;
+            }
+            f.queued = accepted as u32;
             Some(f.attack)
         });
         if let Some(hit) = hit {

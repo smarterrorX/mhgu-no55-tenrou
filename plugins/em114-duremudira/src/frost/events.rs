@@ -122,8 +122,9 @@ fn tremor(ctx: &mut MonsterContext<'_>, p: Point, scale: f32) {
 
     // HD 101EE910: only the main shock follows the supplied contact.
     // Place the eight satellites around the actor, in world directions.
-    let burst = |fx, position, yaw| {
-        units::emit(
+    let mut batch = units::Batch::default();
+    let mut burst = |fx, position, yaw| {
+        batch.emit(
             ctx,
             0,
             fx,
@@ -174,14 +175,15 @@ fn roar_fx(ctx: &mut MonsterContext<'_>, clip: u16, t: u32) {
             effects(ctx, |s| s.roar = Some(id));
         }
     }
+    let mut batch = units::Batch::default();
     for (group, active) in groups.into_iter().zip(layers) {
         if !active {
             continue;
         }
         if group != FX_3504_6 {
-            emit(ctx, group, head);
+            batch.emit(ctx, 0, group, Anchor::World(head, ctx.yaw()));
         } else if let Some(p) = floor(ctx, head) {
-            emit(ctx, group, p);
+            batch.emit(ctx, 0, group, Anchor::World(p, ctx.yaw()));
         }
     }
 }

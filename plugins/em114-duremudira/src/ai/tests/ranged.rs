@@ -32,15 +32,15 @@ fn first_arrival_and_combat_have_different_target_rules() {
     let mut brain = super::super::Brain::new(false);
     brain.seed = 1;
     let d = [100., 300., 400., 500.];
-    assert_eq!(brain.select_target(&t, 0, d), None);
-    assert_eq!(brain.select_target(&t, 6, d), Some(1));
+    assert_eq!(brain.select_target(&t, 0, d, 0, None), None);
+    assert_eq!(brain.select_target(&t, 6, d, 0, None), Some(1));
     brain.observe_seeded(super::super::OPENER, 1);
     t.land(6);
     assert_eq!(t.points, [0, 30_000, 30_000, 0]);
     t.advance(2., 15, Some(1), d);
     assert_eq!(t.points, [10, 29_930, 29_995, 10]);
     t.land(15);
-    assert_eq!(brain.select_target(&t, 15, d), Some(2));
+    assert_eq!(brain.select_target(&t, 15, d, 0, None), Some(2));
     assert_eq!(t.points, [10, 29_930, 29_995, 10]);
 }
 
@@ -102,6 +102,74 @@ fn only_two_hd_turns_receive_the_small_bonus_before_lock() {
                 assert_eq!(w.correction(12., 11., assist), 0);
                 assert_eq!(w.correction(0., w.start, assist), 0);
             }
+        }
+    }
+}
+
+#[test]
+fn enhanced_prefers_only_a_live_comparable_gunner_before_commit() {
+    use super::super::{Brain, OPENER};
+    let mut t = Threat::default();
+    t.points = [25000, 23500, 23499, 0];
+    let d = [360000., 5000. * 5000., 1000000., 0.];
+    for mut b in [Brain::new(false), Brain::classic(), Brain::new(true)] {
+        assert_eq!(b.select_target(&t, 15, d, 2, None), Some(0));
+        b.observe(OPENER);
+        let mut redirected = 0;
+        for seed in 0..=u16::MAX {
+            b.seed = seed;
+            let first = b.select_target(&t, 15, d, 2, None);
+            let mut peer = Brain::new(b.enhanced());
+            peer.restore(b.packed());
+            assert_eq!(first, peer.select_target(&t, 15, d, 2, None));
+            if first == Some(1) {
+                redirected += 1;
+            } else {
+                assert_eq!(first, Some(0));
+            }
+            assert_eq!(b.seed, seed);
+            assert_eq!(b.select_target(&t, 15, d, 2, Some(1)), Some(0));
+            assert_eq!(b.select_target(&t, 13, d, 2, None), Some(0));
+            assert_eq!(b.select_target(&t, 15, d, 4, None), Some(0));
+            assert_eq!(b.select_target(&t, 15, d, 15, None), Some(0));
+            for distance in [5001. * 5001., f32::INFINITY, f32::NAN] {
+                let mut far = d;
+                far[1] = distance;
+                assert_eq!(b.select_target(&t, 15, far, 2, None), Some(0));
+            }
+        }
+        assert_eq!(redirected, if b.enhanced() { 16384 } else { 0 });
+    }
+    t.points = [800, 0, 0, 0];
+    assert!(!t.near_tie(0, 1));
+    t.points = [50000, 49999, 0, 0];
+    assert!(!t.near_tie(0, 1));
+}
+
+#[test]
+fn enhanced_only_redirects_a_known_melee_primary() {
+    use super::super::{Brain, OPENER, WeaponMasks};
+    let mut b = Brain::new(true);
+    b.observe_seeded(OPENER, 0);
+    let mut t = Threat::default();
+    t.points = [25000, 23500, 20000, 0];
+    let d = [700. * 700., 5000. * 5000., 0., 0.];
+    let pick = |melee| b.select_target(&t, 7, d, WeaponMasks { melee, ranged: 2 }, None);
+    // An unknown seat or a Prowler is still an eligible primary, but the
+    // enhanced bias may not replace it. A third seat never vetoes seat 0.
+    assert_eq!(pick(0), Some(0));
+    assert_eq!(pick(4), Some(0));
+    assert_eq!(pick(1), Some(1));
+    assert_eq!(pick(5), Some(1));
+    let mut peer = Brain::default();
+    peer.restore(b.packed());
+    for seed in [0, 31, 32, 64, 96] {
+        peer.seed = seed;
+        for melee in [0, 1] {
+            let before = peer.packed();
+            let target = peer.select_target(&t, 7, d, WeaponMasks { melee, ranged: 2 }, None);
+            assert_eq!(target, Some(u8::from(melee != 0 && seed < 32)));
+            assert_eq!(peer.packed(), before);
         }
     }
 }
