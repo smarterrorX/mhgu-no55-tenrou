@@ -1,18 +1,56 @@
-"""Read the GU Simplified Chinese glyph index and check packed No.55 labels."""
+"""Check No.55 item and weapon labels and the seven localized quest pages."""
 import json
 from struct import unpack_from
 
-from tenrou import parser
+from tenrou import TIERS, parser
+from frontier_quest import quest_messages
+from quest import LOCALES, titles
 
 
-def verify(romfs, native):
-    font = (romfs / "nativeNX/chS/GUI/02_common/font/font_festa.gfd").read_bytes()
+def advances(romfs, lang):
+    font = (romfs / f"nativeNX/{lang}/GUI/02_common/font/font_festa.gfd").read_bytes()
     assert font[:4] == b"GFD\0"
     count, = unpack_from("<I", font, 0x1C)
     name_length, = unpack_from("<I", font, 0x44)
     base = 0x48 + name_length + 1
     assert count and base + 20 * count <= len(font)
-    alphabet = {chr(unpack_from("<I", font, base + 20 * n)[0]) for n in range(count)}
+    return {chr(unpack_from("<I", font, pos)[0]): font[pos + 12]
+            for pos in range(base, base + count * 20, 20)}
+
+
+def quest_page(number, lang, data, widths):
+    """Use conservative line budgets from stock quest pages at the original font size."""
+    start, fields = quest_messages(data)
+    assert data[:4] == b"GMD\0" and data[40:start] == f"questData_{number}\0".encode()
+    title, goal, story, _, client, failure = titles(number)[lang]
+    assert fields[:3] == [title, client, story] and fields[4:6] == [goal, failure]
+    lines = story.split("\r\n")
+    assert 1 <= len(lines) <= 7 and all(lines)
+    assert all("\n" not in line and "\r" not in line for line in (title, client, *lines))
+    assert title and client and client != "MHF-Z"
+    missing = set(title + client + "".join(lines)) - widths.keys()
+    assert not missing, (number, lang, sorted(missing))
+
+    def width(line):
+        return sum(widths[c] for c in line)
+
+    actual = width(title), width(client), max(map(width, lines))
+    assert all(w <= limit for w, limit in zip(actual, (320, 240, 376), strict=True)), (number, lang, actual)
+    if number == 11010017 and lang in ("chS", "chT"):
+        assert lines[-2].endswith("希望！」") and lines[-1].startswith("……")
+    return (*actual, len(lines))
+
+
+def verify_pages(romfs, native):
+    for lang in LOCALES:
+        widths = advances(romfs, lang)
+        for tier in TIERS:
+            path = f"{lang}/quest/questData/questData_{tier.number}_{lang}.gmd"
+            quest_page(tier.number, lang, (native / path).read_bytes(), widths)
+
+
+def verify(romfs, native):
+    alphabet = set(advances(romfs, "chS"))
 
     def check(item, label):
         missing = set(label) - alphabet - set("\r\n")
@@ -39,7 +77,9 @@ def verify(romfs, native):
             lines = gear["details"].splitlines()
             assert len(lines) <= 3 and all(len(line) <= 16 for line in lines), (key, lines)
     assert len(items) == 31 and len(seen) == 51
-    print(f"chS GFD: {count} entries, {len(items)} items, {len(seen)} weapons, text fits GU rows.")
+    verify_pages(romfs, native)
+    print(f"chS GFD: {len(alphabet)} entries, {len(items)} items, {len(seen)} weapons. "
+          "Checked 21 quest pages against their localized font tables.")
 
 
 if __name__ == "__main__":

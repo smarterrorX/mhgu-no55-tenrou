@@ -15,7 +15,7 @@ from gear.catalogue import SKINS, KINDS, verify as verify_gear
 from package_release import DUREMUDIRA, FRONTIER_MAPS, MAPS_FOLDER, MONSTERS_FOLDER
 
 VERSION = "11.9.7"
-DATA_REVISION = "R11"
+DATA_REVISION = "R11-LTS1"
 INDEX = "No55-QuestIndex/romfs/nativeNX/plugins/quest_index.nro"
 INDEX_SHA256 = "c5b7c379862aa26b76eb991719c80aecc10f0b663dceb96cc109a00c9be1789b"
 BASE = "romfs/nativeNX/"
@@ -57,8 +57,11 @@ def check_quest(overlay, number, attack, defense):
         raise ValueError(f"Rebuild quest {number}")
     for lang, text in titles(number).items():
         message = matching(f"{lang}/quest/questData/questData_{number}_{lang}", "gmd")
-        if quest_messages(message)[1][5] != text[5]:
-            raise ValueError(f"Rebuild quest {number} failure text ({lang})")
+        fields = quest_messages(message)[1]
+        # GU stores the requester before the story, and the goal after it.
+        published = (fields[0], fields[1], fields[2], fields[4], fields[5])
+        if published != (text[0], text[4], text[2], text[1], text[5]):
+            raise ValueError(f"Rebuild quest {number} text ({lang})")
 
 
 def optional_skill_services(data):

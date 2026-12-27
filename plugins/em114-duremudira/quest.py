@@ -12,22 +12,121 @@ TENROU_MAP = 74
 # Contract fee follows the exact same EXT templates as Howling Zinogre.
 FEES = {10334: 1200, 10701: 1600, 11408: 2900}
 
-# In mhfinf, both the client and description for 23649 are 未使用.
-# Localize the category and original masked objective in the G-rank blurb.
+# 23649 leaves the client and description unused. Each GU commission has
+# a separate requester. Line breaks are part of GU's fixed quest detail page.
 STORIES = {
     "chS": (
-        ("远古的天穹之塔",
-         "真糟糕，部队的龙识船居然驶进了\r\n一片完全未知的地区！大地上居然\r\n矗立着一座连接天穹的黑色古老巨塔。\r\n英勇的猎人啊，再次委托您前往探索，\r\n愿您安全归来。"),
-        ("童话：永生的巫女与禁忌的门番",
-         "天地交接之处，白洁神圣的巫女\r\n永远地留在了巴别塔顶。\r\n古老的终极禁忌将独自徘徊于\r\n生死门扉。"),
-        ("轰鸣于忘却彼方的致死雷电", "【讨伐】超高难度任务\r\n讨伐一头？？？\r\n踏入此门者应当舍弃一切希望！"),
+        ("于世界尽头仰望天穹", "边境联合调查队队长",
+         "「自王国而上，得见唯一之冠。」\r\n"
+         "先遣队刚译完那座通天巨塔的铭文，\r\n"
+         "十二盏信号灯便同时熄灭了。\r\n"
+         "猎人，拜托你了！"),
+        ("慈悲与严厉的摇篮曲", "解读失落文明的龙人学者",
+         "「右手赐仙草，巫女长生。\r\n"
+         "左手降古龙，万民长眠。」\r\n"
+         "碑文竟与村里的童谣一字不差！\r\n"
+         "而那头古龙，如今却愈发强大了……"),
+        ("轰鸣于忘却彼方的致死雷光", "身着纯白祭服的巫女末裔",
+         "「故人长眠，唯君独往。\r\n"
+         "巫女与龙，各戴半冠。\r\n"
+         "君之登天路，亦是紫雷降世途。\r\n"
+         "踏入此门者，当舍弃一切希望！」\r\n"
+         "……猎人，我会点亮那十盏灯，等你回来。"),
     ),
     "chT": (
-        ("遠古的天穹之塔",
-         "真糟糕，部隊的龍識船居然駛進了\r\n一片完全未知的地區！大地上居然\r\n矗立著一座連接天穹的黑色古老巨塔。\r\n英勇的獵人啊，再次委託您前往探索，\r\n願您安全歸來。"),
-        ("童話：永生的巫女與禁忌的門番",
-         "天地交接之處，白潔神聖的巫女\r\n永遠地留在了巴別塔頂。\r\n古老的終極禁忌將獨自徘徊於\r\n生死門扉。"),
-        ("轟鳴於忘卻彼方的致死雷電", "【討伐】超高難度任務\r\n討伐一頭？？？\r\n踏入此門者應當捨棄一切希望！"),
+        ("於世界盡頭仰望天穹", "邊境聯合調查隊隊長",
+         "「自王國而上，得見唯一之冠。」\r\n"
+         "先遣隊剛譯完那座通天巨塔的銘文，\r\n"
+         "十二盞信號燈便同時熄滅了。\r\n"
+         "獵人，拜託你了！"),
+        ("慈悲與嚴厲的搖籃曲", "解讀失落文明的龍人學者",
+         "「右手賜仙草，巫女長生。\r\n"
+         "左手降古龍，萬民長眠。」\r\n"
+         "碑文竟與村裡的童謠一字不差！\r\n"
+         "而那頭古龍，如今卻愈發強大了……"),
+        ("轟鳴於忘卻彼方的致死雷光", "身著純白祭服的巫女末裔",
+         "「故人長眠，唯君獨往。\r\n"
+         "巫女與龍，各戴半冠。\r\n"
+         "君之登天路，亦是紫雷降世途。\r\n"
+         "踏入此門者，當捨棄一切希望！」\r\n"
+         "……獵人，我會點亮那十盞燈，等你回來。"),
+    ),
+    "eng": (
+        ("Sky at the World's End", "Frontier Survey Captain",
+         "\"Rise above the kingdom to behold\r\nthe one true crown.\" Our scouts\r\n"
+         "had just deciphered those words\r\non the great tower when all twelve\r\n"
+         "signal lamps went out at once.\r\nHunter, we're counting on you!"),
+        ("A Lullaby Stern and Kind", "Wyverian Historian",
+         "\"Her right hand gives the herb of\r\nlife. The maiden lives forever.\r\n"
+         "Her left calls down the dragon.\r\nAll sleep forever.\" The inscription\r\n"
+         "matches our lullaby word for word!\r\nThe Elder Dragon grows stronger..."),
+        ("Thunder Beyond Oblivion", "White-Robed Heiress",
+         "\"Old friends sleep. You go alone.\r\nMaiden and dragon each wear half\r\n"
+         "a crown. Your ascent brings down\r\nviolet lightning. Abandon all hope,\r\n"
+         "you who enter here!\"\r\n...Hunter, I'll light those ten lamps\r\n"
+         "and wait for you to come home."),
+    ),
+    "fre": (
+        ("Le ciel au bout du monde", "Chef de l'expédition",
+         "\"Par-delà le royaume, contemple\r\nl'unique couronne.\" Nos éclaireurs\r\n"
+         "venaient de déchiffrer ces mots\r\nsur la tour qui perce les cieux.\r\n"
+         "Les douze feux se sont alors éteints\r\nd'un coup. On compte sur vous !"),
+        ("Berceuse tendre et sévère", "Érudit wyvérien",
+         "\"La droite offre l'herbe de vie,\r\nla prêtresse est immortelle.\r\n"
+         "La gauche appelle le dragon,\r\nle peuple s'endort à jamais.\"\r\n"
+         "C'est mot pour mot notre berceuse !\r\nEt le dragon ancien gagne en force..."),
+        ("La foudre de l'oubli", "Héritière en blanc",
+         "\"Tes amis dorment. Tu pars seul.\r\nLa prêtresse et le dragon portent\r\n"
+         "chacun la moitié d'une couronne.\r\nTu montes, la foudre violette tombe.\r\n"
+         "Toi qui entres, perds tout espoir !\"\r\n... Je rallumerai les dix lampes\r\n"
+         "et j'attendrai votre retour."),
+    ),
+    "ger": (
+        ("Der Himmel am Ende der Welt", "Leiter der Expedition",
+         "\"Steig über das Königreich empor,\r\nerblicke die einzige Krone.\"\r\n"
+         "Kaum hatten unsere Späher die\r\nInschrift am hohen Turm entziffert,\r\n"
+         "erloschen alle zwölf Signallichter\r\nauf einmal. Jäger, wir zählen auf dich!"),
+        ("Lied von Güte und Strenge", "Wyverianer-Gelehrter",
+         "\"Rechts das Kraut des Lebens,\r\ndie Priesterin lebt ewig.\r\n"
+         "Links der Drache und das Volk\r\nschläft für immer.\" Die Inschrift\r\n"
+         "ist unser Wiegenlied, Wort für Wort!\r\nDer Drachenälteste wird stärker..."),
+        ("Blitz aus dem Vergessen", "Erbin in Weiß",
+         "\"Die Freunde ruhen. Du gehst allein.\r\nDie Priesterin und der Drache\r\n"
+         "tragen je eine halbe Krone.\r\nDu steigst auf, violette Blitze fallen.\r\n"
+         "Wer eintritt, lasse alle Hoffnung!\"\r\n... Jäger, ich zünde die zehn Lichter\r\n"
+         "an und warte auf deine Heimkehr."),
+    ),
+    "ita": (
+        ("Il cielo ai confini del mondo", "Capo della spedizione",
+         "\"Sali oltre il regno per vedere\r\nl'unica corona.\" Gli esploratori\r\n"
+         "avevano appena decifrato queste\r\nparole sulla torre che sfiora il cielo\r\n"
+         "quando i dodici lumi si spensero\r\ntutti insieme. Contiamo su di te!"),
+        ("Ninnananna dolce e severa", "Studioso wyverniano",
+         "\"La destra dona l'erba della vita,\r\nla sacerdotessa vive per sempre.\r\n"
+         "La sinistra invoca il drago,\r\nil popolo dorme in eterno.\"\r\n"
+         "È la nostra ninnananna, parola per\r\nparola! E il drago anziano è sempre\r\n"
+         "più forte..."),
+        ("Il fulmine dell'oblio", "Erede in bianco",
+         "\"Gli amici riposano. Vai da solo.\r\nLa sacerdotessa e il drago portano\r\n"
+         "mezza corona ciascuno. Tu sali,\r\nscendono i fulmini viola.\r\n"
+         "Chi entra perda ogni speranza!\"\r\n... Accenderò quei dieci lumi\r\n"
+         "e aspetterò il tuo ritorno."),
+    ),
+    "spa": (
+        ("El cielo al fin del mundo", "Jefe de la expedición",
+         "\"Sube más allá del reino y verás\r\nla única corona\". Nada más descifrar\r\n"
+         "nuestros exploradores la inscripción\r\nde la torre que roza el cielo,\r\n"
+         "las doce luces se apagaron a la vez.\r\n¡Contamos contigo, cazador!"),
+        ("Una nana dulce y severa", "Erudito wyveriano",
+         "\"La diestra da la hierba de la vida,\r\nla sacerdotisa vive para siempre.\r\n"
+         "La zurda invoca al dragón,\r\nel pueblo duerme eternamente\".\r\n"
+         "¡Es nuestra nana, palabra por palabra!\r\nY el dragón anciano es cada vez\r\n"
+         "más fuerte..."),
+        ("El rayo del olvido", "Heredera de blanco",
+         "\"Tus amigos duermen. Vas a solas.\r\nLa sacerdotisa y el dragón llevan\r\n"
+         "media corona cada uno. Tú asciendes,\r\ncaen rayos violetas. ¡Quien entre\r\n"
+         "que pierda toda esperanza!\"\r\n... Cazador, encenderé las diez luces\r\n"
+         "y esperaré tu regreso."),
     ),
 }
 
@@ -46,9 +145,9 @@ LOCALES = {
 def titles(number):
     index = list(RANKS).index(number)
     text = {}
-    for lang, (name, goal, failure) in LOCALES.items():
-        title, story = STORIES[lang][index] if lang in STORIES else (name, goal)
-        text[lang] = (title, goal, story, "", "MHF-Z", failure)
+    for lang, (_, goal, failure) in LOCALES.items():
+        title, client, story = STORIES[lang][index]
+        text[lang] = (title, goal, story, "", client, failure)
     return text
 
 

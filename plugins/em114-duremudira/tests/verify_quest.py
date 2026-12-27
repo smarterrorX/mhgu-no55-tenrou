@@ -75,10 +75,13 @@ def inspect(native, base_hp, nan, entry, tier):
         label = f"{number}_{lang}"
         assert (label.encode("ascii") + b"\0") in ext
         data = loose(rf"{lang}\quest\questData\questData_{label}", ".gmd")
-        _, fields = quest_messages(data)
-        assert fields[5] == titles(number)[lang][5]
+        start, fields = quest_messages(data)
+        assert data[40:start] == f"questData_{number}\0".encode()
+        title, goal, story, _, client, failure = titles(number)[lang]
+        assert fields[:3] == [title, client, story]
+        assert fields[4:6] == [goal, failure]
+        assert client and client != "MHF-Z" and story != goal
         assert ("五" if lang in ("chS", "chT") else "5") in fields[5].splitlines()[0]
-        assert (fields[0], fields[4], fields[2]) == titles(number)[lang][:3]
     return resources
 
 

@@ -1,9 +1,10 @@
 diff --git a/plugins/em114-duremudira/README.md b/plugins/em114-duremudira/README.md
-index 5f056ea0623688797e1aa07a6b188c37ace4957f..deb8eb9ffb2e0fadd752ad16fa774bf0dff4e066 100644
+index 2b91af29582e67c64980168b5abfdbc1a627e3c0..040abfb2395e3ba4d01d01223f0daa036b5cc9d5 100644
 --- a/plugins/em114-duremudira/README.md
 +++ b/plugins/em114-duremudira/README.md
-@@ -1,6 +1,6 @@
- # 极傲皇冰龙 No.55
+@@ -2,7 +2,7 @@
+ 
+ 11.9.7-R11 的 LTS1 发行版更新了[三档任务的名称、委托人和描述](docs/quest.md#任务文本与房主体力)。编号、解锁进度、接取条件和任务数值均不变。
  
 -11.9.7 将天廊迁至独立地图 m74，保留三个任务的编号和存档记录。首版地图原编号 m71 留给大森林。
 +11.9.7 将天廊迁至独立地图 m74，保留三个任务的编号和存档记录。首版地图原编号 m71 留给大森林。只在任务内校正已登记单毒武器的数值显示与颜色。[适用范围和回退](docs/panel.md#单毒保留编号的任务详情)

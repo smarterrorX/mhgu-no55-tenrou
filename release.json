@@ -1,11 +1,11 @@
 {
-  "version": "11.9.7",
+  "version": "11.9.7-r11-lts1",
   "base": "0f76432b9c780df37a0de1ccea74eff04a1abcae",
-  "tree": "23a54f9cb294445330760bb7920e4ea8ba3fbb25",
-  "patch_sha256": "44ba1ba4896cd7b88d8919999d108fe5f76b31cb3e8b9ebebe3e9440eb83117f",
-  "review_tree": "e4424648703779c975084827d872aa1c53177c43",
-  "review_sha256": "548af8edf756a33b754116f17eaa30eae4920f1db1186ee4faf5b47d847112e9",
-  "player_sha256": "04949f1839380c9aba0098bcfa72e7a6d5c97e03c372013771aa4c13aa6bd528",
+  "tree": "18679a0bd413b45123fb39dcad6029f207e84c96",
+  "patch_sha256": "f74c720a598f696ef18143a2def3a2dae1b67a537d075e4c3e90b5cefe4432f9",
+  "review_tree": "1615af79e820c4aa5ffea73d67f82d5bc12da128",
+  "review_sha256": "7e1f73c9e0d355f1e25e7251dbafd12eb7ccf7ef1b93533ef734c5de521f9aea",
+  "player_sha256": "b08d5c8a1ba01f2a981c5f743af02a7134ee80fe6fa226500fab96e6e264d1f6",
   "added": 192,
   "modified": 56,
   "quest": {
