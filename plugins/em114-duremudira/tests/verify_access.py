@@ -12,6 +12,13 @@ def check(args, maps, present, content_first, *, companion=None):
     game.stub(0x13EFD7C, lambda dst, n, *_: game.cpu.mem_write(dst, bytes(n)))
     manifest = "table/quest/duremudira.json"
     game.romfs[f"app:/nativeNX/{manifest}"] = (args.native / manifest).read_bytes()
+    # SDKs that validate the merged quest data must see the same loose EXT
+    # files as a real game. Keep all missing-map and unlock controls intact.
+    for tier in TIERS:
+        relative = f"loc/quest/questData/questData_{tier.number}.ext"
+        ext = (args.native / relative).read_bytes()
+        assert len(ext) == 369 and ext[20] == 74
+        game.romfs[f"app:/nativeNX/{relative}"] = ext
     plugins = [(args.sdk, 0x9000000), (args.native / "plugins/em114_duremudira.nro", 0x5000000)]
     if maps:
         plugins.append((maps, 0x6000000))
