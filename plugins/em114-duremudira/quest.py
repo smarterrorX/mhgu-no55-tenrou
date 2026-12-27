@@ -7,6 +7,8 @@ import struct
 from frontier_quest import EXT, LINK, SUPPLY, archive, emit, reward_table
 
 
+TENROU_MAP = 74
+
 # Contract fee follows the exact same EXT templates as Howling Zinogre.
 FEES = {10334: 1200, 10701: 1600, 11408: 2900}
 
@@ -106,7 +108,7 @@ def prepare_one(native, quest):
     loose = native / f"loc/quest/questData/questData_{quest.target}.ext"
     link = native / f"loc/quest/questLink/questLink_{quest.target}.qdl"
     original = loose.read_bytes()
-    if (original[20] != 71 or original[22] != 50 or original[105:109] != bytes((*before, 2))
+    if (original[20] != TENROU_MAP or original[22] != 50 or original[105:109] != bytes((*before, 2))
             or struct.unpack_from("<H", original, 100)[0] != 114):
         raise ValueError("unexpected Duremudira encounter fields")
     updated = bytearray(original)

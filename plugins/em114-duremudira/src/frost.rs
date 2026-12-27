@@ -156,7 +156,10 @@ fn beam(ctx: &mut MonsterContext<'_>, clip: u16, start: u32, kind: u8, end: u32)
     forge::log::prelude::debug!(
         "[em114-ray-start] mot={clip} sdt={kind} start={start} mot_end={end}"
     );
-    world(ctx, 37, FX_1400_5, p, yaw.units());
+    // Borrow the same ready PEL for the beam and its origin waves. Hold
+    // no manager registration across beam.update or any terrain query.
+    let mut burst = units::Batch::default();
+    burst.emit(ctx, 37, FX_1400_5, Anchor::World(p, yaw.units()));
     let tick = effects(ctx, |s| s.tick);
     let mut beam = Beam {
         yaw,
@@ -171,12 +174,12 @@ fn beam(ctx: &mut MonsterContext<'_>, clip: u16, start: u32, kind: u8, end: u32)
     beam.update(ctx, p, true, start as f32);
     effects(ctx, |s| s.beam = Some(beam));
     if kind != 34 {
-        wave(ctx, p, yaw, if kind == 35 { 37 } else { 43 });
+        waves::wave_in(&mut burst, ctx, p, yaw, if kind == 35 { 37 } else { 43 });
     }
     // 1021FE90 runs initialization and the first update in the same tick.
     // The wave from 1021F0E0 is independent of the periodic one.
     if timing::pulses(tick, kind).1 {
-        wave(ctx, p, yaw, 43);
+        waves::wave_in(&mut burst, ctx, p, yaw, 43);
     }
 }
 
@@ -257,9 +260,7 @@ fn reset(ctx: &MonsterContext<'_>, all: bool) {
         ctx.cancel_world_attack(id);
     }
     if let Some(b) = beam {
-        forge::log::prelude::debug!(
-            "[em114-ray-stop] sdt={} mot_end={}", b.kind, b.end
-        );
+        forge::log::prelude::debug!("[em114-ray-stop] sdt={} mot_end={}", b.kind, b.end);
         units::stop(ctx.actor_address(), Some(37));
         if let Some(id) = b.handle {
             ctx.cancel_world_attack(id);

@@ -1,5 +1,37 @@
+diff --git a/plugins/em114-duremudira/README.md b/plugins/em114-duremudira/README.md
+index 5f056ea0623688797e1aa07a6b188c37ace4957f..deb8eb9ffb2e0fadd752ad16fa774bf0dff4e066 100644
+--- a/plugins/em114-duremudira/README.md
++++ b/plugins/em114-duremudira/README.md
+@@ -1,6 +1,6 @@
+ # 极傲皇冰龙 No.55
+ 
+-11.9.7 将天廊迁至独立地图 m74，保留三个任务的编号和存档记录。首版地图原编号 m71 留给大森林。
++11.9.7 将天廊迁至独立地图 m74，保留三个任务的编号和存档记录。首版地图原编号 m71 留给大森林。只在任务内校正已登记单毒武器的数值显示与颜色。[适用范围和回退](docs/panel.md#单毒保留编号的任务详情)
+ 
+ 11.9.6 维护线沿用 11.9.5 工房、报酬、存档和联机协议。修订降落和击晕回环。近战与弓采用双属性，轻重弩以弹种为准。详情见[装备排版](docs/panel.md)和[发射对照](docs/ammunition.md)。
+ 
+diff --git a/plugins/em114-duremudira/docs/panel.md b/plugins/em114-duremudira/docs/panel.md
+index 0654760cf652dc6873e1ded657a182b3d7b7cf4c..a3247584e97de40b71e290a589e02df99e31dd50 100644
+--- a/plugins/em114-duremudira/docs/panel.md
++++ b/plugins/em114-duremudira/docs/panel.md
+@@ -37,6 +37,15 @@ python3 "$p/tests/verify_element_panels.py" "$nx" "$sdk" "$plugin" --adam "$adam
+ 
+ 控件调用并不保证文字一定出现在屏幕上。曾有实机样本把铳枪的元素数值叠到炮型文字上，弓弩的标题写入容器后也没有显示。需核对实际屏幕、比较两侧与连续切换后的状态。排查布局时仅在隔离编译前定义 `NO55_PANEL_TRACE=1`，记录每组首次出现时的布局节点类型、位置及显隐。正式构建清除该环境变量后重新编译，检查模块中不含 `em114-panel-probe`。
+ 
++## 单毒保留编号的任务详情
++
++本地回归分支单独处理保留的单毒编号。旧称号、等级、孔位、武器和攻击计算不变，不增加菜单选项。普通工坊与原始比较继续显示基准数值。有效角色参与的比较保留 GU 的结果。
++
++- 只对 16720–16723、16727–16734、16736–16738 执行单毒核对。16724 和 16726 使用弹种，跳过。登记表必须明确只有主毒。扩展武器若收到 WDD1 回调，沿用最终绘制时的真实归属。
++- 任务暂停页的临时装备副本可能还保留技能折算前的毒量。核本机角色与实际武器 ID、等级的对应关系，确认主属性为毒、副属性为空、有效值与动作缓存一致，才更新 GU 现有数字和颜色。近战更新第 2 组第 6 项，弓更新第 4 组第 26 项。
++- 不增加全局挂钩，不改原生数据结构，不写静态装备表、角色装备、存档、联机资料或命中队列。缺少归属、当前武器不同或有效值无法确认时，保留 GU 已绘制内容。
++- 测试时应检查基础、原始比较、有效比较与任务详情四条路径。覆盖三个等级、怪奇与不退之构的四种开关组合。额外检查无主场景时，应在原生绘制与独立控制器最终绘制处分别核实指向的装备，防止后者从原始参数恢复有效归属，使负例不成立。
++
+ ## 实机仍需检查
+ 
+ 1. 用同一套隔离角色分别在工坊、小窗升级比较、装备箱上下两栏、配装预览和联机同伴查看页取样。先拍白皇冰与苍皇冰，再拍原生正防御长枪，最后回到原武器。
 diff --git a/plugins/em114-duremudira/docs/weapons.md b/plugins/em114-duremudira/docs/weapons.md
-index ff8f4de8851d4d1e168d3b091dd37de0fe97a42f..7c2db6931ec298a5dcd3cbed1ff6677a04fb217a 100644
+index b4ede9da8462cd1a6e5b0e7bdadc44b19fe0d8c6..008b82d73810d1eac4955861b736b0e63488f82c 100644
 --- a/plugins/em114-duremudira/docs/weapons.md
 +++ b/plugins/em114-duremudira/docs/weapons.md
 @@ -41,7 +41,11 @@ GU `176AD0` 可以在同一次接触上扣元素伤害并将异常送到 `9D8B4`
@@ -16,7 +48,7 @@ index ff8f4de8851d4d1e168d3b091dd37de0fe97a42f..7c2db6931ec298a5dcd3cbed1ff6677a
  [任务](../quest.json)第一组首格为鬼冻铁 15 个，[第二组](../quest_rewards.json)的首格按难度固定 5 个阶段材料。三步配方分别消耗下列材料，其他辅料按武器而异。每把升满共需鬼冻铁 25 个。加强药剂只在任务内使用。
  
 diff --git a/plugins/em114-duremudira/src/actor.rs b/plugins/em114-duremudira/src/actor.rs
-index 213006225ca75fa0a437cd8ecf4999736fd80dbd..55829074de945f9fd0d64c28e30fc4c9c3c6e47d 100644
+index 5c0dceabb486d8926557e3e3dc61cce1754b192e..ca3f2317c3dd4b47bb3f95bbbc694f4e834d60ce 100644
 --- a/plugins/em114-duremudira/src/actor.rs
 +++ b/plugins/em114-duremudira/src/actor.rs
 @@ -2,6 +2,7 @@
@@ -316,10 +348,10 @@ index 928f32dad1074b3d41cd4ba120d6d0dce063a11d..8c8f2acf076844ae4f6d3c89f0c55edc
          TRACKED.with(|targets| targets.fill(None));
      }
 diff --git a/plugins/em114-duremudira/src/gear/panel.rs b/plugins/em114-duremudira/src/gear/panel.rs
-index 33314ce6c7487db4b26e3a728c2b3df5f8aeb787..a9d2fcdb88d387f95f240f8c498ef7b394c06301 100644
+index 33314ce6c7487db4b26e3a728c2b3df5f8aeb787..585cda7049c43bfee107d023f09f388a9cfa6fb8 100644
 --- a/plugins/em114-duremudira/src/gear/panel.rs
 +++ b/plugins/em114-duremudira/src/gear/panel.rs
-@@ -99,6 +99,30 @@ fn comparison(now: u32, other: Option<u32>) -> u32 {
+@@ -99,6 +99,44 @@ fn comparison(now: u32, other: Option<u32>) -> u32 {
      }
  }
  
@@ -337,7 +369,21 @@ index 33314ce6c7487db4b26e3a728c2b3df5f8aeb787..a9d2fcdb88d387f95f240f8c498ef7b3
 +    }
 +    unsafe {
 +        let eq = word(player.actor + 5060);
-+        if eq != 0 && *((eq + 836) as *const u16) == 6 {
++        if eq == 0 {
++            return None;
++        }
++        // GU copies the unconverted poison into some pause panels. For a
++        // retired, single-poison weapon the live primary and action snapshot
++        // must agree. Never treat a bowgun's ammo, a phial or an insect as one.
++        if matches!(id, 16720..=16738) {
++            let dose = *((eq + 838) as *const u16);
++            return (*((eq + 834) as *const u16) == 6
++                && *((eq + 836) as *const u16) == 0
++                && *((eq + 804) as *const u16) == dose
++                && (1..=400).contains(&dose))
++            .then_some(dose);
++        }
++        if *((eq + 836) as *const u16) == 6 {
 +            let amount = *((eq + 840) as *const u16);
 +            if (1..=400).contains(&amount) {
 +                return Some(amount);
@@ -350,31 +396,37 @@ index 33314ce6c7487db4b26e3a728c2b3df5f8aeb787..a9d2fcdb88d387f95f240f8c498ef7b3
  // GU's pause menu calculates the equipped hunter's attack in cEquip
  // field 15 but 585910 prints the unmodified table number. Only project
  // the finished value. Never re-run a skill or edit an item or damage.
-@@ -126,6 +150,23 @@ unsafe fn skill_attack(panel: u32, group: u32, id: u16, rank: u16) {
+@@ -126,6 +164,29 @@ unsafe fn skill_attack(panel: u32, group: u32, id: u16, rank: u16) {
          let set: Number = transmute(base + 0x56fde0);
          let color: Widget = transmute(base + 0x56e6fc);
          let palette: Query = transmute(base + 0x560e90);
-+        // Adam deliberately leaves the secondary on a pause copy at its
-+        // pre-conversion value. Match the local, equipped hunter's live
-+        // channel instead. Neither previews nor another hunter are eligible.
-+        if group == 2
-+            && matches!(id % 20, 11 | 16..=18)
-+            && !matches!(id, 16720..=16738)
++        // Draw only the current owner's actual channel. Comparison and
++        // inventory pages still use the original equipment definitions.
++        let legacy = matches!(id, 16720..=16738) && !matches!(id % 20, 4 | 6);
++        let row = if legacy {
++            use mhgu_sdk::weapon::Element;
++            manager.weapons().definition(weapon).and_then(|def| {
++                (def.elements == [Element::POISON, Element::NONE])
++                    .then_some((if group == 4 { 26 } else { 6 }, level.element_values[0]))
++            })
++        } else if group == 2 && matches!(id % 20, 11 | 16..=18) {
++            Some((6, level.element_values[1]))
++        } else {
++            None
++        };
++        if let Some((field, base_dose)) = row
++            && base_dose > 0
 +            && let Some(dose) = live_poison(word(equipment + 1292), id, rank)
-+            && dose != level.element_values[1] as u16
++            && dose != base_dose as u16
 +        {
-+            let tint = if dose < level.element_values[1] as u16 {
-+                3
-+            } else {
-+                6
-+            };
-+            set(panel, 2, 6, u32::from(dose), 0, 0);
-+            color(panel, 2, 6, palette(colors, tint));
++            let tint = if dose < base_dose as u16 { 3 } else { 6 };
++            set(panel, group, field, u32::from(dose), 0, 0);
++            color(panel, group, field, palette(colors, tint));
 +        }
          let value = effective(equipment + 4, 15) as i32;
          if value <= 0 || value == i32::from(level.attack) {
              return;
-@@ -137,6 +178,36 @@ unsafe fn skill_attack(panel: u32, group: u32, id: u16, rank: u16) {
+@@ -137,6 +198,36 @@ unsafe fn skill_attack(panel: u32, group: u32, id: u16, rank: u16) {
      }
  }
  
@@ -411,7 +463,7 @@ index 33314ce6c7487db4b26e3a728c2b3df5f8aeb787..a9d2fcdb88d387f95f240f8c498ef7b3
  // GU 586CE0 reads DC80C as a zero-based level. Keep both native records
  // unchanged. The virtual value exists only when both shell paths support it.
  unsafe fn shell_level(panel: u32, record: u32, current: Entry, other: u32, manager: u32) {
-@@ -295,6 +366,14 @@ unsafe fn status_line(panel: u32, record: u32, other: u32, arg3: u32, arg4: u32,
+@@ -295,6 +386,14 @@ unsafe fn status_line(panel: u32, record: u32, other: u32, arg3: u32, arg4: u32,
          let Some(dose) = item.dose() else {
              return result;
          };
@@ -426,7 +478,7 @@ index 33314ce6c7487db4b26e3a728c2b3df5f8aeb787..a9d2fcdb88d387f95f240f8c498ef7b3
          let show: Widget = transmute(base + 0x56e530);
          let text: Widget = transmute(base + 0x56e808);
          let set: Number = transmute(base + 0x56fde0);
-@@ -414,6 +493,15 @@ unsafe extern "C" fn turntable(handle: InstanceHandle, ctx: *const PartUpdateCon
+@@ -414,6 +513,15 @@ unsafe extern "C" fn turntable(handle: InstanceHandle, ctx: *const PartUpdateCon
  
  pub(super) fn install() {
      forge::install_hook!(forge::mem::text_addr(), status_line);
@@ -495,6 +547,25 @@ index e75b3c62c697d8874137fb467fe46c25e5a69b5a..f052fb3e667f8ce6cbebfe1a4884594c
              return;
          };
          if crit && status_critical(hit, affinity) {
+diff --git a/plugins/frontier-maps/README.md b/plugins/frontier-maps/README.md
+index 80dc2ed62894d285d02eb0a820d0307da356edd3..ee4b315024ccf1b4a5ca53c9dece1a43c96b4a64 100644
+--- a/plugins/frontier-maps/README.md
++++ b/plugins/frontier-maps/README.md
+@@ -22,6 +22,14 @@ python3 plugins/mhgu-sdk-runtime/package.py
+ python3 plugins/frontier-maps/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT"
+ ```
+ 
++已有古迹的环境可独立构建天廊。此模式仅登记 `m74`，生成 `dist/frontier-tenrou/romfs/nativeNX` 及 `plugins/frontier_tenrou.nro`。更新时合并到原地图模组的 `romfs/nativeNX`，保留古迹插件。两种构建选一种，避免重复登记。
++
++```sh
++python3 plugins/frontier-maps/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT" --tenrou-only
++python3 plugins/frontier-maps/tests/verify_tenrou.py --replay --standalone \
++  --native plugins/frontier-maps/dist/frontier-tenrou/romfs/nativeNX
++```
++
+ 从旧 `m71` 路线更新时，覆盖同名独立插件后，旧天廊的场景路径仍可能遮蔽大森林。请按[编号迁移与复测](docs/tenrou.md#编号迁移与复测)核对归属。
+ 
+ 将 `plugins/frontier-maps/dist/frontier-maps/` 和 `plugins/mhgu-sdk-runtime/dist/mhgu-sdk/` 作为独立 Forge 模组启用。讨伐任务还需要对应的内容模组。古迹与天廊的白天任务在 `questData.ext` 分别使用地图 ID `70` 和 `74`，任务清单的 `required_map` 填对应的基础编号。
 diff --git a/plugins/frontier-maps/build.rs b/plugins/frontier-maps/build.rs
 index 9050b981fdab71ccad5265570dba3e5a473171a0..efb9e4e5972212526fc6f3763a93a36eae43c1b0 100644
 --- a/plugins/frontier-maps/build.rs
@@ -513,34 +584,34 @@ index 9050b981fdab71ccad5265570dba3e5a473171a0..efb9e4e5972212526fc6f3763a93a36e
      println!("cargo:rustc-link-arg=-T{dir}/link/switch32.ld");
      println!("cargo:rustc-link-arg=--build-id=sha1");
 diff --git a/plugins/frontier-maps/package.py b/plugins/frontier-maps/package.py
-index a95c1c16d99b6203321db37ef13086081aa81805..2b7381d3235dfa60dd8f89f88a889c876bf0a05d 100644
+index 91956eff307a4e7c0dd84a1680024efa3caf41cc..1a1a41856d67e9251fb5a75ef90e4466364d1836 100644
 --- a/plugins/frontier-maps/package.py
 +++ b/plugins/frontier-maps/package.py
 @@ -17,6 +17,8 @@ def main():
      parser = argparse.ArgumentParser(description=__doc__)
      parser.add_argument("romfs", type=Path)
      parser.add_argument("--dat", type=Path, default=os.environ.get("MHFZ_DAT"))
-+    parser.add_argument("--tenrou-only", action="store_true", help="add m71 without replacing the installed map plugin")
++    parser.add_argument("--tenrou-only", action="store_true", help="add m74 without replacing the installed map plugin")
 +    parser.add_argument("--output", type=Path)
      args = parser.parse_args()
      if not args.dat:
          parser.error("supply --dat or MHFZ_DAT")
-@@ -32,9 +34,14 @@ def main():
+@@ -32,8 +34,13 @@ def main():
      if b"libopus" not in encoders.split():
-         parser.error("FFmpeg needs the libopus encoder for m71")
+         parser.error("FFmpeg needs the libopus encoder for m74")
  
 +    name = "frontier-tenrou" if args.tenrou_only else ROOT.name
 +    output = args.output or ROOT / "dist" / name
 +
      def build(native):
-         # Each map's converter writes its own map-ID paths into the same overlay.
-         for source, map_id in (("ancient-ruins", 70), ("tenrou", 71)):
-+            if args.tenrou_only and map_id != 71:
-+                continue
+-        for source in ("ancient-ruins", "tenrou"):
++        # Use the converter's per-source IDs for both release layouts.
++        sources = ("tenrou",) if args.tenrou_only else ("ancient-ruins", "tenrou")
++        for source in sources:
              subprocess.run(
                  [
                      "cargo", "run", "--quiet", "--release", "--manifest-path",
-@@ -45,12 +52,13 @@ def main():
+@@ -44,12 +51,13 @@ def main():
                  cwd=REPO,
                  check=True,
              )
@@ -557,7 +628,7 @@ index a95c1c16d99b6203321db37ef13086081aa81805..2b7381d3235dfa60dd8f89f88a889c87
  
  if __name__ == "__main__":
 diff --git a/plugins/frontier-maps/src/lib.rs b/plugins/frontier-maps/src/lib.rs
-index c18f0d8476c3fdfd5ffcbee7c703ff0dfc0f110e..6c90c948d9f57112e734686fc15c8582bf5b644f 100644
+index 144e0c2d0830b868011c10bf16cb9fff1a5a69f5..61a84121c8b7fc26fd4e774cb92f49dff9022e72 100644
 --- a/plugins/frontier-maps/src/lib.rs
 +++ b/plugins/frontier-maps/src/lib.rs
 @@ -10,6 +10,7 @@ struct Map {

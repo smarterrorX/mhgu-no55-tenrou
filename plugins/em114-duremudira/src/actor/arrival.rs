@@ -111,7 +111,7 @@ fn ground(ctx: &mut MonsterContext<'_>, sample: f32) -> bool {
     let visible = ctx.in_active_area();
     if visible {
         // BF178 refreshes GU's floor cache. A cached value by itself can
-        // refer to the previous room. Never probe the local camp for m71.
+        // refer to the previous room. Never probe the local camp for m74.
         let valid = |y: f32| y.is_finite() && (y - home::POINT[1]).abs() <= 0.25;
         if !ctx.check_landing(0.) || !valid(ctx.ground_height()) {
             return false;
@@ -140,9 +140,7 @@ pub(super) fn prepare(
     if !dt.is_finite() || dt <= 0. {
         return None;
     }
-    let (clip, last, flying) = state(ctx, |s| {
-        (s.intro.clip, s.intro.cursor, s.intro.airborne)
-    });
+    let (clip, last, flying) = state(ctx, |s| (s.intro.clip, s.intro.cursor, s.intro.airborne));
     if clip == 0 {
         hold(ctx);
         prime(ctx, dt);
@@ -154,7 +152,9 @@ pub(super) fn prepare(
         // roar a second time. Preserve a valid live track, rebind a lost track
         // at its last accepted cursor rather than starting at clip 11.
         let first = segments.iter().position(|m| m.clip == clip)?;
-        let skip = segments[first].markers.partition_point(|&stamp| stamp as f32 <= last);
+        let skip = segments[first]
+            .markers
+            .partition_point(|&stamp| stamp as f32 <= last);
         state(ctx, |s| {
             s.intro.first = first;
             s.intro.skip = skip;

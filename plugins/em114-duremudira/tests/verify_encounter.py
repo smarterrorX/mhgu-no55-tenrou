@@ -270,7 +270,7 @@ def replay(args, number):
     byte(local + 4180, 1)
     position(local)
     for offset, wrong, correct in ((QUEST + 224, QUESTS[(QUESTS.index(number) + 1) % 3], number), (desc + 8, 10334, number),
-                                   (desc + 16, 72, 71), (scene + 28, 0, 5)):
+                                   (desc + 16, 71, 74), (desc + 16, 72, 74), (scene + 28, 0, 5)):
         write = byte if offset == desc + 16 else g.put
         write(offset, wrong)
         g.run(UPDATE, QUEST)

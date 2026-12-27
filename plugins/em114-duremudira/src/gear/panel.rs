@@ -113,7 +113,21 @@ fn live_poison(hunter: u32, id: u16, rank: u16) -> Option<u16> {
     }
     unsafe {
         let eq = word(player.actor + 5060);
-        if eq != 0 && *((eq + 836) as *const u16) == 6 {
+        if eq == 0 {
+            return None;
+        }
+        // GU copies the unconverted poison into some pause panels. For a
+        // retired, single-poison weapon the live primary and action snapshot
+        // must agree. Never treat a bowgun's ammo, a phial or an insect as one.
+        if matches!(id, 16720..=16738) {
+            let dose = *((eq + 838) as *const u16);
+            return (*((eq + 834) as *const u16) == 6
+                && *((eq + 836) as *const u16) == 0
+                && *((eq + 804) as *const u16) == dose
+                && (1..=400).contains(&dose))
+            .then_some(dose);
+        }
+        if *((eq + 836) as *const u16) == 6 {
             let amount = *((eq + 840) as *const u16);
             if (1..=400).contains(&amount) {
                 return Some(amount);
@@ -150,22 +164,28 @@ unsafe fn skill_attack(panel: u32, group: u32, id: u16, rank: u16) {
         let set: Number = transmute(base + 0x56fde0);
         let color: Widget = transmute(base + 0x56e6fc);
         let palette: Query = transmute(base + 0x560e90);
-        // Adam deliberately leaves the secondary on a pause copy at its
-        // pre-conversion value. Match the local, equipped hunter's live
-        // channel instead. Neither previews nor another hunter are eligible.
-        if group == 2
-            && matches!(id % 20, 11 | 16..=18)
-            && !matches!(id, 16720..=16738)
+        // Draw only the current owner's actual channel. Comparison and
+        // inventory pages still use the original equipment definitions.
+        let legacy = matches!(id, 16720..=16738) && !matches!(id % 20, 4 | 6);
+        let row = if legacy {
+            use mhgu_sdk::weapon::Element;
+            manager.weapons().definition(weapon).and_then(|def| {
+                (def.elements == [Element::POISON, Element::NONE])
+                    .then_some((if group == 4 { 26 } else { 6 }, level.element_values[0]))
+            })
+        } else if group == 2 && matches!(id % 20, 11 | 16..=18) {
+            Some((6, level.element_values[1]))
+        } else {
+            None
+        };
+        if let Some((field, base_dose)) = row
+            && base_dose > 0
             && let Some(dose) = live_poison(word(equipment + 1292), id, rank)
-            && dose != level.element_values[1] as u16
+            && dose != base_dose as u16
         {
-            let tint = if dose < level.element_values[1] as u16 {
-                3
-            } else {
-                6
-            };
-            set(panel, 2, 6, u32::from(dose), 0, 0);
-            color(panel, 2, 6, palette(colors, tint));
+            let tint = if dose < base_dose as u16 { 3 } else { 6 };
+            set(panel, group, field, u32::from(dose), 0, 0);
+            color(panel, group, field, palette(colors, tint));
         }
         let value = effective(equipment + 4, 15) as i32;
         if value <= 0 || value == i32::from(level.attack) {

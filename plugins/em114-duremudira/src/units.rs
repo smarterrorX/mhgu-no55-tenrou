@@ -8,7 +8,7 @@ mod tracked;
 use mhfz_sdk::effects::ChildClock;
 use mhgu_sdk::monster::context::MonsterContext;
 use mhgu_sdk::{
-    particle::{self, Anchor},
+    particle::{self, Anchor, RouteBatch},
     sync::Shared,
 };
 use tracked::{Snapshot, Track};
@@ -72,49 +72,70 @@ impl Pulse {
 }
 
 // A marker, shock ring or child tick can fire many routes. One stack-local
-// reference covers the burst. Never store a borrowed PEL across GU updates,
-// and keep per-route registrations and per-unit release callbacks intact.
+// reference covers the burst. A parent and its immediate children may share
+// a native registration, never a unit, seed or release notification.
 #[derive(Default)]
 pub(crate) struct Batch {
     bank: Option<particle::BankRef>,
 }
 
 impl Batch {
-    fn layers(&mut self, actor: u32, channel: u16, route: usize, anchor: Anchor) -> u16 {
+    fn bank(&mut self, route: usize) -> Option<&particle::BankRef> {
         if !OBSERVING.load(Relaxed) {
             if !particle::observe_release(released) {
                 missed("observer", route, 0, 0);
-                return 0;
+                return None;
             }
             OBSERVING.store(true, Relaxed);
         }
+        if self.bank.is_none() {
+            self.bank = unsafe { EFFECTS.open() };
+        }
+        if self.bank.is_none() {
+            missed("bank", route, 0, 0);
+        }
+        self.bank.as_ref()
+    }
+
+    fn layers(
+        batch: &mut RouteBatch<'_>,
+        actor: u32,
+        channel: u16,
+        route: usize,
+        anchor: Anchor,
+    ) -> u16 {
         let mut accepted = 0;
-        unsafe {
-            if self.bank.is_none() {
-                self.bank = EFFECTS.open();
-            }
-            let Some(bank) = &self.bank else {
-                missed("bank", route, 0, 0);
-                return 0;
-            };
-            let Some(expected) = bank.layer_count(route) else {
-                missed("route", route, 0, 0);
-                return 0;
-            };
-            bank.emit_tracked(route, anchor, |unit| {
+        let expected = unsafe {
+            batch.emit_tracked(route, anchor, |unit| {
                 accepted += 1;
                 LIVE.with(|track| track.record(actor, channel, unit));
-            });
-            if accepted != expected {
-                missed("layers", route, expected, accepted);
-            }
+            })
+        };
+        match expected {
+            None => missed("route", route, 0, 0),
+            Some(n) if n != accepted => missed("layers", route, n, accepted),
+            _ => {}
         }
         accepted
     }
 
     pub fn emit(&mut self, ctx: &MonsterContext<'_>, channel: u16, route: usize, anchor: Anchor) {
+        if let Some(bank) = self.bank(route) {
+            unsafe { bank.with_routes(|b| Self::parent(b, ctx, channel, route, anchor)) };
+        }
+    }
+
+    fn parent(
+        batch: &mut RouteBatch<'_>,
+        ctx: &MonsterContext<'_>,
+        channel: u16,
+        route: usize,
+        anchor: Anchor,
+    ) {
         let owner = ctx.actor_address();
-        if self.layers(owner, channel, route, anchor) == 0 || port::child_tracks(route).is_empty() {
+        if Self::layers(batch, owner, channel, route, anchor) == 0
+            || port::child_tracks(route).is_empty()
+        {
             return;
         }
         let origin = match anchor {
@@ -134,12 +155,12 @@ impl Batch {
             origin,
             clock: ChildClock::default(),
         };
-        if pulse.advance(0., |fx, at| self.child(ctx, fx, at)) {
+        if pulse.advance(0., |fx, at| Self::child(batch, ctx, fx, at)) {
             PULSES.with(|v| v.push(pulse));
         }
     }
 
-    fn child(&mut self, ctx: &MonsterContext<'_>, route: usize, at: Origin) {
+    fn child(batch: &mut RouteBatch<'_>, ctx: &MonsterContext<'_>, route: usize, at: Origin) {
         let anchor = match at {
             Origin::World(p, yaw) => Anchor::World(p, yaw),
             Origin::Joint(joint, offset) => {
@@ -155,7 +176,7 @@ impl Batch {
         };
         // Secondary debris/electricity finishes at its own emission point,
         // independently of any subsequent beam turn or cancellation.
-        self.layers(ctx.actor_address(), 0, route, anchor);
+        Self::layers(batch, ctx.actor_address(), 0, route, anchor);
     }
 }
 
@@ -164,7 +185,12 @@ pub fn emit(ctx: &MonsterContext<'_>, channel: u16, route: usize, anchor: Anchor
 }
 
 pub(crate) fn plume(anchor: Anchor) -> u16 {
-    let count = Batch::default().layers(PLUME, 0, port::FX_1402_2, anchor);
+    let mut batch = Batch::default();
+    let Some(bank) = batch.bank(port::FX_1402_2) else {
+        return 0;
+    };
+    let count =
+        unsafe { bank.with_routes(|b| Batch::layers(b, PLUME, 0, port::FX_1402_2, anchor)) };
     if count != 0 {
         PLUME_ACTIVE.store(true, Relaxed);
     }
@@ -187,9 +213,22 @@ pub fn advance(ctx: &MonsterContext<'_>, dt: f32) {
             p.owner != ctx.actor_address() || p.advance(dt, |fx, at| pending.push((fx, at)))
         })
     });
+    // Only the just-due children are borrowed. If the PEL is still loading,
+    // retry on the next route exactly as on the individual submission path.
     let mut batch = Batch::default();
-    for (fx, at) in pending.drain() {
-        batch.child(ctx, fx, at);
+    let mut due = pending.drain();
+    while let Some((fx, at)) = due.next() {
+        if let Some(bank) = batch.bank(fx) {
+            unsafe {
+                bank.with_routes(|b| {
+                    Batch::child(b, ctx, fx, at);
+                    for (fx, at) in due.by_ref() {
+                        Batch::child(b, ctx, fx, at);
+                    }
+                })
+            };
+            break;
+        }
     }
 }
 /// Sample only after the last actor leaves. Never release a bank owned by GU.

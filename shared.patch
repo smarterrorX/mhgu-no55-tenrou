@@ -729,6 +729,103 @@ index 8c1c6b01896c6827fbe970a123fbf818147f386e..7d51ed02d292cc0cf669b16478e8b15e
          pub fn hit_power(&self) -> u16 {
              unsafe { *((self.hit + 56) as *const u16) }
          }
+diff --git a/crates/mhgu-sdk/src/particle.rs b/crates/mhgu-sdk/src/particle.rs
+index 8d7afda679ea02c81f17c4432b62d3d75cad62b4..445ed8c528eea56ba351399836816fa207444602 100644
+--- a/crates/mhgu-sdk/src/particle.rs
++++ b/crates/mhgu-sdk/src/particle.rs
+@@ -455,6 +455,56 @@ impl Drop for ManagerHandle {
+     }
+ }
+ 
++/// Temporary native registration for one synchronous group of routes.
++/// A successful registration is released before the borrowed bank is returned.
++pub struct RouteBatch<'a> {
++    bank: &'a BankRef,
++    handle: Option<ManagerHandle>,
++}
++
++impl BankRef {
++    /// Submit multiple immediate routes from the same PEL. Registration is
++    /// lazy; an unavailable manager is retried on the next route.
++    ///
++    /// # Safety
++    /// Stay on the game thread. The GU managers must remain alive throughout
++    /// the closure. Do not advance the scene or unload resources within it.
++    pub unsafe fn with_routes<T>(&self, work: impl FnOnce(&mut RouteBatch<'_>) -> T) -> T {
++        work(&mut RouteBatch {
++            bank: self,
++            handle: None,
++        })
++    }
++}
++
++impl RouteBatch<'_> {
++    /// Submit the complete route, retaining native order and one callback per
++    /// accepted unit. Returns the requested layer count, or None for a bad route.
++    ///
++    /// # Safety
++    /// As for [Emitter::emit_tracked], keep the attachment parent alive.
++    pub unsafe fn emit_tracked(
++        &mut self,
++        route: usize,
++        anchor: Anchor,
++        mut accepted: impl FnMut(u32),
++    ) -> Option<u16> {
++        let (first, count) = self.bank.route(route)?;
++        let end = first.checked_add(count)?;
++        if count != 0 {
++            unsafe {
++                self.bank.submit(
++                    &mut self.handle,
++                    first..end,
++                    |_| anchor,
++                    |_, unit| accepted(unit),
++                )
++            };
++        }
++        Some(count)
++    }
++}
++
+ impl<R: Resource> Emitter<R> {
+     /// Spawn the selectors in this route using a world or joint anchor.
+     ///
+@@ -547,6 +597,17 @@ impl<R: Resource> Emitter<R> {
+     unsafe fn emit_selectors(
+         &self,
+         selectors: impl Iterator<Item = u16>,
++        anchor: impl FnMut(u16) -> Anchor,
++        accepted: impl FnMut(u16, u32),
++    ) {
++        // Existing consumers keep their original registration lifetime.
++        unsafe { self.submit(&mut None, selectors, anchor, accepted) };
++    }
++
++    unsafe fn submit(
++        &self,
++        registration: &mut Option<ManagerHandle>,
++        selectors: impl Iterator<Item = u16>,
+         mut anchor: impl FnMut(u16) -> Anchor,
+         mut accepted: impl FnMut(u16, u32),
+     ) {
+@@ -558,9 +619,14 @@ impl<R: Resource> Emitter<R> {
+                 return;
+             }
+             // 326990 retains the PEL on first registration, before the lookup expires.
+-            let Some(handle) = self
+-                .resource
+-                .with_ready(|pel| ManagerHandle::acquire(manager.addr(), pel))
++            if registration.is_none() {
++                *registration = self
++                    .resource
++                    .with_ready(|pel| ManagerHandle::acquire(manager.addr(), pel));
++            }
++            let Some(handle) = registration
++                .as_ref()
++                .filter(|h| h.manager == manager.addr())
+             else {
+                 return;
+             };
 diff --git a/crates/mhgu-sdk/src/resource.rs b/crates/mhgu-sdk/src/resource.rs
 index 1eed2d7fba3e53c7d776b1f4ae02734999549de9..ad2e143081afd6551fbe6bba001b47cd803d6bc4 100644
 --- a/crates/mhgu-sdk/src/resource.rs
@@ -837,7 +934,7 @@ index a6a8237f0185bdfbcd1453fb10e82101fe61a9a9..6c21c06a68ef0abc1e0d5bef9e58857b
                      }
                  },
 diff --git a/docs/build.md b/docs/build.md
-index c02c52d7ead694b9bec2194c75ca1f30e403d412..31a8d66ba280b12add0b80a927fdcf2d311fee97 100644
+index c02c52d7ead694b9bec2194c75ca1f30e403d412..6e64fa5b6513dce7aa6a75642fd99ee0c413b4bf 100644
 --- a/docs/build.md
 +++ b/docs/build.md
 @@ -47,6 +47,8 @@ export MHFZ_PYTHON="$(command -v python3)"
@@ -863,7 +960,7 @@ index c02c52d7ead694b9bec2194c75ca1f30e403d412..31a8d66ba280b12add0b80a927fdcf2d
  | `8-er-weapons` | 用 `--include-tarnished` 加入[褪色者](../plugins/tarnished/README.md)、碎星大剑、独立 ARC、图标和装备清单。默认关闭 |
  
 -只更新极吼时，可单用 `--include-howling-zinogre`，保留已安装的地图包。要让整合包同时包含古迹，再加 `--include-frontier-maps`。游戏内未登记古迹时，极吼的三个任务保持锁定。
-+只更新极吼时，可单用 `--include-howling-zinogre`，保留已安装的地图包。要让整合包同时包含古迹，再加 `--include-frontier-maps`。游戏内未登记古迹时，极吼的三个任务保持锁定。同理，`--include-duremudira` 可单独更新极傲皇冰龙。未登记天廊 m71 时三个天廊任务保持锁定。若同时选择地图和极傲皇冰龙，打包时会检查地图包是否含 m71。需要武器时按[工房说明](../plugins/em114-duremudira/docs/weapons.md)构建并追加 `--include-tenrou-gear`。
++只更新极吼时，可单用 `--include-howling-zinogre`，保留已安装的地图包。要让整合包同时包含古迹，再加 `--include-frontier-maps`。游戏内未登记古迹时，极吼的三个任务保持锁定。同理，`--include-duremudira` 可单独更新极傲皇冰龙。未登记天廊 m74 时三个天廊任务保持锁定。若同时选择地图和极傲皇冰龙，打包时会检查地图包是否含 m74。需要武器时按[工房说明](../plugins/em114-duremudira/docs/weapons.md)构建并追加 `--include-tenrou-gear`。
  
  `--7z` 默认输出 `dist/mhgu边境-YYYYMMDDHHMM.7z`，也可指定文件或目录，并将根目录的 `CHANGELOG.md` 一并写入归档顶层。环境需有 `7zz`、`7z` 或支持 7zip 的 `bsdtar`。验收脚本检查合包目录的依赖、引用和加载顺序。交付压缩包时另解压到空目录，用 `diff -qr -x CHANGELOG.md dist/mods "$EXTRACTED_MODS"` 和 `cmp CHANGELOG.md "$EXTRACTED_MODS/CHANGELOG.md"` 比对文件树与更新日志。新增插件时同步修改合包清单和[验证器](../tools/tests/verify_packed_release.py)。
  
@@ -881,7 +978,7 @@ index cdf2c096e54841fa612a643b42884dd8ae20da6f..596f1e5a2d843569efae107b578a5a51
  
  [打包检查](../tools/weapon_ids.py)从所有源清单核对高编号占用，只用本次选中的清单验证派生关系。停用的编号在检查器中保留。已有型号改名、换模型或重新排序都不改变 ID。纯代码注册由运行时检查冲突。
 diff --git a/plugins/README.md b/plugins/README.md
-index 80175d373b0613fa68279bfcf7cac154c7ea9e9e..f047bde2bcfac324b9acd20ee672fa8e439f2c46 100644
+index 80175d373b0613fa68279bfcf7cac154c7ea9e9e..eaddf983fcfeb6cf4d2a341d130dd41dcb4f3881 100644
 --- a/plugins/README.md
 +++ b/plugins/README.md
 @@ -48,10 +48,11 @@
@@ -893,15 +990,15 @@ index 80175d373b0613fa68279bfcf7cac154c7ea9e9e..f047bde2bcfac324b9acd20ee672fa8e
  | [狱狼龙](em057_01-stygian-zinogre/README.md) | MH4U `em049` | `em057_01`，`0x0139` | [原版调查](em057_01-stygian-zinogre/docs/research.md) · [验收](em057_01-stygian-zinogre/README.md#验收) |
  | [蛇王龙与蛇帝龙](em090-dalamadur/README.md) | MH4U `em024 / em083`、`em110 / em111` | `em096_00 / em097_00`、`em096_01 / em097_01` | [原版调查](em090-dalamadur/docs/research.md) · [验收](em090-dalamadur/docs/validation.md) |
 -| [边境地图](frontier-maps/README.md) | `st460`、`st461` | `m70` 古迹 | [区域、石柱、碰撞与材质](frontier-maps/docs/ancient-ruins.md) |
-+| [边境地图](frontier-maps/README.md) | `st460`、`st461`、`st414`、`st398` | `m70` 古迹、`m71` 天廊 | [天廊](frontier-maps/docs/tenrou.md) · [区域、石柱、碰撞与材质](frontier-maps/docs/ancient-ruins.md) |
++| [边境地图](frontier-maps/README.md) | `st460`、`st461`、`st414`、`st398` | `m70` 古迹、`m74` 天廊 | [天廊](frontier-maps/docs/tenrou.md) · [区域、石柱、碰撞与材质](frontier-maps/docs/ancient-ruins.md) |
  | [MH4U 地图](mh4u-maps/README.md) | MH4U `m08`（`m08a00`、`m08a01`） | `m60` 千剑山 | [场景、碰撞与破坏联动](mh4u-maps/docs/speartip-crag.md) |
  
  ## 公共运行时
 diff --git a/plugins/frontier-maps/README.md b/plugins/frontier-maps/README.md
-index 6e6d66ccf0c1ce7f5a837cac2e931ab003e1889f..2805eb585fc59d33f03095940e1259e791c7ab7a 100644
+index 6e6d66ccf0c1ce7f5a837cac2e931ab003e1889f..ee4b315024ccf1b4a5ca53c9dece1a43c96b4a64 100644
 --- a/plugins/frontier-maps/README.md
 +++ b/plugins/frontier-maps/README.md
-@@ -2,20 +2,27 @@
+@@ -2,20 +2,37 @@
  
  MHGU 1.4 的边境地图共用一个 `frontier_maps.nro` 和一个模组目录。插件通过 `mhgu_sdk::stage` 按 `MapId` 注册各张地图的名称和区域数，地图包提供地形、碰撞、营地设施、小地图及场地音频。
  
@@ -909,11 +1006,11 @@ index 6e6d66ccf0c1ce7f5a837cac2e931ab003e1889f..2805eb585fc59d33f03095940e1259e7
 +| 地图 | 基础编号 | 0 区 | 1 区 |
 +| --- | --- | --- | --- |
 +| [古迹](docs/ancient-ruins.md) | `m70` | `st460` 营地 | `st461` 战斗区 |
-+| [天廊](docs/tenrou.md) | `m71` | `st414` 门前走廊 | `st398` 皇冰龙战斗区与楼梯 |
++| [天廊](docs/tenrou.md) | `m74` | `st414` 门前走廊 | `st398` 皇冰龙战斗区与楼梯 |
 +
 +新增地图在 `src/lib.rs` 的地图列表登记，并由 `package.py` 转换到同一个资源目录。天廊采用直达战斗区的路线，门外使用 GU 蓝色补给箱，内容取决于任务。地图包只带两区环境音乐，战斗曲和对应的任务由怪物包单独生成。
 +
-+天廊入口保留暖色壁火，战斗区的墙柱使用原模型的顶点明暗重建阴影。天廊 1 区的怪物主灯与上下补光分别使用中性白光，独立于地面和猎人照明。场地光照、怪物主灯、材质、模型和贴图在同一批次生成。单独更新画面时请一起替换 `romfs/nativeNX/arc/stage/m71d/` 下的 `a00.arc`、`a01.arc`、`m71d.arc`。详见[天廊画面与碰撞](docs/tenrou.md#画面与碰撞)。
++天廊入口保留暖色壁火，战斗区的墙柱使用原模型的顶点明暗重建阴影。天廊 1 区的怪物主灯与上下补光分别使用中性白光，独立于地面和猎人照明。场地光照、怪物主灯、材质、模型和贴图在同一批次生成。单独更新画面时请一起替换 `romfs/nativeNX/arc/stage/m74d/` 下的 `a00.arc`、`a01.arc`、`m74d.arc`。详见[天廊画面与碰撞](docs/tenrou.md#画面与碰撞)。
  
  [古迹场景、碰撞与音画](docs/ancient-ruins.md) · [新增地图与任务](../../docs/porting/maps-and-quests.md) · [场地转换命令](../../tools/mhfz-stage-port/README.md)
  
@@ -928,11 +1025,21 @@ index 6e6d66ccf0c1ce7f5a837cac2e931ab003e1889f..2805eb585fc59d33f03095940e1259e7
  ```
  
 -将 `plugins/frontier-maps/dist/frontier-maps/` 和 `plugins/mhgu-sdk-runtime/dist/mhgu-sdk/` 作为独立 Forge 模组启用。要游玩古迹讨伐任务，再启用提供该任务的内容模组。任务在 `questData.ext` 使用地图 ID `70`，并在任务清单中指定 `"required_map": 70`。
-+将 `plugins/frontier-maps/dist/frontier-maps/` 和 `plugins/mhgu-sdk-runtime/dist/mhgu-sdk/` 作为独立 Forge 模组启用。讨伐任务还需要对应的内容模组。古迹与天廊的白天任务在 `questData.ext` 分别使用地图 ID `70` 和 `71`，任务清单的 `required_map` 填对应的基础编号。
++已有古迹的环境可独立构建天廊。此模式仅登记 `m74`，生成 `dist/frontier-tenrou/romfs/nativeNX` 及 `plugins/frontier_tenrou.nro`。更新时合并到原地图模组的 `romfs/nativeNX`，保留古迹插件。两种构建选一种，避免重复登记。
++
++```sh
++python3 plugins/frontier-maps/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT" --tenrou-only
++python3 plugins/frontier-maps/tests/verify_tenrou.py --replay --standalone \
++  --native plugins/frontier-maps/dist/frontier-tenrou/romfs/nativeNX
++```
++
++从旧 `m71` 路线更新时，覆盖同名独立插件后，旧天廊的场景路径仍可能遮蔽大森林。请按[编号迁移与复测](docs/tenrou.md#编号迁移与复测)核对归属。
++
++将 `plugins/frontier-maps/dist/frontier-maps/` 和 `plugins/mhgu-sdk-runtime/dist/mhgu-sdk/` 作为独立 Forge 模组启用。讨伐任务还需要对应的内容模组。古迹与天廊的白天任务在 `questData.ext` 分别使用地图 ID `70` 和 `74`，任务清单的 `required_map` 填对应的基础编号。
  
  [合包](../../docs/build.md#整合包与归档)时用 `--include-frontier-maps` 加入 `3-frontier-maps/`，无需选择任何怪物。升级时用新版地图包替换此前安装的单地图模组。
  
-@@ -23,6 +30,9 @@ python3 plugins/frontier-maps/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT"
+@@ -23,6 +40,9 @@ python3 plugins/frontier-maps/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT"
  
  ```sh
  python3 plugins/mhgu-sdk-runtime/tests/verify_stage.py
@@ -960,35 +1067,21 @@ index 9050b981fdab71ccad5265570dba3e5a473171a0..efb9e4e5972212526fc6f3763a93a36e
      println!("cargo:rustc-link-arg=-T{dir}/link/switch32.ld");
      println!("cargo:rustc-link-arg=--build-id=sha1");
 diff --git a/plugins/frontier-maps/package.py b/plugins/frontier-maps/package.py
-index b5af300bce71e9888a2977270a0121748c16d7ae..2b7381d3235dfa60dd8f89f88a889c876bf0a05d 100644
+index b5af300bce71e9888a2977270a0121748c16d7ae..1a1a41856d67e9251fb5a75ef90e4466364d1836 100644
 --- a/plugins/frontier-maps/package.py
 +++ b/plugins/frontier-maps/package.py
-@@ -17,28 +17,48 @@ def main():
+@@ -17,28 +17,47 @@ def main():
      parser = argparse.ArgumentParser(description=__doc__)
      parser.add_argument("romfs", type=Path)
      parser.add_argument("--dat", type=Path, default=os.environ.get("MHFZ_DAT"))
-+    parser.add_argument("--tenrou-only", action="store_true", help="add m71 without replacing the installed map plugin")
++    parser.add_argument("--tenrou-only", action="store_true", help="add m74 without replacing the installed map plugin")
 +    parser.add_argument("--output", type=Path)
      args = parser.parse_args()
      if not args.dat:
          parser.error("supply --dat or MHFZ_DAT")
  
-+    # Fail before converting either stage, leaving the installed overlay intact.
-+    try:
-+        encoders = subprocess.check_output(
-+            [os.environ.get("FFMPEG", "ffmpeg"), "-hide_banner", "-encoders"],
-+            stderr=subprocess.STDOUT,
-+        )
-+    except (OSError, subprocess.CalledProcessError) as exc:
-+        parser.error(f"set FFMPEG to an FFmpeg executable with libopus support ({exc})")
-+    if b"libopus" not in encoders.split():
-+        parser.error("FFmpeg needs the libopus encoder for m71")
-+
-+    name = "frontier-tenrou" if args.tenrou_only else ROOT.name
-+    output = args.output or ROOT / "dist" / name
-+
-     def build(native):
-         # Each map's converter writes its own map-ID paths into the same overlay.
+-    def build(native):
+-        # Each map's converter writes its own map-ID paths into the same overlay.
 -        subprocess.run(
 -            [
 -                "cargo", "run", "--quiet", "--release", "--manifest-path",
@@ -998,16 +1091,30 @@ index b5af300bce71e9888a2977270a0121748c16d7ae..2b7381d3235dfa60dd8f89f88a889c87
 -            ],
 -            cwd=REPO,
 -            check=True,
--        )
-+        for source, map_id in (("ancient-ruins", 70), ("tenrou", 71)):
-+            if args.tenrou_only and map_id != 71:
-+                continue
++    # Fail before converting either stage, leaving the installed overlay intact.
++    try:
++        encoders = subprocess.check_output(
++            [os.environ.get("FFMPEG", "ffmpeg"), "-hide_banner", "-encoders"],
++            stderr=subprocess.STDOUT,
+         )
++    except (OSError, subprocess.CalledProcessError) as exc:
++        parser.error(f"set FFMPEG to an FFmpeg executable with libopus support ({exc})")
++    if b"libopus" not in encoders.split():
++        parser.error("FFmpeg needs the libopus encoder for m74")
++
++    name = "frontier-tenrou" if args.tenrou_only else ROOT.name
++    output = args.output or ROOT / "dist" / name
++
++    def build(native):
++        # Use the converter's per-source IDs for both release layouts.
++        sources = ("tenrou",) if args.tenrou_only else ("ancient-ruins", "tenrou")
++        for source in sources:
 +            subprocess.run(
 +                [
 +                    "cargo", "run", "--quiet", "--release", "--manifest-path",
 +                    str(REPO / "tools/mhfz-stage-port/Cargo.toml"), "--",
 +                    "--dat", str(args.dat.resolve()), "--romfs", str(args.romfs.resolve()),
-+                    "--output", str(native), "--source", source, "--map-id", str(map_id),
++                    "--output", str(native), "--source", source,
 +                ],
 +                cwd=REPO,
 +                check=True,
@@ -1025,7 +1132,7 @@ index b5af300bce71e9888a2977270a0121748c16d7ae..2b7381d3235dfa60dd8f89f88a889c87
  
  if __name__ == "__main__":
 diff --git a/plugins/frontier-maps/src/lib.rs b/plugins/frontier-maps/src/lib.rs
-index 10626d896b028d9cfc083c0980bba945fe161e6b..6c90c948d9f57112e734686fc15c8582bf5b644f 100644
+index 10626d896b028d9cfc083c0980bba945fe161e6b..61a84121c8b7fc26fd4e774cb92f49dff9022e72 100644
 --- a/plugins/frontier-maps/src/lib.rs
 +++ b/plugins/frontier-maps/src/lib.rs
 @@ -9,21 +9,39 @@ struct Map {
@@ -1065,7 +1172,7 @@ index 10626d896b028d9cfc083c0980bba945fe161e6b..6c90c948d9f57112e734686fc15c8582
 +        ],
 +    },
 +    Map {
-+        id: MapId(71),
++        id: MapId(74),
 +        areas: 2,
 +        names: [
 +            Some(c"天廊"),
@@ -3123,7 +3230,7 @@ index c7b8a93630bbf31c9faa97673313813d2f9ee786..032cd7fbae3c0f3312cee3416edd1679
  mhfz-resource = { path = "../mhfz-resource" }
  mhgu-resource = { path = "../../crates/mhgu-resource" }
 diff --git a/tools/mhfz-stage-port/README.md b/tools/mhfz-stage-port/README.md
-index fbec93a9cb1f9ca0dc3376be2bc491721fa2a765..2dc5ff2e05fe947c6ca9c422a44214ec61ff5c43 100644
+index fbec93a9cb1f9ca0dc3376be2bc491721fa2a765..40311a8a6eada394289dbb0f7ec461a0d1db8590 100644
 --- a/tools/mhfz-stage-port/README.md
 +++ b/tools/mhfz-stage-port/README.md
 @@ -1,14 +1,17 @@
@@ -3136,12 +3243,12 @@ index fbec93a9cb1f9ca0dc3376be2bc491721fa2a765..2dc5ff2e05fe947c6ca9c422a44214ec
 +| `--source` | 源文件（相对 `$MHFZ_DAT`） | 默认输出 |
 +| --- | --- | --- |
 +| `ancient-ruins`（默认） | `stage/st460.pac`、`stage/st461.pac`、`map.txb` | [古迹 m70](../../plugins/frontier-maps/docs/ancient-ruins.md) |
-+| `tenrou` | `stage/st414.pac`、`stage/st398.pac`、`sound/mus/s_m72_03m.mus` | [天廊 m71](../../plugins/frontier-maps/docs/tenrou.md) |
++| `tenrou` | `stage/st414.pac`、`stage/st398.pac`、`sound/mus/s_m72_03m.mus` | [天廊 m74](../../plugins/frontier-maps/docs/tenrou.md) |
  
  ## 用法
  
 -生成包含古迹的 Forge 地图模组时，使用[边境地图打包入口](../../plugins/frontier-maps/README.md#构建与安装)。以下命令单独转换地图资源。
-+生成两张地图共用的 Forge 模组时，使用[边境地图打包入口](../../plugins/frontier-maps/README.md#构建与安装)。单独转换场地时，`--source` 选择源区域、坐标变换、碰撞和小地图。`--map-id` 只覆盖输出编号。只传 `--map-id 71` 仍然读取古迹，转换天廊请传 `--source tenrou`。
++生成两张地图共用的 Forge 模组时，使用[边境地图打包入口](../../plugins/frontier-maps/README.md#构建与安装)。单独转换场地时，`--source` 选择源区域、坐标变换、碰撞和小地图。`--map-id` 只覆盖输出编号。只传 `--map-id 74` 仍然读取古迹，转换天廊请传 `--source tenrou`。
  
 -在仓库根目录运行，`STAGE_NATIVE_NX` 指向测试模组的 `nativeNX`。
 +在仓库根目录运行，`STAGE_NATIVE_NX` 指向测试模组的 `nativeNX`。天廊的两区使用同一首环境曲，需通过 `PATH` 或环境变量 `FFMPEG` 提供支持 `libopus` 的 FFmpeg。
@@ -3182,7 +3289,7 @@ index fbec93a9cb1f9ca0dc3376be2bc491721fa2a765..2dc5ff2e05fe947c6ca9c422a44214ec
 +| 天廊环境 | [lighting.rs](src/tenrou/lighting.rs) 从 GU m02 两区 SDL v22 按父项和属性名定位单关键帧，分别写入门廊和战斗区的雾、环境光和光源。墙柱遮蔽、壁火光晕、门霜与 NSO 1002 的远山云雾由地图模型和贴图承载。无需额外参数。详见[天廊画面与碰撞](../../plugins/frontier-maps/docs/tenrou.md#画面与碰撞) |
  | GU 材质 | `mrl::encode_stage` 写入受光 `MaterialStd`（`0x5fb0ebe4`）、无光照 `MaterialConstant`（`0x23823d1b`）及混合、深度与光栅化状态。`StageUvAnim` 写入 MRL v0x22 的 `CBMaterial`（`0x6c801214`，`target = 0x85008d01`）UV 动画 |
 diff --git a/tools/mhfz-stage-port/src/main.rs b/tools/mhfz-stage-port/src/main.rs
-index 6e35653b363689af2e52f1f6e937310618a644d7..7faf7c4bc04285aed114f2554d9dc2483eb946ef 100644
+index 6e35653b363689af2e52f1f6e937310618a644d7..2486a7f44675ea5a7f6120b786077d6b59953270 100644
 --- a/tools/mhfz-stage-port/src/main.rs
 +++ b/tools/mhfz-stage-port/src/main.rs
 @@ -1,8 +1,9 @@
@@ -3207,7 +3314,7 @@ index 6e35653b363689af2e52f1f6e937310618a644d7..7faf7c4bc04285aed114f2554d9dc248
 +enum Source {
 +    /// Ancient Ruins, st460 and st461 (default m70).
 +    AncientRuins,
-+    /// Tower guardian route, st414 and st398 (default m71).
++    /// Tower guardian route, st414 and st398 (default m74).
 +    Tenrou,
 +}
 +
@@ -3685,7 +3792,7 @@ index 6e35653b363689af2e52f1f6e937310618a644d7..7faf7c4bc04285aed114f2554d9dc248
 +            AreaSource { id: 460, shift: A00_SHIFT },
 +            AreaSource { id: 461, shift: A01_SHIFT },
 +        ),
-+        Source::Tenrou => (71, tenrou::CAMP, tenrou::ARENA),
++        Source::Tenrou => (74, tenrou::CAMP, tenrou::ARENA),
 +    };
 +    let map_id = args.map_id.unwrap_or(default_id);
      ensure!(
@@ -3938,7 +4045,7 @@ index 6e35653b363689af2e52f1f6e937310618a644d7..7faf7c4bc04285aed114f2554d9dc248
      Ok(())
  }
 diff --git a/tools/package_release.py b/tools/package_release.py
-index 379f17d0ee5e595443545423755674d8ad0687d9..c0743cd9381ab2e051dddef27106cad269534e09 100644
+index 379f17d0ee5e595443545423755674d8ad0687d9..e71a4494c9ed52f34bdb1c8c8279cc5335047597 100644
 --- a/tools/package_release.py
 +++ b/tools/package_release.py
 @@ -37,6 +37,7 @@ HOWLING_ZINOGRE = "em057_11-howling-zinogre"
@@ -4023,16 +4130,19 @@ index 379f17d0ee5e595443545423755674d8ad0687d9..c0743cd9381ab2e051dddef27106cad2
              (include_stygian_zinogre, STYGIAN_ZINOGRE, "stygian_zinogre", mh4u_monsters_nx),
              (include_dalamadur, DALAMADUR, "dalamadur", mh4u_monsters_nx),
          ):
-@@ -277,6 +323,8 @@ def package(
+@@ -277,6 +323,11 @@ def package(
              for required in (nro, f"table/quest/{manifest}.json"):
                  if not (source / required).is_file():
                      raise ValueError(f"Build {plugin} before assembling the release (missing {required})")
 +            if plugin == DUREMUDIRA:
 +                tenrou_gear(source, include_tenrou_gear)
++                quests = json.loads((source / "table/quest/duremudira.json").read_bytes())
++                if not quests or any(quest.get("required_map") != 74 for quest in quests):
++                    raise ValueError(f"Rebuild {DUREMUDIRA} for Tenrou m74")
              materials = PLUGINS / plugin / "materials.json"
              table = source / f"table/item/{manifest}.json"
              published = table.read_bytes() if table.is_file() else None
-@@ -307,11 +355,20 @@ def package(
+@@ -307,11 +358,20 @@ def package(
                      continue
                  dst.parent.mkdir(parents=True, exist_ok=True)
                  shutil.copy2(file, dst)
@@ -4045,7 +4155,7 @@ index 379f17d0ee5e595443545423755674d8ad0687d9..c0743cd9381ab2e051dddef27106cad2
 -            for required in ("plugins/frontier_maps.nro", "loc/arc/stage/map_com/m70.arc"):
 +            required_files = ["plugins/frontier_maps.nro", "loc/arc/stage/map_com/m70.arc"]
 +            if include_duremudira:
-+                required_files.append("loc/arc/stage/map_com/m71.arc")
++                required_files.append("loc/arc/stage/map_com/m74.arc")
 +            for required in required_files:
                  if not (source / required).is_file():
                      raise ValueError(f"Build {FRONTIER_MAPS} before assembling the release (missing {required})")
@@ -4054,7 +4164,7 @@ index 379f17d0ee5e595443545423755674d8ad0687d9..c0743cd9381ab2e051dddef27106cad2
              shutil.copytree(source, release / MAPS_FOLDER / native,
                              ignore=shutil.ignore_patterns(".DS_Store", "._*"))
          if include_mh4u_maps:
-@@ -394,6 +451,10 @@ if __name__ == "__main__":
+@@ -394,6 +454,10 @@ if __name__ == "__main__":
                          help="include Varusaburosu and its three Hub quests")
      parser.add_argument("--include-voljang", action="store_true",
                          help="include Voljang and its three Hub quests")
@@ -4065,7 +4175,7 @@ index 379f17d0ee5e595443545423755674d8ad0687d9..c0743cd9381ab2e051dddef27106cad2
      parser.add_argument("--include-frontier-maps", "--include-ancient-ruins", action="store_true",
                          help="include the independent Frontier map pack")
      parser.add_argument("--include-stygian-zinogre", action="store_true",
-@@ -419,6 +480,8 @@ if __name__ == "__main__":
+@@ -419,6 +483,8 @@ if __name__ == "__main__":
          include_supremacy_doragyurosu=args.include_supremacy_doragyurosu,
          include_voljang=args.include_voljang,
          include_varusaburosu=args.include_varusaburosu,
@@ -4093,7 +4203,7 @@ index 7d9ff9ecdb2d07ddd2e473f569e34c34cd9a425c..0f8901aba61dfcb732627d87a2270917
      assert sorted(indices) == list(range(len(rows)))
      return result
 diff --git a/tools/tests/test_package_release.py b/tools/tests/test_package_release.py
-index 63dc73f03fb52f1699fc450b6b0c75f79faecb9f..0e6105705908107b5e0db0c430e9172dcb9c4fcb 100644
+index 63dc73f03fb52f1699fc450b6b0c75f79faecb9f..a81542c541580174ea896f2c3b5fe3e1740043c4 100644
 --- a/tools/tests/test_package_release.py
 +++ b/tools/tests/test_package_release.py
 @@ -1,5 +1,6 @@
@@ -4103,7 +4213,7 @@ index 63dc73f03fb52f1699fc450b6b0c75f79faecb9f..0e6105705908107b5e0db0c430e9172d
  from pathlib import Path
  import sys
  import tempfile
-@@ -168,6 +169,96 @@ class ReleaseSelection(unittest.TestCase):
+@@ -168,6 +169,99 @@ class ReleaseSelection(unittest.TestCase):
                  self.assertEqual((packed / "table/quest/howling_zinogre.json").exists(), howling)
                  self.assertFalse((output / release.MAPS_FOLDER).exists())
  
@@ -4160,6 +4270,9 @@ index 63dc73f03fb52f1699fc450b6b0c75f79faecb9f..0e6105705908107b5e0db0c430e9172d
 +        quest = monster / "table/quest/duremudira.json"
 +        quest.parent.mkdir(parents=True)
 +        quest.write_text('[{"quest_id":11010015,"required_species":114,"required_map":71}]')
++        with self.assertRaisesRegex(ValueError, "Tenrou m74"):
++            release.package(include_duremudira=True)
++        quest.write_text('[{"quest_id":11010015,"required_species":114,"required_map":74}]')
 +        with self.assertRaisesRegex(ValueError, "bgm_em114"):
 +            release.package(include_duremudira=True)
 +        bgm = monster / "sound/bgm/em"
@@ -4174,12 +4287,12 @@ index 63dc73f03fb52f1699fc450b6b0c75f79faecb9f..0e6105705908107b5e0db0c430e9172d
 +        self.assertEqual((monsters_nx / quest.relative_to(monster)).read_bytes(), quest.read_bytes())
 +
 +        maps = self.overlay(release.FRONTIER_MAPS)
-+        stage = maps / "loc/arc/stage/map_com/m71.arc"
++        stage = maps / "loc/arc/stage/map_com/m74.arc"
 +        stage.parent.mkdir(parents=True)
 +        stage.with_name("m70.arc").touch()
 +        release.package(include_frontier_maps=True)
 +        self.assertFalse(monsters_nx.exists())
-+        with self.assertRaisesRegex(ValueError, r"Build frontier-maps .*m71\.arc"):
++        with self.assertRaisesRegex(ValueError, r"Build frontier-maps .*m74\.arc"):
 +            release.package(include_duremudira=True, include_frontier_maps=True)
 +        self.assertTrue((maps_nx / "loc/arc/stage/map_com/m70.arc").is_file())
 +        self.assertFalse(monsters_nx.exists())
@@ -4223,7 +4336,7 @@ index 60f3cba8b06dde3f5a107395e10c8c74ee4b7943..8268824a18bb5be635c2a96c9ac936dd
          for plugin, expected in [("magnet-spike", [(4097, 8), (4098, 3)]),
                                   ("tonfa", [(4353, 8), (4354, 4)]),
 diff --git a/tools/tests/verify_packed_release.py b/tools/tests/verify_packed_release.py
-index da746f7b1efcc2444dd1e7aeb9cf34b2b739014e..76812a020c81ee5d22ade781a796601158e835d8 100644
+index da746f7b1efcc2444dd1e7aeb9cf34b2b739014e..f7bfce29541ee3a03d97f65dd2f299b324e3c24d 100644
 --- a/tools/tests/verify_packed_release.py
 +++ b/tools/tests/verify_packed_release.py
 @@ -11,10 +11,10 @@ TOOLS = Path(__file__).resolve().parents[1]
@@ -4309,8 +4422,8 @@ index da746f7b1efcc2444dd1e7aeb9cf34b2b739014e..76812a020c81ee5d22ade781a7966011
              files.update((f"{lang}/arc/stage/map_com/m70_{lang}.arc",
                            f"{lang}/arc/stage/mapUI/m70d/a00_ui_{lang}.arc",
                            f"{lang}/arc/stage/mapUI/m70d/a01_ui_{lang}.arc"))
-+        if include_duremudira or (source / "loc/arc/stage/map_com/m71.arc").is_file():
-+            files.update(path.replace("m70", "m71") for path in tuple(files) if "m70" in path)
++        if include_duremudira or (source / "loc/arc/stage/map_com/m74.arc").is_file():
++            files.update(path.replace("m70", "m74") for path in tuple(files) if "m70" in path)
          assert {p.relative_to(maps).as_posix() for p in maps.rglob("*") if p.is_file()} == files
          for relative in files:
              assert (maps / relative).read_bytes() == (source / relative).read_bytes(), relative

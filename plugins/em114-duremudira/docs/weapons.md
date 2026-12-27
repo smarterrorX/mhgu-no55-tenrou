@@ -126,7 +126,7 @@ python3 "$p/tests/verify_native_profiles.py" "$nx" "$sdk" "$plugin" "$MHGU_ROMFS
 python3 "$p/tests/verify_profiles.py" "$plugin" "$sdk"
 ~~~
 
-打包和整包校验使用同一参数组合。工房随怪物构建，地图可单独更新。完整安装需提供天廊 m71。下例包含三个控制器。单独发行的控制器可省略各自的选项，安装端仍需提供相应组件。打包器拒绝混用本体与工房构建。
+打包和整包校验使用同一参数组合。工房随怪物构建，地图可单独更新。完整安装需提供天廊 m74。下例包含三个控制器。单独发行的控制器可省略各自的选项，安装端仍需提供相应组件。打包器拒绝混用本体与工房构建。
 
 ~~~sh
 set -- --include-duremudira --include-frontier-maps --include-tenrou-gear \

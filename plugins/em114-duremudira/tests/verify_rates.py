@@ -42,7 +42,7 @@ def replay(elf, sdk, plugin, native, nan, tier):
     base = tier.base_defense
     for address, fmt, value, expected in (
         (actor + 46576, "H", 1, base), (desc + 8, "I", 11010014, base),
-        (desc + 16, "B", 70, base), (desc + 44, "B", 3, base),
+        (desc + 16, "B", 70, base), (desc + 16, "B", 71, base), (desc + 44, "B", 3, base),
         (status + 926, "B", 125, .42), (status + 926, "B", 121, .50),
     ):
         original = bytes(cpu.mem_read(address, struct.calcsize("<" + fmt)))

@@ -85,7 +85,7 @@ extern "C" fn refresh_rates(ctx: &MonsterContext<'_>) -> f32 {
     use mhgu_sdk::scene::{QuestRank, Scene};
     if ctx.kind() == port::SPECIES
         && let Some(Scene::Quest(quest)) = Scene::current()
-        && quest.map_id().0 == 71
+        && quest.map_id().0 == crate::encounter::TENROU
     {
         match (quest.number(), quest.rank()) {
             (crate::encounter::LOW_QUEST, Some(QuestRank::Low)) => {
@@ -285,7 +285,7 @@ extern "C" fn created(ctx: &mut MonsterContext<'_>) {
     } else {
         "script"
     };
-    forge::log::prelude::info!("[em114-ai] mode={mode} build=11.9.6 tempo=1.02 pose100=8");
+    forge::log::prelude::info!("[em114-ai] mode={mode} build=11.9.7 tempo=1.02 pose100=8");
     // Allocate and sort the marker lists outside the visible descent.
     // Each list is cached once, even between consecutive hunts.
     for &clip in ai::clips(ai::OPENER).iter().chain(&[7, 31]) {
@@ -330,7 +330,7 @@ fn contain(ctx: &mut MonsterContext<'_>) {
     let floor = if ctx.in_active_area() {
         ctx.character().floor_at([x, 500., z]).unwrap_or(0.)
     } else {
-        0. // m71 arena, never the local hunter's camp
+        0. // m74 arena, never the local hunter's camp
     };
     ctx.set_motion_position([x, y.max(floor), z]);
 }

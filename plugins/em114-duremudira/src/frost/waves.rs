@@ -26,6 +26,16 @@ pub(super) fn eruption(ctx: &MonsterContext<'_>, p: Point, yaw: u16) {
 }
 
 pub(super) fn wave(ctx: &MonsterContext<'_>, p: Point, yaw: Angle, kind: u8) {
+    wave_in(&mut units::Batch::default(), ctx, p, yaw, kind);
+}
+
+pub(super) fn wave_in(
+    batch: &mut units::Batch,
+    ctx: &MonsterContext<'_>,
+    p: Point,
+    yaw: Angle,
+    kind: u8,
+) {
     // 1021EF50 / 1021F120 / 1021F180 create the origin immediately.
     // 23 starts at the supplied joint. Its first 17 is owned by the motion.
     let (row, distance, depth) = match kind {
@@ -42,18 +52,26 @@ pub(super) fn wave(ctx: &MonsterContext<'_>, p: Point, yaw: Angle, kind: u8) {
         if kind == 22 {
             eruption(ctx, q, ctx.yaw());
         } else {
-            trail(ctx, row, q, yaw.units());
+            trail(batch, ctx, row, q, yaw.units());
         }
         q
     };
     // 1021F2E0: the step counter advances even if this particular ray
     // misses the floor or hits a wall. 1199CB64 adds one world unit.
+    // The three visual points use the same basis. Keep the authored
+    // order, including each delayed point's independent terrain query.
+    let forward = matches!(row, 36 | 42).then(|| yaw.sin_cos());
     effects(ctx, |s| {
         for i in 1..=depth {
+            let z = i as f32 * distance + 1.;
+            let at = match forward {
+                Some((sin, cos)) => [p[0] + sin * z, p[1], p[2] + cos * z],
+                None => world_offset(p, yaw, [0., 0., z]),
+            };
             Pending {
                 remaining: 2. * i as f32,
                 row,
-                p: world_offset(p, yaw, [0., 0., i as f32 * distance + 1.]),
+                p: at,
                 yaw: yaw.units(),
             }
             .queue(&mut s.pending);
@@ -61,10 +79,10 @@ pub(super) fn wave(ctx: &MonsterContext<'_>, p: Point, yaw: Angle, kind: u8) {
     });
 }
 
-fn trail(ctx: &MonsterContext<'_>, row: u8, p: Point, yaw: u16) {
+fn trail(batch: &mut units::Batch, ctx: &MonsterContext<'_>, row: u8, p: Point, yaw: u16) {
     // No separate HTS for SDT 36. Neither trail creates another beam.
     let fx = if row == 36 { FX_1400_7 } else { FX_1400_4 };
-    world(ctx, 0, fx, p, yaw);
+    batch.emit(ctx, 0, fx, Anchor::World(p, yaw));
 }
 
 impl Pending {
@@ -75,7 +93,12 @@ impl Pending {
         items.insert(i, self);
     }
 
-    fn fire(self, ctx: &mut MonsterContext<'_>, items: &mut VecDeque<Self>) {
+    fn fire(
+        self,
+        ctx: &mut MonsterContext<'_>,
+        items: &mut VecDeque<Self>,
+        batch: &mut units::Batch,
+    ) {
         if self.row == 21 {
             let yaw = ctx.yaw();
             world(ctx, 0, FX_1402_14, self.p, yaw);
@@ -100,7 +123,7 @@ impl Pending {
                 world(ctx, 0, FX_1400_22, p, self.yaw);
                 contact(ctx, ATTACK_SDT_17, p, self.yaw, 1.);
             }
-            _ => trail(ctx, self.row, p, self.yaw),
+            _ => trail(batch, ctx, self.row, p, self.yaw),
         }
     }
 }
@@ -116,8 +139,9 @@ pub(crate) fn advance_pending(ctx: &mut MonsterContext<'_>, dt: f32) {
     };
     // Use one time origin until every deadline crossed by this update
     // has fired. A dropped frame can cover both a warning and a strike.
+    let mut batch = units::Batch::default();
     while let Some(event) = work.pop_front_if(|e| timing::elapsed(e.remaining, dt)) {
-        event.fire(ctx, &mut work);
+        event.fire(ctx, &mut work, &mut batch);
     }
     effects(ctx, |s| {
         for e in &mut work {

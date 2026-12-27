@@ -23,7 +23,7 @@ def check(args, maps, present, content_first, *, companion=None):
         game.io_mount = False
     assert any("em114_00 registered" in line for _, line in game.logs), game.logs
     registered = game.get(find_service(game, b"mhgu::Stage", b"STG2") + 4)
-    actual = {n for n in (70, 71) if game.run(registered, n)}
+    actual = {n for n in (70, 71, 74) if game.run(registered, n)}
     assert actual == present, (actual, present, content_first, game.logs[-4:])
     assert 0x3D7E90 in game.trampolines, game.logs
     script, cache, answer = game.alloc(2304), game.alloc(4), game.alloc(4)
@@ -32,7 +32,7 @@ def check(args, maps, present, content_first, *, companion=None):
     for tier in TIERS:
         for allowed in (0, 1):
             game.put(cache, tier.source | allowed << 31)
-            for number, expected in ((tier.source, allowed), (tier.number, allowed and 71 in present)):
+            for number, expected in ((tier.source, allowed), (tier.number, allowed and 74 in present)):
                 game.put(answer, 255)
                 game.run(0x3D7E90, script, answer, number)
                 actual = game.cpu.mem_read(answer, 1)[0]
@@ -44,16 +44,21 @@ def check(args, maps, present, content_first, *, companion=None):
 if __name__ == "__main__":
     cli = replay_parser(__doc__, "native", "sdk", "maps")
     cli.add_argument("--former", type=Path, help="optional m70-only map plugin")
-    cli.add_argument("--standalone", action="store_true", help="the maps argument is the m71-only build")
+    cli.add_argument("--standalone", action="store_true", help="the maps argument is the m74-only build")
+    cli.add_argument("--forest", type=Path, help="optional Great Forest m71 coexistence check")
     args = cli.parse_args()
     for first in (False, True):
         check(args, None, set(), first)
         if args.former:
             check(args, args.former, {70}, first)
         if args.standalone:
-            check(args, args.maps, {71}, first)
+            check(args, args.maps, {74}, first)
+            if args.forest:
+                check(args, args.forest, {71}, first)
+                check(args, args.maps, {71, 74}, first, companion=args.forest)
+                check(args, args.forest, {71, 74}, first, companion=args.maps)
             if args.former:
-                check(args, args.maps, {70, 71}, first, companion=args.former)
-                check(args, args.former, {70, 71}, first, companion=args.maps)
+                check(args, args.maps, {70, 74}, first, companion=args.former)
+                check(args, args.former, {70, 74}, first, companion=args.maps)
         else:
-            check(args, args.maps, {70, 71}, first)
+            check(args, args.maps, {70, 74}, first)

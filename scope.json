@@ -28,6 +28,7 @@
     "crates/mhgu-sdk/src/lib.rs",
     "crates/mhgu-sdk/src/monster/context.rs",
     "crates/mhgu-sdk/src/monster/hit.rs",
+    "crates/mhgu-sdk/src/particle.rs",
     "crates/mhgu-sdk/src/resource.rs",
     "crates/mhgu-sdk/src/sound.rs",
     "crates/mhgu-sdk/src/weapon/style/action/motion_bank.rs",
@@ -100,6 +101,7 @@
     "plugins/em114-duremudira/docs/network.md",
     "plugins/em114-duremudira/docs/panel.md",
     "plugins/em114-duremudira/docs/quest.md",
+    "plugins/em114-duremudira/docs/ray.md",
     "plugins/em114-duremudira/docs/status.md",
     "plugins/em114-duremudira/docs/toxin.md",
     "plugins/em114-duremudira/docs/validation.md",
@@ -187,6 +189,8 @@
     "plugins/em114-duremudira/surface.py",
     "plugins/em114-duremudira/tests/host.py",
     "plugins/em114-duremudira/tests/offline/dispatch.rs",
+    "plugins/em114-duremudira/tests/ray_batch.py",
+    "plugins/em114-duremudira/tests/ray_budget.py",
     "plugins/em114-duremudira/tests/tenrou.py",
     "plugins/em114-duremudira/tests/tenrou_replay.py",
     "plugins/em114-duremudira/tests/verify_access.py",
@@ -276,6 +280,8 @@
     "plugins/em114-duremudira/src/gear/status.rs"
   ],
   "player_modified": [
+    "plugins/em114-duremudira/README.md",
+    "plugins/em114-duremudira/docs/panel.md",
     "plugins/em114-duremudira/docs/weapons.md",
     "plugins/em114-duremudira/src/actor.rs",
     "plugins/em114-duremudira/src/gear.rs",
@@ -284,6 +290,7 @@
     "plugins/em114-duremudira/src/gear/panel.rs",
     "plugins/em114-duremudira/src/gear/resource.rs",
     "plugins/em114-duremudira/src/gear/venom.rs",
+    "plugins/frontier-maps/README.md",
     "plugins/frontier-maps/build.rs",
     "plugins/frontier-maps/package.py",
     "plugins/frontier-maps/src/lib.rs"

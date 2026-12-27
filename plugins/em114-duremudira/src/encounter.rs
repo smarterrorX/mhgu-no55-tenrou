@@ -7,6 +7,7 @@ use core::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use forge::{imgui, sys::imgui::ImVec2};
 use mhgu_sdk::{hunter::Hunter, stage, weapon::style::movement};
 
+pub const TENROU: u8 = 74;
 pub const LOW_QUEST: u32 = 11_010_015;
 pub const HIGH_QUEST: u32 = 11_010_016;
 const QUESTS: [u32; 3] = [LOW_QUEST, HIGH_QUEST, 11_010_017];
@@ -33,7 +34,7 @@ unsafe fn tenrou(quest: u32) -> Option<u32> {
             return None;
         }
         let desc = read::<u32>(quest, 164);
-        (desc != 0 && read::<u32>(desc, 8) == id && read::<u8>(desc, 16) == 71).then_some(desc)
+        (desc != 0 && read::<u32>(desc, 8) == id && read::<u8>(desc, 16) == TENROU).then_some(desc)
     }
 }
 
@@ -124,7 +125,7 @@ impl Hunt {
 }
 
 fn stairs([x, y, z]: [f32; 3]) -> bool {
-    // The exit cylinder from the 23649 room link, translated into m71 area 1.
+    // The exit cylinder from the 23649 room link, translated into m74 area 1.
     let dx = x - 6952.;
     let dz = z + 508.;
     (-60. ..=1550.).contains(&y) && dx * dx + dz * dz <= 708. * 708.
@@ -160,7 +161,11 @@ unsafe fn stair_party(quest: u32) -> Option<StairParty> {
         let mut party = StairParty {
             local: 4,
             expected,
-            live: if expected == 1 { 0 } else { crate::actor::members() },
+            live: if expected == 1 {
+                0
+            } else {
+                crate::actor::members()
+            },
             present: 0,
             inside: 0,
             xyz: [[0.; 3]; 4],
@@ -351,7 +356,12 @@ unsafe fn finish(controller: u32) -> u32 {
             unsafe { ((controller + 188) as *mut i32).write_unaligned(0) };
         }
         if quick || remaining <= 0 {
-            decision = Some((unsafe { read::<u32>(hunt.quest, 224) }, remaining, quick, party));
+            decision = Some((
+                unsafe { read::<u32>(hunt.quest, 224) },
+                remaining,
+                quick,
+                party,
+            ));
         }
     }
     let result = original!(controller);
@@ -368,7 +378,12 @@ unsafe fn finish(controller: u32) -> u32 {
             }
             forge::log::prelude::info!(
                 "[em114-stairs] quest={quest} local={} expected={} live={} present={} inside={} remaining={remaining} timer={timer} quick={quick} xyz={:?}",
-                party.local, party.expected, party.live, party.present, party.inside, party.xyz
+                party.local,
+                party.expected,
+                party.live,
+                party.present,
+                party.inside,
+                party.xyz
             );
         }
     }

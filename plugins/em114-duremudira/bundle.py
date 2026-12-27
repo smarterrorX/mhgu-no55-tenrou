@@ -10,11 +10,11 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parents[1] / "tools"))
 from frontier_quest import members, quest_messages
-from quest import titles
+from quest import TENROU_MAP, titles
 from gear.catalogue import SKINS, KINDS, verify as verify_gear
 from package_release import DUREMUDIRA, FRONTIER_MAPS, MAPS_FOLDER, MONSTERS_FOLDER
 
-VERSION = "11.9.6"
+VERSION = "11.9.7"
 DATA_REVISION = "R11"
 INDEX = "No55-QuestIndex/romfs/nativeNX/plugins/quest_index.nro"
 INDEX_SHA256 = "c5b7c379862aa26b76eb991719c80aecc10f0b663dceb96cc109a00c9be1789b"
@@ -53,7 +53,7 @@ def check_quest(overlay, number, attack, defense):
         return data
 
     ext = matching(f"loc/quest/questData/questData_{number}", "ext")
-    if ext[22:24] != bytes((50, 5)) or ext[105:109] != bytes((30, attack, defense, 0)):
+    if ext[20] != TENROU_MAP or ext[22:24] != bytes((50, 5)) or ext[105:109] != bytes((30, attack, defense, 0)):
         raise ValueError(f"Rebuild quest {number}")
     for lang, text in titles(number).items():
         message = matching(f"{lang}/quest/questData/questData_{number}_{lang}", "gmd")
@@ -98,9 +98,9 @@ def collect(trees):
                 check_quest(overlay, quest, attack, defense)
             if "sound/bgm/em/bgm_em114_00.stqr" not in overlay or "sound/bgm/em/wav/bgm_em114_00_p1.opus" not in overlay:
                 raise ValueError("Missing private battle music")
-        elif ("loc/arc/stage/map_com/m71.arc" not in overlay or b"Sky Corridor" not in data
-              or b"Historical Site" in data or any("m71" not in k for k in overlay if k != nro)):
-            raise ValueError("Build the m71 add-on with frontier-maps/package.py --tenrou-only")
+        elif ("loc/arc/stage/map_com/m74.arc" not in overlay or b"Sky Corridor" not in data
+              or b"Historical Site" in data or any("m74" not in k for k in overlay if k != nro)):
+            raise ValueError("Build the m74 add-on with frontier-maps/package.py --tenrou-only")
         for key, path in overlay.items():
             stage = "/stage/" in key or key.startswith("sound/bgm/map/")
             if (key != nro and stage != (folder == MAPS_FOLDER) or path.resolve() != path
