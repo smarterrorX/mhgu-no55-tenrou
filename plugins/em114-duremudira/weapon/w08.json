@@ -9,15 +9,15 @@
       "price": 9600,
       "archive": "arc\\frontier\\no55\\t16708",
       "model": "weapon\\frontier\\no55\\t16708",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [26759, 2]]},
+      "forge_recipe": {"materials": [[34893, 12], [31467, 2], [409, 4], [442, 2]]},
       "final_name": "白皇冰斩击斧【绝】",
       "sound_request": 16,
       "pwl": {"gmk_mot_no": 20, "disp_type": 3, "carry_type": 0, "sub_param": [0, 0, 0, 0]},
       "element": 5,
       "bin_type": 0,
       "levels": [
-        {"attack": 138, "affinity": 10, "slots": 0, "element_value": 34, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21090, 3], [31468, 1]]}},
-        {"attack": 231, "affinity": 10, "slots": 0, "element_value": 49, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
+        {"attack": 138, "affinity": 10, "slots": 0, "element_value": 34, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 18], [31465, 3], [415, 6], [442, 3]]}},
+        {"attack": 231, "affinity": 10, "slots": 0, "element_value": 49, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 27], [31466, 1], [417, 8], [444, 4]]}},
         {"attack": 347, "affinity": 10, "slots": 1, "element_value": 68, "sharpness_type": 129, "sharpness_level": 10}
       ]
     },
@@ -35,8 +35,8 @@
       "element": 6,
       "bin_type": 0,
       "levels": [
-        {"attack": 154, "affinity": 0, "slots": 0, "element_value": 20, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21418, 3], [31661, 1]]}},
-        {"attack": 248, "affinity": 0, "slots": 0, "element_value": 30, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [26753, 2], [31466, 1]]}},
+        {"attack": 154, "affinity": 0, "slots": 0, "element_value": 20, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 18], [31661, 3], [415, 6], [443, 3]]}},
+        {"attack": 248, "affinity": 0, "slots": 0, "element_value": 30, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 27], [31466, 1], [416, 8], [444, 4]]}},
         {"attack": 363, "affinity": 0, "slots": 1, "element_value": 41, "sharpness_type": 129, "sharpness_level": 10}
       ]
     },
@@ -48,15 +48,15 @@
       "price": 10000,
       "archive": "arc\\frontier\\no55\\t16748",
       "model": "weapon\\frontier\\no55\\t16748",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21090, 2]]},
+      "forge_recipe": {"materials": [[34893, 12], [31468, 2], [413, 4], [418, 2]]},
       "final_name": "苍皇冰斩击斧【绝】",
       "sound_request": 16,
       "pwl": {"gmk_mot_no": 20, "disp_type": 3, "carry_type": 0, "sub_param": [0, 0, 0, 0]},
       "element": 3,
       "bin_type": 0,
       "levels": [
-        {"attack": 138, "affinity": 10, "slots": 0, "element_value": 34, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [25747, 3], [31465, 1]]}},
-        {"attack": 231, "affinity": 10, "slots": 0, "element_value": 49, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
+        {"attack": 138, "affinity": 10, "slots": 0, "element_value": 34, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 18], [31661, 3], [415, 6], [443, 3]]}},
+        {"attack": 231, "affinity": 10, "slots": 0, "element_value": 49, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 27], [31466, 1], [416, 8], [444, 4]]}},
         {"attack": 347, "affinity": 10, "slots": 1, "element_value": 68, "sharpness_type": 129, "sharpness_level": 10}
       ]
     }

@@ -14,8 +14,8 @@ from quest import LOCALES, TENROU_MAP, titles
 from gear.catalogue import SKINS, KINDS, verify as verify_gear
 from package_release import DUREMUDIRA, FRONTIER_MAPS, MAPS_FOLDER, MONSTERS_FOLDER
 
-VERSION = "11.9.7"
-DATA_REVISION = "R11-LTS1"
+VERSION = "11.9.8"
+DATA_REVISION = "R12"
 INDEX = "No55-QuestIndex/romfs/nativeNX/plugins/quest_index.nro"
 INDEX_SHA256 = "c5b7c379862aa26b76eb991719c80aecc10f0b663dceb96cc109a00c9be1789b"
 BASE = "romfs/nativeNX/"
@@ -91,6 +91,8 @@ def collect(trees):
             if (b"[em114-menu] GU options" not in data or "极傲皇冰龙模式".encode() not in data
                     or b"forge_onImGuiRender" in data or not optional_skill_services(data)):
                 raise ValueError(f"Rebuild {plugin}")
+            if b"[em114-rewards] quest=" not in data or b"mhgu::WeaponTradeV5" in data:
+                raise ValueError("Rebuild the R12 content for the standard SDK")
             check_motion_clock(data, overlay["arc/enemy/em114_00.arc"])
             verify_gear(native)
             if b"[em114-gear] trial profiles" not in data or b"[em114-supply] expired" not in data:

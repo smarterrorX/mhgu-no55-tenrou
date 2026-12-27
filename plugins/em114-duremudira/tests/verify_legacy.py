@@ -32,6 +32,10 @@ def archive(roster, version):
             items[str(len(items) + 1)] = record
     box["next_id"] = len(items) + 1
     box["instances"] = items
+    # Preserve a synthetic guard linking one registered set to a retired
+    # instance, without guessing or remapping the native half of the set.
+    retired = next(int(key) for key, value in items.items() if value["equipment"] == 16720)
+    body["data"]["equipment_sets"] = {"3": {"weapon": retired, "fingerprint": 1234}}
     return body
 
 
@@ -51,6 +55,7 @@ def replay(g, api, roster, version):
         save_character(g)
         actual = json.loads(g.files[SAVE])
         assert actual["version"] == version
+        assert actual["data"]["equipment_sets"] == sample["data"]["equipment_sets"]
         current = actual["data"]["equipment_box"]
         assert current["equipped"] == 1 and current["next_id"] == box["next_id"]
         assert current["instances"].keys() == box["instances"].keys()
@@ -72,26 +77,34 @@ def retired(args, extended):
         if not 16720 <= ident < 16740 or (kind >= 16) != extended:
             continue
         assert "forge_recipe" not in weapon
-        g.files[SAVE] = character_save({}, equipment=ident)
+        sets = {"3": {"weapon": 1, "fingerprint": 1234}}
+        g.files[SAVE] = character_save({}, equipment=ident, sets=sets)
         select_character(g, 0)
+        stock.reset()
         shop = Facility(g, True)
         shop.connect()
         shop.press(B)
         shop.open_upgrades()
         for step in (0, 1):
             start = g.get(wallet)
-            before = {k: g.half(p + 2) for k, p in stock.items()}
+            before = stock.inventory()
             keys = (A, A, A, A, 0) if kind == 13 and not step else (A, A, A, 0)
             for key in keys:
                 shop.press(key)
             assert g.run(instance, 1, out)
             assert (g.half(out + 4), g.half(out + 6)) == (ident, step + 1), (ident, step)
             assert start - g.get(wallet) == (step + 2) * weapon["price"]
-            used = {k: before[k] - g.half(p + 2) for k, p in stock.items() if before[k] != g.half(p + 2)}
-            assert used == dict(weapon["levels"][step]["upgrade_recipe"]["materials"])
+            costs = weapon["levels"][step]["upgrade_recipe"]["materials"]
+            assert len(costs) == len(dict(costs)) == 4
+            before.subtract(dict(costs))
+            assert stock.inventory() == before, (ident, step)
+            print(f"{ident} Lv{step + 2} paid {start - g.get(wallet)}z {costs}", flush=True)
         assert not g.run(g.get(api + 12), 1)
         save_character(g)
-        data = json.loads(g.files[SAVE])["data"]["equipment_box"]
+        saved = json.loads(g.files[SAVE])["data"]
+        assert saved["equipment_sets"] == sets
+        data = saved["equipment_box"]
+        assert data["next_id"] == 2 and set(data["instances"]) == {"1"}
         assert data["equipped"] == 1 and data["instances"]["1"]["equipment"] == ident
         select_character(g, 0)
         assert g.run(instance, 1, out)
@@ -102,6 +115,8 @@ def retired(args, extended):
 
 
 def main():
+    if not __debug__:
+        raise SystemExit("Run without -O so every upgrade is checked")
     cli = parser(__doc__, "native", "sdk")
     cli.add_argument("--elf", type=Path, default=ROOT / "research/mhgu/main.elf")
     cli.add_argument("--v2-only", action="store_true", help="SDK predating V3 support")

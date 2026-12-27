@@ -9,14 +9,14 @@
       "price": 9600,
       "archive": "arc\\frontier\\no55\\t16717",
       "model": "weapon\\frontier\\no55\\t16717",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [26754, 2]]},
+      "forge_recipe": {"materials": [[34893, 12], [31467, 2], [409, 4], [418, 2]]},
       "offhand_model": "weapon\\frontier\\no55\\t16717_off",
       "effects": ["frontier_tf:trial_sound"],
       "element": 5,
       "element2": 6,
       "levels": [
-        {"attack": 121, "affinity": 15, "slots": 0, "element_value": 27, "element_value2": 9, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21272, 3], [31662, 1]]}},
-        {"attack": 215, "affinity": 15, "slots": 1, "element_value": 40, "element_value2": 13, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
+        {"attack": 121, "affinity": 15, "slots": 0, "element_value": 27, "element_value2": 9, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 18], [31465, 3], [415, 6], [442, 3]]}},
+        {"attack": 215, "affinity": 15, "slots": 1, "element_value": 40, "element_value2": 13, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 27], [31466, 1], [417, 8], [444, 4]]}},
         {"attack": 330, "affinity": 15, "slots": 2, "element_value": 56, "element_value2": 17, "sharpness_type": 129, "sharpness_level": 10}
       ]
     },
@@ -32,8 +32,8 @@
       "effects": ["frontier_tf:trial_sound"],
       "element": 6,
       "levels": [
-        {"attack": 121, "affinity": 15, "slots": 0, "element_value": 21, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26756, 3], [31467, 1]]}},
-        {"attack": 215, "affinity": 15, "slots": 1, "element_value": 30, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [26753, 2], [31466, 1]]}},
+        {"attack": 121, "affinity": 15, "slots": 0, "element_value": 21, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 18], [31661, 3], [414, 6], [443, 3]]}},
+        {"attack": 215, "affinity": 15, "slots": 1, "element_value": 30, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 27], [31466, 1], [417, 8], [419, 4]]}},
         {"attack": 330, "affinity": 15, "slots": 2, "element_value": 40, "sharpness_type": 129, "sharpness_level": 10}
       ]
     },
@@ -45,14 +45,14 @@
       "price": 10000,
       "archive": "arc\\frontier\\no55\\t16757",
       "model": "weapon\\frontier\\no55\\t16757",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21272, 2]]},
+      "forge_recipe": {"materials": [[34893, 12], [31468, 2], [409, 4], [418, 2]]},
       "offhand_model": "weapon\\frontier\\no55\\t16757_off",
       "effects": ["frontier_tf:trial_sound"],
       "element": 3,
       "element2": 6,
       "levels": [
-        {"attack": 121, "affinity": 15, "slots": 0, "element_value": 27, "element_value2": 9, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21090, 3], [31469, 1]]}},
-        {"attack": 215, "affinity": 15, "slots": 1, "element_value": 40, "element_value2": 13, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
+        {"attack": 121, "affinity": 15, "slots": 0, "element_value": 27, "element_value2": 9, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 18], [31661, 3], [414, 6], [443, 3]]}},
+        {"attack": 215, "affinity": 15, "slots": 1, "element_value": 40, "element_value2": 13, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 27], [31466, 1], [417, 8], [419, 4]]}},
         {"attack": 330, "affinity": 15, "slots": 2, "element_value": 56, "element_value2": 17, "sharpness_type": 129, "sharpness_level": 10}
       ]
     }

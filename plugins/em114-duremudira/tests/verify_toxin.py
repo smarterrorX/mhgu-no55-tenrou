@@ -5,6 +5,7 @@ from pathlib import Path
 from struct import unpack_from
 
 from tenrou import strikes, u16, u32
+from gear.catalogue import DROPS
 from tenrou_replay import replay_parser
 from verify_senses import receiver
 from verify_timing import COMMON, SDT
@@ -414,7 +415,8 @@ def medicine(args, rows):
     manifest = directory / "duremudira.json"
     items = json.loads(manifest.read_bytes())["items"]
     [item] = [v for v in items if v.get("supply")]
-    assert len(items) == 31 and not any(x.get("show_window") for x in items if x is not item)
+    assert len(items) == 9 and {x["id"] for x in items} == DROPS | {30674}
+    assert not any(x.get("show_window") for x in items if x is not item)
     med = item["id"]
     assert med == 20000 + 0x29B2 and item["max_carry"] == 6 and item["supply"]
     # The SDK helper loads its own default path. Use the selected SDK

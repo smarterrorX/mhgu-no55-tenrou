@@ -1,10 +1,12 @@
-"""Replay No.55's packaged gear and item tables through the installed SDK."""
+"""Exercise the four actual WTR3 material slots through GU smithy menus."""
+from collections import Counter
 import json
 import struct
 import sys
 from pathlib import Path
 
 from tenrou import ROOT, PLUGIN, parser
+from gear.catalogue import DROPS, IRON, KINDS, NATIVE_MATERIALS, recipe_items, validate_materials
 sys.path.insert(0, str(ROOT / "plugins/mhgu-sdk-runtime/tests"))
 from verify_weapon_ids import HOOKS, MANAGER, SAVE, api_for, boot, character_save, save_character, select_character
 from verify_equipment_registry import install_fake_heap, PWL_FNS, make_table_obj
@@ -27,10 +29,16 @@ def prepare(elf,sdk,native,extra_hooks=(),*,controllers=None,reverse=False):
         0x19A55C,0x19A4EC,0x19E180,0x19E0AC,0x199AE4,0xB84114}
     g.inline_hooks=g.inline_hooks|hooks
     g.grid_hooks=g.grid_hooks|set(HOOKS)|set(extra_hooks)
+    validate_materials(native)
     roster={}
-    for p in sorted((native/'table/equipment/weapon').glob('*/no55.json')):
-        d=json.loads(p.read_bytes())
-        g.romfs['app:/nativeNX/'+p.relative_to(native).as_posix()]=p.read_bytes()
+    for kind in KINDS:
+        relative = f'table/equipment/weapon/w{kind:02}/no55.json'
+        raw = (native / relative).read_bytes()
+        # Reject a stale or recipe-stripped package before checking the debit.
+        assert raw == (PLUGIN / f'weapon/w{kind:02}.json').read_bytes(), relative
+        d = json.loads(raw)
+        recipe_items(kind, d)
+        g.romfs['app:/nativeNX/'+relative] = raw
         for w in d['equipments']:
             roster[w['id']]=(d['weapon'],w)
     assert len(roster)==51
@@ -105,10 +113,44 @@ def prepare(elf,sdk,native,extra_hooks=(),*,controllers=None,reverse=False):
     return g,api,roster
 
 
+class Stock:
+    """Each synthetic character starts with one of each item in its pouch and 80 in storage."""
+    def __init__(self, g, pouch, box, locked):
+        self.g, self.pouch, self.box, self.locked = g, pouch, box, locked
+        self.items = sorted(DROPS | NATIVE_MATERIALS)
+
+    def reset(self):
+        # All levels of a weapon together need 57 iron, more than either
+        # of the first two stacks. Never make a pile exceeding GU's limit.
+        for i, item in enumerate(self.items):
+            self.g.put(self.pouch + 26 + 4*i, item | (1 << 16))
+            for j in (i, i + len(self.items)):
+                self.g.put(self.box + 26 + 4*j, item | (40 << 16))
+
+    def snapshot(self):
+        return (bytes(self.g.cpu.mem_read(self.pouch + 26, 50 * 4)),
+                bytes(self.g.cpu.mem_read(self.box + 26, 2300 * 4)))
+
+    def inventory(self):
+        counts = Counter()
+        for region in self.snapshot():
+            for item, qty in struct.iter_unpack("<HH", region):
+                if item:
+                    counts[item] += qty
+        return counts
+
+    def short(self, item, need):
+        i = self.items.index(item)
+        self.g.put(self.pouch + 26 + 4*i, 0)
+        self.g.put(self.box + 26 + 4*i, item | ((need - 1) << 16))
+        self.g.put(self.box + 26 + 4*(i + len(self.items)), 0)
+        assert self.inventory()[item] == need - 1
+
+
 def supplies(g,native):
     g.put(0x188C670,g.alloc(27704))
     g.put(g.get(0x1897F78)+36,9_999_999)
-    _,box,_=setup_items(g)
+    pouch,box,locked=setup_items(g)
     table=g.get(0x18583A8)
     raw=g.get(table+28)
     block=g.alloc(8+56*2991)
@@ -116,7 +158,7 @@ def supplies(g,native):
     g.put(block+4,2991)
     g.put(raw+100,2991)
     g.put(raw+108,block+8)
-    for item in (329,334):
+    for item in (329, 334, *NATIVE_MATERIALS):
         row=block+8+item*56
         g.put(row,0x173ED80)
         g.put(row+8,item)
@@ -137,18 +179,16 @@ def supplies(g,native):
         assert g.run(check,k)==1,k
         label=g.string(g.run(0xB84114,gmd,k*2))
         assert label==item['name']['chS'],(k,label)
+    assert len(rows) == 9 and {x['id'] for x in rows} == DROPS | {30674}
     assert not g.run(check,21321)
-    print('ItemRegistry: medicine, 30 materials, no external ingredients. Confirmed name of 34893.',flush=True)
-    stock={x['id'] for x in rows if x['id']!=30674}
-    positions={}
-    for index,item in enumerate(sorted(stock)):
-        addr=box+26+4*index
-        g.put(addr,item|(500<<16))
-        positions[item]=addr
-        assert g.run(0x199048,box,item)==500,item
-    return positions
+    for item in NATIVE_MATERIALS:
+        assert g.run(g.get(itm + 4), item) and not g.run(check, item), item
+    print('ItemRegistry: 8 drops, quest medicine and 11 native ingredients.', flush=True)
+    return Stock(g, pouch, box, locked)
 
 def main():
+    if not __debug__:
+        raise SystemExit('Run without -O so every debit is checked')
     cli=parser(__doc__,'native','sdk')
     cli.add_argument('--elf',type=Path,default=ROOT/'research/mhgu/main.elf')
     cli.add_argument('--from-kind',type=int,default=0)
@@ -158,9 +198,9 @@ def main():
     for line in (0, 2):
         for extended in (False, True):
             passed += trade(args, line, extended)
-    print(f'{passed} forges and {2*passed} upgrades passed.')
     if args.from_kind==0:
         assert passed==34
+    print(f'{passed} forges and {2*passed} upgrades passed.')
 
 
 def check_existing(before, after, added):
@@ -184,22 +224,22 @@ def trade(args, line, extended, *, sample=None):
     labels={k: (roster[16700+k][1]['name'],roster[16740+k][1]['name'],roster[16720+k][1]['name'])
             for k,_ in roster.values()}
     roster={i:(k,w) for i,(k,w) in roster.items() if (i-16700)//20 == line and (k>=16) == extended and k>=args.from_kind}
-    positions=supplies(g,args.native)
+    stock=supplies(g,args.native)
     out=g.alloc(8)
     instance=g.get(api+16)
     wallet=g.get(0x1897F78)+36
     order=[0,7,1,11,2,12,3,9,8,14,13,6,4,10]
-    def inventory():
-        return {k:g.half(addr+2) for k,addr in positions.items()}
     def paid(ident,step,cost,before,recipe):
         assert g.run(instance,ident_id,out) and (g.half(out+4),g.half(out+6))==(ident,step), (
             ident,step,bytes(g.cpu.mem_read(out,8)),shop.rows,bytes(g.cpu.mem_read(shop.owner+4,4)),g.logs[-3:])
-        used=inventory()
-        diff={k:before[k]-used[k] for k in before if used[k]!=before[k]}
-        assert diff==dict(recipe['materials']),(ident,step,diff,recipe)
+        used=stock.inventory()
+        assert len(recipe['materials']) == len(dict(recipe['materials'])) == 4
+        before.subtract(dict(recipe['materials']))
+        assert used==before,(ident,step,before,used,recipe)
         base=roster[ident][1]['price']
         fee=(base+base//2,2*base,3*base)[step]
         assert cost-g.get(wallet)==fee,(ident,step,cost,g.get(wallet),fee)
+        print(f'{ident} Lv{step+1} paid {fee}z {recipe["materials"]}', flush=True)
     for ident,(kind,w) in roster.items():
         g.files[SAVE]=sample if sample else character_save({})
         baseline=json.loads(g.files[SAVE])
@@ -207,6 +247,7 @@ def trade(args, line, extended, *, sample=None):
         ident_id=box.get('next_id',1)
         select_character(g,0)
         assert not g.run(instance,ident_id,out)
+        stock.reset()
         shop=Facility(g,True)
         shop.connect()
         if kind<15:
@@ -223,7 +264,8 @@ def trade(args, line, extended, *, sample=None):
         target=next((index for index,name in shop.rows.items() if name==w['name']),None)
         assert target is not None,(ident,shop.rows)
         for _ in range(target):shop.press(DOWN)
-        old,stocks=g.get(wallet),inventory()
+        old,stocks=g.get(wallet),stock.inventory()
+        layout=stock.snapshot()
         if ident in (16700,16716,16740,16756):
             shop.press(A)
             shop.press(B)
@@ -231,23 +273,33 @@ def trade(args, line, extended, *, sample=None):
             if g.cpu.mem_read(shop.owner+4,2)==bytes((3,14)):
                 shop.press(A)
             assert g.cpu.mem_read(shop.owner+4,2)==bytes((3,0))
-            assert g.get(wallet)==old and inventory()==stocks
+            assert g.get(wallet)==old and stock.snapshot()==layout
             assert not g.run(instance,ident_id,out)
             print(f'{ident} cancelled: no debit, no instance',flush=True)
         if ident in (16700,16716):
-            # Recheck a changing box at confirmation. A shortfall must neither
-            # debit other materials or cash nor create a partial instance.
+            # A missing native ingredient must abort just like a custom one.
+            materials=w['forge_recipe']['materials']
+            for item,need in materials:
+                shop.press(A)
+                stock.short(item,need)
+                short=stock.snapshot()
+                shop.press(A)
+                assert g.get(wallet)==old and stock.snapshot()==short
+                assert not g.run(instance,ident_id,out)
+                stock.reset()
+            # Force the final native debit to fail. The SDK must restore both
+            # inventories, including the first custom ingredient's pouch slot.
             shop.press(A)
-            g.put(positions[34893],34893|(2<<16))
-            short=inventory()
+            stock.locked.add(materials[-1][0])
             shop.press(A)
-            assert g.get(wallet)==old and inventory()==short
+            stock.locked.clear()
+            assert g.get(wallet)==old and stock.snapshot()==layout
             assert not g.run(instance,ident_id,out)
-            g.put(positions[34893],34893|(stocks[34893]<<16))
-            print(f'{ident} insufficient iron at confirmation: no debit, no instance',flush=True)
+            print(f'{ident} four shortfalls and locked final ingredient: no debit, no instance',flush=True)
         shop.press(A)
         shop.press(A)
         paid(ident,0,old,stocks,w['forge_recipe'])
+        assert stock.inventory()[IRON] == 81 - w['forge_recipe']['materials'][0][1]
         shop.answer_equip(False)
         shop.press(B)
         shop.press(B)
@@ -282,7 +334,7 @@ def trade(args, line, extended, *, sample=None):
             shop.press(RIGHT if col else LEFT, repeat=True)
             assert bytes(g.cpu.mem_read(pos, 2)) == bytes((col, row)) and g.half(pos + 4) == page
         for i in range(2):
-            old,stocks=g.get(wallet),inventory()
+            old,stocks=g.get(wallet),stock.inventory()
             # GU shows a separate kinsect/weapon choice on the first glaive upgrade.
             keys=(A,A,A,A,0) if kind==13 and not i else (A,A,A,0)
             for key in keys:

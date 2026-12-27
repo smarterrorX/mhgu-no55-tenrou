@@ -36,7 +36,9 @@ if ($LASTEXITCODE -ne 0) { throw "预演失败，请检查提示中的路径和�
 
 成功时记录 `candidate`、`review_tree` 和 `player_tree`。逐项检查 `shared` 中共同改动的文件。目标的 SDK、工具链、资源、编号、授权和运行时行为仍需另外审查。预演不执行目标仓库的程序，不替代编译和联机测试。已通过的一个例子见[兼容记录](VALIDATION.md#剑王上游更新预演)。
 
-## 11.9.7 玩家与审查路径
+## 11.9.8 玩家与审查路径
+
+工房继续使用通用交易入口。构建时启用 `DUREMUDIRA_GEAR=1` 并传入配套资源，按[工房文档](plugins/em114-duremudira/docs/weapons.md)核对 17 张武器表。单独运行 [verify_quest.py](plugins/em114-duremudira/tests/verify_quest.py) 检查两栏报酬，再在每一套 SDK 上用同一成品运行 [verify_carve.py](plugins/em114-duremudira/tests/verify_carve.py)、[verify_forge.py](plugins/em114-duremudira/tests/verify_forge.py) 和 [verify_legacy.py](plugins/em114-duremudira/tests/verify_legacy.py)。实际联机另看各端报酬选择、领取记录、回城重读和真实库存变化。
 
 导出后将地图 m74 与任务 `required_map` 一起核对。先编译地图目标，再编译怪物，另跑两种大森林和天廊的注册顺序。m71 单独存在时，雷番任务应保持不可用。共用粒子调用需要 `crates/mhgu-sdk/src/particle.rs` 中的同步批处理接口，不能单独在未提供该接口的旧源码上构建内容插件。
 

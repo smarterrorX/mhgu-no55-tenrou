@@ -1,8 +1,8 @@
 diff --git a/plugins/em114-duremudira/README.md b/plugins/em114-duremudira/README.md
-index 2b91af29582e67c64980168b5abfdbc1a627e3c0..040abfb2395e3ba4d01d01223f0daa036b5cc9d5 100644
+index f30245baab871c3752ca7c69119084ca66cefddb..dea194a03a2407d619bdaf1c09c8b5cbfc7b730c 100644
 --- a/plugins/em114-duremudira/README.md
 +++ b/plugins/em114-duremudira/README.md
-@@ -2,7 +2,7 @@
+@@ -4,7 +4,7 @@
  
  11.9.7-R11 的 LTS1 发行版更新了[三档任务的名称、委托人和描述](docs/quest.md#任务文本与房主体力)。编号、解锁进度、接取条件和任务数值均不变。
  
@@ -11,6 +11,15 @@ index 2b91af29582e67c64980168b5abfdbc1a627e3c0..040abfb2395e3ba4d01d01223f0daa03
  
  11.9.6 维护线沿用 11.9.5 工房、报酬、存档和联机协议。修订降落和击晕回环。近战与弓采用双属性，轻重弩以弹种为准。详情见[装备排版](docs/panel.md)和[发射对照](docs/ammunition.md)。
  
+@@ -51,6 +51,8 @@ python3 plugins/em114-duremudira/tests/verify_access.py "$nx" \
+ python3 plugins/frontier-maps/tests/verify_tenrou.py --replay
+ ```
+ 
++上面是合并地图的构建方式。如与已安装的古迹等地图共存，发行包使用独立天廊。构建时给 `plugins/frontier-maps/package.py` 增加 `--tenrou-only`，取 `dist/frontier-tenrou` 的 `frontier_tenrou.nro` 和对应资源。旧 `frontier_maps.nro` 若已经注册天廊，则先恢复只含原有地图的版本，不能同时注册两次。
++
+ 单独测试启用 Forge、SDK、`plugins/frontier-maps/dist/frontier-maps` 和 `plugins/em114-duremudira/dist/em114-duremudira`。更新怪物可只传 `--include-duremudira`。未安装地图或只有古迹时，任务保持锁定。新装时建议同时附带地图，打包器与验收脚本使用相同参数。
+ 
+ ```sh
 diff --git a/plugins/em114-duremudira/docs/panel.md b/plugins/em114-duremudira/docs/panel.md
 index 0654760cf652dc6873e1ded657a182b3d7b7cf4c..a3247584e97de40b71e290a589e02df99e31dd50 100644
 --- a/plugins/em114-duremudira/docs/panel.md
@@ -32,24 +41,30 @@ index 0654760cf652dc6873e1ded657a182b3d7b7cf4c..a3247584e97de40b71e290a589e02df9
  
  1. 用同一套隔离角色分别在工坊、小窗升级比较、装备箱上下两栏、配装预览和联机同伴查看页取样。先拍白皇冰与苍皇冰，再拍原生正防御长枪，最后回到原武器。
 diff --git a/plugins/em114-duremudira/docs/weapons.md b/plugins/em114-duremudira/docs/weapons.md
-index b4ede9da8462cd1a6e5b0e7bdadc44b19fe0d8c6..008b82d73810d1eac4955861b736b0e63488f82c 100644
+index 80aae2652f023bfd8071e1f4360a6a2a2ef2c80c..6505e2d6ea9d80574597d4affef53ff09e94273f 100644
 --- a/plugins/em114-duremudira/docs/weapons.md
 +++ b/plugins/em114-duremudira/docs/weapons.md
-@@ -41,7 +41,11 @@ GU `176AD0` 可以在同一次接触上扣元素伤害并将异常送到 `9D8B4`
+@@ -1,6 +1,6 @@
+ # 天廊工房
+ 
+-[17 类武器](../weapon)各有两把可生产武器。除轻重弩外，白皇冰使用冰属性，苍皇冰使用雷属性。两者在符合条件的直接命中时另有机会累积毒。大剑等十四类用 GU 的武器类型，磁斩锤、穿龙棍、爆速斧还需要对应控制器。所有路线最高三级。R11 是表数据标记，战斗插件版本另见发行说明。34 条在售路线和 17 条旧档路线的装备表均填写 `rarity: 11`，各级共用。制作与强化的材料、解锁条件、孔位、模型和攻击力保持不变。旧档无需卖出、重做或转换。
++[17 类武器](../weapon)各有两把可生产武器。除轻重弩外，白皇冰使用冰属性，苍皇冰使用雷属性。两者在符合条件的直接命中时另有机会累积毒。大剑等十四类用 GU 的武器类型，磁斩锤、穿龙棍、爆速斧还需要对应控制器。所有路线最高三级。R11 是表数据标记，战斗插件版本另见发行说明。34 条可生产路线和 17 条保留路线均为稀有度 11。11.9.8 更新了生产和强化材料，保留装备编号、原有等级、孔位、模型、属性、攻击力与炮击等级。旧档无需卖出、重做或转换。
+ 
+ SDK 的装备清单按 1 起算。图标和部分列表在读取时减一得到颜色索引 10。工房与旧档先按编号核对等级和孔位，再看稀有度。仅凭图标颜色无法判断强度和升级是否正确。装备编号、级别和装饰品属于存档，模型归档只决定外观。
+ 
+@@ -41,7 +41,9 @@ GU `176AD0` 可以在同一次接触上扣元素伤害并将异常送到 `9D8B4`
  
  武器原始数值、角色技能结算和实际命中分开验证。属性攻击、冰属性攻击、雷属性攻击继续使用 GU 计算。会心击【属性】只应用元素表。会心击【特殊】在会心命中后按 GU 异常倍率 1.20 结算，不借用物理超会心。双剑的原生异常手按原生通道处理，不重复附毒。
  
--工坊和未装备预览显示基础值。审查版使用 GU 提供的攻击与异常计算，已带原生异常的弹、瓶和副手不再补毒。外部技能和独立武器的后绘制适配留在玩家差异中。扩展武器的跨端扣血另验。\n\n## 素材与升级
+-工坊和未装备预览显示基础值。审查版使用 GU 提供的攻击与异常计算，已带原生异常的弹、瓶和副手不再补毒。外部技能和独立武器的后绘制适配留在玩家差异中。扩展武器的跨端扣血另验。
 +安装匹配的 Adam 战斗与技能组件时，缺原生副栏的近战和弓在一次属性计算期间临时提供毒基值。只读取角色当前栏位有效的 FSK1 怪奇设置，不写入。计算后清掉借用栏位，不改武器记录或联机载体。技能处理后的毒不再重复计算异常强化、猫饭或笛。已带原生异常的弹、瓶和副手不再补毒。未识别的组件或无效角色记录不能强制积毒。怪奇对已中毒目标的额外追击需要独立验证，不通过伪造接触位触发。
 +
 +工坊和未装备预览显示基础值。任务中已装备的番人武器使用角色的实际攻击及生效毒量。独立武器如由外部控制器后绘制，则尝试 WDD1 通知。原生能力值页没有额外字段时，补充毒量请看装备详情。扩展武器的跨端扣血另验。
-+
-+## 素材与升级
  
- [任务](../quest.json)第一组首格为鬼冻铁 15 个，[第二组](../quest_rewards.json)的首格按难度固定 5 个阶段材料。三步配方分别消耗下列材料，其他辅料按武器而异。每把升满共需鬼冻铁 25 个。加强药剂只在任务内使用。
+ ## 素材与升级
  
 diff --git a/plugins/em114-duremudira/src/actor.rs b/plugins/em114-duremudira/src/actor.rs
-index 5c0dceabb486d8926557e3e3dc61cce1754b192e..ca3f2317c3dd4b47bb3f95bbbc694f4e834d60ce 100644
+index f0c0603fb3679e17d5bae7a796ff0cdf79c9f33e..3fd85c0c79d1ffaaa7ad459a1cf1e76ec448c7ff 100644
 --- a/plugins/em114-duremudira/src/actor.rs
 +++ b/plugins/em114-duremudira/src/actor.rs
 @@ -2,6 +2,7 @@

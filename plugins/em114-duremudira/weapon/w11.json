@@ -9,15 +9,15 @@
       "price": 9600,
       "archive": "arc\\frontier\\no55\\t16711",
       "model": "weapon\\frontier\\no55\\t16711",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21408, 2]]},
+      "forge_recipe": {"materials": [[34893, 12], [31468, 2], [409, 4], [442, 2]]},
       "offhand_model": "weapon\\frontier\\no55\\t16711_off",
       "sound_request": 0,
       "element": 5,
       "element2": 6,
       "final_name": "白皇冰双剑【绝】",
       "levels": [
-        {"attack": 127, "affinity": 10, "slots": 0, "element_value": 26, "element_value2": 9, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26754, 3], [31662, 1]]}},
-        {"attack": 220, "affinity": 10, "slots": 1, "element_value": 39, "element_value2": 13, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
+        {"attack": 127, "affinity": 10, "slots": 0, "element_value": 26, "element_value2": 9, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 18], [31662, 3], [414, 6], [442, 3]]}},
+        {"attack": 220, "affinity": 10, "slots": 1, "element_value": 39, "element_value2": 13, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 27], [31466, 1], [416, 8], [419, 4]]}},
         {"attack": 336, "affinity": 10, "slots": 2, "element_value": 52, "element_value2": 17, "sharpness_type": 129, "sharpness_level": 10}
       ]
     },
@@ -34,8 +34,8 @@
       "element": 6,
       "final_name": "冥毒双剑【双星・绝】",
       "levels": [
-        {"attack": 127, "affinity": 10, "slots": 0, "element_value": 20, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [25324, 3], [31467, 1]]}},
-        {"attack": 220, "affinity": 10, "slots": 1, "element_value": 29, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [26753, 2], [31466, 1]]}},
+        {"attack": 127, "affinity": 10, "slots": 0, "element_value": 20, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 18], [31469, 3], [415, 6], [442, 3]]}},
+        {"attack": 220, "affinity": 10, "slots": 1, "element_value": 29, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 27], [31466, 1], [416, 8], [444, 4]]}},
         {"attack": 336, "affinity": 10, "slots": 2, "element_value": 38, "sharpness_type": 129, "sharpness_level": 10}
       ]
     },
@@ -47,15 +47,15 @@
       "price": 10000,
       "archive": "arc\\frontier\\no55\\t16751",
       "model": "weapon\\frontier\\no55\\t16751",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [26754, 2]]},
+      "forge_recipe": {"materials": [[34893, 12], [31467, 2], [413, 4], [418, 2]]},
       "offhand_model": "weapon\\frontier\\no55\\t16751_off",
       "sound_request": 0,
       "element": 3,
       "element2": 6,
       "final_name": "苍皇冰双剑【绝】",
       "levels": [
-        {"attack": 127, "affinity": 10, "slots": 0, "element_value": 26, "element_value2": 9, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26759, 3], [31469, 1]]}},
-        {"attack": 220, "affinity": 10, "slots": 1, "element_value": 39, "element_value2": 13, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
+        {"attack": 127, "affinity": 10, "slots": 0, "element_value": 26, "element_value2": 9, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 18], [31469, 3], [415, 6], [442, 3]]}},
+        {"attack": 220, "affinity": 10, "slots": 1, "element_value": 39, "element_value2": 13, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 27], [31466, 1], [416, 8], [444, 4]]}},
         {"attack": 336, "affinity": 10, "slots": 2, "element_value": 52, "element_value2": 17, "sharpness_type": 129, "sharpness_level": 10}
       ]
     }

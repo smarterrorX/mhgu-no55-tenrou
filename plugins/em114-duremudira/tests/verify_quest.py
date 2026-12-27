@@ -16,7 +16,10 @@ MANIFEST = "table/quest/duremudira.json"
 
 def validate(native, config, base_hp, nan):
     entries = json.loads((native / MANIFEST).read_bytes())
-    assert len(config["main_rewards"]) == 12 and config["quests"] == entries
+    assert len(config["main_rewards"]) == 9 and config["quests"] == entries
+    primary = [r["item"] for r in config["main_rewards"]]
+    assert primary[0] == primary[-1] == 34893 and len(set(primary[:-1])) == 8
+    assert set(primary) == material_ids((PLUGIN / "materials.json").read_bytes()) - {30674}
     return [inspect(native, base_hp, nan, entry, tier)
             for entry, tier in zip(entries, TIERS, strict=True)]
 
@@ -54,23 +57,30 @@ def inspect(native, base_hp, nan, entry, tier):
     names = [qdl[p:p+16].split(b"\0")[0].decode("ascii") for p in range(12, len(qdl), 20)]
     assert names[:5] == ["b_m74em114_00"] + ["b_m00em000_00"] * 4
     lanes = [f"rem_{i}{number % 100000:05d}" for i in (7, 8, 9)]
-    assert names[8:14] == [*lanes, "rem_000000", lanes[0], f"supp_{number}"]
+    assert len(qdl) == 308
+    assert names[8:14] == [*lanes, "rem_000000", "rem_000000", f"supp_{number}"]
     assert resources[rf"quest\supp\supp_{number}"] == struct.pack("<fI", 1., 1) + bytes(160)
     assert set(names[:14]) <= {n.split("\\")[-1] for n in resources}
     spawn = resources[r"quest\boss\setEmMain\b_m74em114_00"]
     assert struct.unpack_from("<I4x3f", spawn, 12) == (1, -114., 10000., -257.)
     rem = {n.split("\\")[-1]: data for n, data in resources.items() if n.startswith("quest\\rem\\")}
     assert set(rem) == set(names[8:13])
-    rewards = set()
-    for lane, first in zip(lanes[:2], [(34893, 15), ((21426, 21411, 21402)[number - 11010015], 5)], strict=True):
+    empty = struct.pack("<fI", 1., 1) + bytes(176)
+    assert all(rem[link] == empty for link in names[10:13])
+    rank = number - 11010015
+    gu = ((409, 408, 413, 418, 442), (415, 414, 418, 442, 443), (417, 415, 416, 419, 444))[rank]
+    wanted = [
+        [(34893, 15, 1), (31468, 1, 23), (31467, 1, 19), (31469, 1, 16), (31662, 1, 14),
+         (31661, 1, 12), (31465, 1, 10), (31466, 1, 4), (34893, rank + 18, 1)],
+        [(gu[0], 5, 20)] + [(item, (2 + rank if item < 418 else min(2, rank + 1)), 20)
+                             for item in gu[1:]],
+    ]
+    for lane, expected in zip(lanes[:2], wanted, strict=True):
         data = rem[lane]
-        assert data[8:10] == bytes((1, 12 if lane == lanes[0] else 9))
+        assert data[8:10] == bytes((1, len(expected)))
         rows = [struct.unpack_from("<HBB", data, 24 + 4 * i) for i in range(data[9])]
-        assert rows[0][:2] == first and sum(w for _, _, w in rows) == 100
-        rewards.update(x for x, _, _ in rows)
-    assert len(rewards) == 21 and rewards.isdisjoint({30674, 21321, 31466})
-    assert rewards & {21426, 21411, 21402} == {first[0]}
-    assert all(rem[k] == struct.pack("<fI", 1., 1) + bytes(176) for k in (lanes[2], "rem_000000"))
+        assert rows == expected and sum(w for _, _, w in rows) == 100
+        assert struct.unpack_from("<I", data, 24 + 4 * len(rows))[0] == 0xff000000
     for lang in ("eng", "fre", "ger", "ita", "spa", "chS", "chT"):
         label = f"{number}_{lang}"
         assert (label.encode("ascii") + b"\0") in ext
@@ -99,8 +109,8 @@ def main():
     base_hp = actor.profile["combat"]["base_hp"]
     ids = material_ids((PLUGIN / "materials.json").read_bytes())
     materials = ids - {30674}  # the supply-only medicine is never a reward
-    assert len(materials) == 30 and 30674 in ids
-    assert {31466, 34893} <= materials and 21321 not in ids
+    assert materials == {34893, 31465, 31466, 31467, 31468, 31469, 31661, 31662}
+    assert 30674 in ids
     quests, manifest = quest_data(config, actor.species, icon, 74, ids)
     nan = difficulty_table(original)
     with TemporaryDirectory() as directory:
@@ -113,6 +123,7 @@ def main():
               f"empty initial supplies, {len(materials)} registered materials, zero zenny, all REMs and 7 locales.")
     if args.native:
         assert validate(args.native, config, base_hp, nan) == expected
+        assert (args.native / "table/item/duremudira.json").read_bytes() == (PLUGIN / "materials.json").read_bytes()
         tex = args.native / "GUI/frontier/species/em114_00.tex"
         assert tex.read_bytes()[:4] == b"TEX\0"
         tune = read_member(args.native / "arc/enemy/em114_00.arc", r"enemy\data\em114_00_dttune", 0x48E8AC29)

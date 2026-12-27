@@ -1,13 +1,23 @@
 {
-  "tier": {"11010015": 21426, "11010016": 21411, "11010017": 21402},
-  "second": [
-    {"item": 21408, "quantity": 5, "weight": 11},
-    {"item": 21405, "quantity": 5, "weight": 11},
-    {"item": 21417, "quantity": 5, "weight": 11},
-    {"item": 21090, "quantity": 5, "weight": 11},
-    {"item": 21386, "quantity": 5, "weight": 11},
-    {"item": 26753, "quantity": 5, "weight": 11},
-    {"item": 26754, "quantity": 5, "weight": 11},
-    {"item": 26755, "quantity": 5, "weight": 11}
+  "11010015": [
+    {"item": 409, "quantity": 5, "weight": 20},
+    {"item": 408, "quantity": 2, "weight": 20},
+    {"item": 413, "quantity": 2, "weight": 20},
+    {"item": 418, "quantity": 1, "weight": 20},
+    {"item": 442, "quantity": 1, "weight": 20}
+  ],
+  "11010016": [
+    {"item": 415, "quantity": 5, "weight": 20},
+    {"item": 414, "quantity": 3, "weight": 20},
+    {"item": 418, "quantity": 2, "weight": 20},
+    {"item": 442, "quantity": 2, "weight": 20},
+    {"item": 443, "quantity": 2, "weight": 20}
+  ],
+  "11010017": [
+    {"item": 417, "quantity": 5, "weight": 20},
+    {"item": 415, "quantity": 4, "weight": 20},
+    {"item": 416, "quantity": 4, "weight": 20},
+    {"item": 419, "quantity": 2, "weight": 20},
+    {"item": 444, "quantity": 2, "weight": 20}
   ]
 }

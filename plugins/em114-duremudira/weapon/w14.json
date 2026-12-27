@@ -10,14 +10,14 @@
       "price": 9600,
       "archive": "arc\\frontier\\no55\\t16714",
       "model": "weapon\\frontier\\no55\\t16714",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21090, 2]]},
+      "forge_recipe": {"materials": [[34893, 12], [31467, 2], [413, 4], [418, 2]]},
       "offhand_model": "weapon\\frontier\\no55\\t16714_off",
       "sound_request": 80,
       "element": 5,
       "bin_type": 0,
       "levels": [
-        {"attack": 149, "affinity": 5, "slots": 0, "element_value": 29, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21421, 3], [31468, 1]]}},
-        {"attack": 242, "affinity": 5, "slots": 0, "element_value": 44, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
+        {"attack": 149, "affinity": 5, "slots": 0, "element_value": 29, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 18], [31661, 3], [414, 6], [443, 3]]}},
+        {"attack": 242, "affinity": 5, "slots": 0, "element_value": 44, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 27], [31466, 1], [417, 8], [444, 4]]}},
         {"attack": 358, "affinity": 5, "slots": 1, "element_value": 59, "sharpness_type": 129, "sharpness_level": 10}
       ]
     },
@@ -35,8 +35,8 @@
       "bin_type": 0,
       "final_name": "冥毒盾斧【夜卫・绝】",
       "levels": [
-        {"attack": 149, "affinity": 5, "slots": 0, "element_value": 22, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21362, 3], [31661, 1]]}},
-        {"attack": 242, "affinity": 5, "slots": 0, "element_value": 32, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [26753, 2], [31466, 1]]}},
+        {"attack": 149, "affinity": 5, "slots": 0, "element_value": 22, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 18], [31465, 3], [415, 6], [443, 3]]}},
+        {"attack": 242, "affinity": 5, "slots": 0, "element_value": 32, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 27], [31466, 1], [416, 8], [419, 4]]}},
         {"attack": 358, "affinity": 5, "slots": 1, "element_value": 42, "sharpness_type": 129, "sharpness_level": 10}
       ]
     },
@@ -48,15 +48,15 @@
       "price": 10000,
       "archive": "arc\\frontier\\no55\\t16754",
       "model": "weapon\\frontier\\no55\\t16754",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21421, 2]]},
+      "forge_recipe": {"materials": [[34893, 12], [31468, 2], [409, 4], [418, 2]]},
       "offhand_model": "weapon\\frontier\\no55\\t16754_off",
       "sound_request": 80,
       "element": 3,
       "bin_type": 0,
       "final_name": "苍皇冰盾斧【绝】",
       "levels": [
-        {"attack": 149, "affinity": 5, "slots": 0, "element_value": 29, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21408, 3], [31465, 1]]}},
-        {"attack": 242, "affinity": 5, "slots": 0, "element_value": 44, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
+        {"attack": 149, "affinity": 5, "slots": 0, "element_value": 29, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 18], [31465, 3], [415, 6], [443, 3]]}},
+        {"attack": 242, "affinity": 5, "slots": 0, "element_value": 44, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 27], [31466, 1], [416, 8], [419, 4]]}},
         {"attack": 358, "affinity": 5, "slots": 1, "element_value": 59, "sharpness_type": 129, "sharpness_level": 10}
       ]
     }

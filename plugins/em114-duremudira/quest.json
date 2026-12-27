@@ -1,17 +1,14 @@
 {
   "main_rewards": [
-    {"item": 34893, "quantity": 15, "weight": 8},
-    {"item": 21418, "quantity": 3, "weight": 8},
-    {"item": 21421, "quantity": 3, "weight": 8},
-    {"item": 21412, "quantity": 3, "weight": 8},
-    {"item": 25324, "quantity": 5, "weight": 8},
-    {"item": 21272, "quantity": 5, "weight": 8},
-    {"item": 25747, "quantity": 5, "weight": 8},
-    {"item": 21362, "quantity": 5, "weight": 8},
-    {"item": 26758, "quantity": 10, "weight": 9},
-    {"item": 26759, "quantity": 10, "weight": 9},
-    {"item": 26756, "quantity": 15, "weight": 9},
-    {"item": 26757, "quantity": 15, "weight": 9}
+    {"item": 34893, "quantity": 15, "weight": 1},
+    {"item": 31468, "quantity": 1, "weight": 23},
+    {"item": 31467, "quantity": 1, "weight": 19},
+    {"item": 31469, "quantity": 1, "weight": 16},
+    {"item": 31662, "quantity": 1, "weight": 14},
+    {"item": 31661, "quantity": 1, "weight": 12},
+    {"item": 31465, "quantity": 1, "weight": 10},
+    {"item": 31466, "quantity": 1, "weight": 4},
+    {"item": 34893, "quantity": 18, "weight": 1}
   ],
   "quests": [
     {

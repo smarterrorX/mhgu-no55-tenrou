@@ -10,13 +10,13 @@
       "price": 9600,
       "archive": "arc\\frontier\\no55\\t16713",
       "model": "weapon\\frontier\\no55\\t16713",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21417, 2]]},
+      "forge_recipe": {"materials": [[34893, 12], [31468, 2], [409, 4], [418, 2]]},
       "sound_request": 84,
       "element": 5,
       "insect_type": 1,
       "levels": [
-        {"attack": 138, "affinity": 15, "slots": 0, "element_value": 27, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21418, 3], [31467, 1]]}},
-        {"attack": 231, "affinity": 15, "slots": 0, "element_value": 42, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
+        {"attack": 138, "affinity": 15, "slots": 0, "element_value": 27, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 18], [31469, 3], [415, 6], [442, 3]]}},
+        {"attack": 231, "affinity": 15, "slots": 0, "element_value": 42, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 27], [31466, 1], [416, 8], [419, 4]]}},
         {"attack": 347, "affinity": 15, "slots": 1, "element_value": 57, "sharpness_type": 129, "sharpness_level": 10}
       ]
     },
@@ -33,8 +33,8 @@
       "insect_type": 1,
       "final_name": "冥毒棍【逐云・绝】",
       "levels": [
-        {"attack": 138, "affinity": 15, "slots": 0, "element_value": 21, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [25747, 3], [31469, 1]]}},
-        {"attack": 231, "affinity": 15, "slots": 0, "element_value": 31, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [26753, 2], [31466, 1]]}},
+        {"attack": 138, "affinity": 15, "slots": 0, "element_value": 21, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 18], [31662, 3], [414, 6], [443, 3]]}},
+        {"attack": 231, "affinity": 15, "slots": 0, "element_value": 31, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 27], [31466, 1], [417, 8], [419, 4]]}},
         {"attack": 347, "affinity": 15, "slots": 1, "element_value": 41, "sharpness_type": 129, "sharpness_level": 10}
       ]
     },
@@ -46,14 +46,14 @@
       "price": 10000,
       "archive": "arc\\frontier\\no55\\t16753",
       "model": "weapon\\frontier\\no55\\t16753",
-      "forge_recipe": {"materials": [[34893, 5], [21426, 2], [21418, 2]]},
+      "forge_recipe": {"materials": [[34893, 12], [31467, 2], [413, 4], [442, 2]]},
       "sound_request": 84,
       "element": 3,
       "insect_type": 1,
       "final_name": "苍皇冰操虫棍【绝】",
       "levels": [
-        {"attack": 138, "affinity": 15, "slots": 0, "element_value": 27, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26757, 3], [31662, 1]]}},
-        {"attack": 231, "affinity": 15, "slots": 0, "element_value": 42, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
+        {"attack": 138, "affinity": 15, "slots": 0, "element_value": 27, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 18], [31662, 3], [414, 6], [443, 3]]}},
+        {"attack": 231, "affinity": 15, "slots": 0, "element_value": 42, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 27], [31466, 1], [417, 8], [419, 4]]}},
         {"attack": 347, "affinity": 15, "slots": 1, "element_value": 57, "sharpness_type": 129, "sharpness_level": 10}
       ]
     }

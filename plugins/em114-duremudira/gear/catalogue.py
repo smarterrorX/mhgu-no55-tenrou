@@ -12,7 +12,17 @@ SOURCES = {
 }
 SKINS = {k + offset: stem for k, stem in SOURCES.items() for offset in (0, 40)}
 EFFECT = "极傲的侵灭：坏毒侵蚀，身崩魂灭！\n攻击将会提高怪物的受击伤害，\n最高5次累计"
-TIER = (21426, 21411, 21402)
+# One iron stack, one other No.55 drop, a GU bone and a GU elder item.
+# Only the first two slots belong to this plugin.
+IRON = 34893
+BLUE = 31466
+TIERS = (
+    ((12, 2, 4, 2), {31467, 31468}, {409, 413}, {418, 442}),
+    ((18, 3, 6, 3), {31465, 31469, 31661, 31662}, {414, 415}, {442, 443}),
+    ((27, 1, 8, 4), {BLUE}, {416, 417}, {419, 444}),
+)
+DROPS = {IRON}.union(*(tier[1] for tier in TIERS))
+NATIVE_MATERIALS = set().union(*(group for tier in TIERS for group in tier[2:]))
 HANDS = {1, 3, 7, 9, 10, 11, 14, 17}
 MODEL = r"weapon\frontier\no55\t"
 ARCHIVE = r"arc\frontier\no55\t"
@@ -30,22 +40,62 @@ def tables():
         yield kind, path, f"table/equipment/weapon/w{kind:02}/no55.json"
 
 
+def validate_materials(native):
+    """The eight drops and medicine are local. GU supplies the other eleven IDs."""
+    source = (ROOT / "materials.json").read_bytes()
+    registered = [v["id"] for v in json.loads(source)["items"]]
+    if (len(registered) != len(DROPS) + 1 or set(registered) != DROPS | {30674}
+            or (native / "table/item/duremudira.json").read_bytes() != source):
+        raise ValueError("Expected the eight No.55 drops and the quest-only medicine")
+
+
+def recipe_items(kind, data):
+    """Validate the same populated WTR3 rows at assembly and in menu tests."""
+    family = data["equipments"]
+    if data["weapon"] != kind or [w["id"] for w in family] != [16700 + kind + n for n in (0, 20, 40)]:
+        raise ValueError(f"Incomplete weapon family {kind}")
+    used = set()
+    for index, weapon in enumerate(family):
+        ident = weapon["id"]
+        levels = weapon["levels"]
+        legacy = index == 1
+        if (len(levels) != 3 or ("forge_recipe" in weapon) == legacy
+                or "upgrade_recipe" in levels[-1] or any("upgrade_points" in lv for lv in levels)):
+            raise ValueError(f"Unexpected transaction on {ident}")
+        # An upgrade recipe belongs to the level being left, not the one purchased.
+        steps = [weapon.get("forge_recipe"), *(lv.get("upgrade_recipe") for lv in levels[:2])]
+        for step, spec in enumerate(steps):
+            if legacy and step == 0:
+                continue
+            counts, drop, bone, elder = TIERS[step]
+            if not isinstance(spec, dict) or set(spec) != {"materials"}:
+                raise ValueError(f"Missing recipe for {ident} Lv{step + 1}")
+            slots = spec["materials"]
+            if len(slots) != 4 or any(
+                    type(item) is not int or type(number) is not int or item not in choices or number != count
+                    for (item, number), choices, count in zip(slots, ({IRON}, drop, bone, elder), counts, strict=True)):
+                raise ValueError(f"Invalid ingredients for {ident} Lv{step + 1}")
+            used.update(item for item, _ in slots)
+    for old, current in zip(family[1]["levels"][:2], family[2]["levels"][:2], strict=True):
+        if old["upgrade_recipe"] != current["upgrade_recipe"]:
+            raise ValueError(f"Retired upgrade cost differs from thunder route in {kind}")
+    return used
+
+
 def verify(native):
     """Check exact paths, both hand models, texture dependencies and tiers."""
     from frontier_quest import members
     validate_hands(members, native / 'arc/frontier/no55/hands.arc')
     mod, mrl, tex = 0x58A15856, 0x2749C8A8, 0x241F5DEB
-    known = {v["id"] for v in json.loads((ROOT / "materials.json").read_bytes())["items"]}
-    allowed = known - {30674}
+    validate_materials(native)
     consumed = set()
     found = set()
     for kind, src, relative in tables():
         raw = (native / relative).read_bytes()
         data = json.loads(raw)
-        if raw != src.read_bytes() or data["weapon"] != kind:
+        if raw != src.read_bytes():
             raise ValueError(f"Stale manifest {relative}")
-        if [e["id"] for e in data["equipments"]] != [16700 + kind + v for v in (0, 20, 40)]:
-            raise ValueError(f"Incomplete weapon family {kind}")
+        consumed.update(recipe_items(kind, data))
         distinct = set()
         for weapon in data["equipments"]:
             ident = weapon["id"]
@@ -59,11 +109,10 @@ def verify(native):
             primary = MODEL + str(view)
             model = [primary, primary + "_off"] if kind in HANDS else [primary]
             if ((view - 16700) not in SKINS or code in found or code % 20 != kind
-                    or ("forge_recipe" in weapon) == legacy or "derived_from" in weapon
+                    or "derived_from" in weapon
                     or weapon["archive"] != ARCHIVE + str(view)
                     or [weapon.get("model"), weapon.get("offhand_model")] != [model[0], next(iter(model[1:]), None)]
-                    or len(weapon["levels"]) != 3 or weapon.get("shop")
-                    or "upgrade_recipe" in weapon["levels"][2]):
+                    or weapon.get("shop")):
                 raise ValueError(f"Unexpected weapon {ident}")
             if not legacy and kind in (11, 16, 17, 18):
                 doses = [9, 13, 17] if kind in (11, 17) else [13, 18, 23]
@@ -95,17 +144,6 @@ def verify(native):
                     if not lvl["load_shell_count"][(18, 21, 17)[line]]:
                         raise ValueError(f"Missing specialised ammo on {ident}")
             found.add(code)
-            recipes = [weapon.get("forge_recipe"), *(r["upgrade_recipe"] for r in weapon["levels"][:2])]
-            for step, (need, recipe) in enumerate(zip((5, 8, 12), recipes, strict=True)):
-                if legacy and step == 0:
-                    continue
-                if recipe["materials"][0] != [34893, need]:
-                    raise ValueError(f"Unexpected iron cost on {ident}")
-                ids = dict(recipe["materials"])
-                if (len(ids) != len(recipe["materials"]) or set(ids) & set(TIER) != {TIER[step]}
-                        or ids.get(31466, 0) != int(step == 2)):
-                    raise ValueError(f"Wrong tier on {ident}, step {step}")
-                consumed.update(ids)
             if legacy:
                 continue
             arc = native / f"arc/frontier/no55/t{ident}.arc"
@@ -132,7 +170,7 @@ def verify(native):
                     raise ValueError(f"Texture not bound {name}")
         if len(distinct) != 2:
             raise ValueError(f"Reused primary draw in {kind}")
-    if consumed != allowed or found != {kind + i for kind in KINDS for i in (0, 20, 40)}:
+    if consumed != DROPS | NATIVE_MATERIALS or found != {kind + i for kind in KINDS for i in (0, 20, 40)}:
         raise ValueError("Unused material, unregistered ingredient or missing weapon")
 
 def validate_hands(members, arc):

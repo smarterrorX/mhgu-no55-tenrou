@@ -4,6 +4,7 @@ from struct import unpack_from
 
 from tenrou import TIERS, parser
 from frontier_quest import quest_messages
+from gear.catalogue import DROPS
 from quest import LOCALES, titles
 
 
@@ -80,7 +81,8 @@ def verify(romfs, native):
             # GU page 2 in the equipment menu does not wrap the description.
             lines = gear["details"].splitlines()
             assert len(lines) <= 3 and all(len(line) <= 16 for line in lines), (key, lines)
-    assert len(items) == 31 and len(seen) == 51
+    assert len(items) == 9 and {x["id"] for x in items} == DROPS | {30674}
+    assert len(seen) == 51
     verify_pages(romfs, native)
     print(f"chS GFD: {len(alphabet)} entries, {len(items)} items, {len(seen)} weapons. "
           "Checked 21 quest pages against their localized font tables.")

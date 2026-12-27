@@ -1,6 +1,7 @@
 //! The three Tenrou hunts. GU owns area changes, kill credit, rewards and network play.
 
 mod carve;
+mod rewards;
 pub(crate) mod stairs;
 pub(crate) mod supply;
 use core::sync::atomic::{AtomicU8, AtomicU32, Ordering};
@@ -55,6 +56,7 @@ unsafe fn start(quest: u32) -> u32 {
     crate::settings::begin_quest();
     supply::reset();
     stairs::reset();
+    rewards::reset();
     RETURN.store(0, Ordering::Relaxed);
     let result = original!(quest);
     if unsafe { zero_pay_hunt(quest) } {
@@ -394,6 +396,7 @@ pub fn install() {
     let base = forge::mem::text_addr();
     supply::install();
     carve::install();
+    rewards::install();
     forge::install_hook!(base, start);
     forge::install_hook!(base, reward);
     forge::install_hook!(base, selected_stack);

@@ -143,6 +143,7 @@
     "plugins/em114-duremudira/src/classic.rs",
     "plugins/em114-duremudira/src/encounter.rs",
     "plugins/em114-duremudira/src/encounter/carve.rs",
+    "plugins/em114-duremudira/src/encounter/rewards.rs",
     "plugins/em114-duremudira/src/encounter/stairs.rs",
     "plugins/em114-duremudira/src/encounter/supply.rs",
     "plugins/em114-duremudira/src/frost.rs",

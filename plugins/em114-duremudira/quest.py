@@ -187,17 +187,28 @@ def supplies(number, original):
     return data
 
 
-def second_rewards(number):
-    """GU guarantees the first item in each reward lane, even on a short roll."""
-    root = Path(__file__).resolve().parent
-    items = json.loads((root / "materials.json").read_bytes())["items"]
-    config = json.loads((root / "quest_rewards.json").read_bytes())
-    tier = config["tier"]
-    if (set(map(int, tier)) != set(RANKS) or len(set(tier.values())) != len(RANKS)
-            or set(tier.values()) & {row["item"] for row in config["second"]}):
-        raise ValueError("tier materials must be disjoint")
-    first = {"item": tier[str(number)], "quantity": 5, "weight": 12}
-    return reward_table([first, *config["second"]], {r["id"] for r in items if not r.get("supply")})
+def reward_lanes(number, main_rewards):
+    """Both resource rows and the inventory still use GU item IDs."""
+    groups = json.loads(Path(__file__).with_name("quest_rewards.json").read_bytes())
+    if set(map(int, groups)) != set(RANKS):
+        raise ValueError("missing Tenrou reward tier")
+    rank = list(RANKS).index(number)
+    main = bytearray(main_rewards)
+    # The last candidate combines extra iron with the guaranteed stack.
+    # It is an alternative, never an additional copy of the guarantee.
+    if main[8:10] != bytes((1, 9)) or struct.unpack_from("<HB", main, 56) != (34893, 18):
+        raise ValueError("unexpected Tenrou iron candidate")
+    main[58] += rank
+    # The last iron candidate replaces row zero. Every other item is
+    # unique, with the supply-only medicine excluded from both pools.
+    items = [struct.unpack_from("<H", main, 24 + i * 4)[0] for i in range(9)]
+    if (items[0] != items[-1] or len(set(items[:-1])) != 8 or 30674 in items
+            or struct.unpack_from("<HB", main, 24) != (34893, 15)):
+        raise ValueError("unexpected Tenrou reward IDs or iron guarantee")
+    native = groups[str(number)]
+    if len(native) != 5 or len({r["item"] for r in native}) != 5:
+        raise ValueError("expected five distinct GU supplies")
+    return main, reward_table(native, set())
 
 
 def prepare_quests(native, quests):
@@ -211,8 +222,9 @@ def prepare_quests(native, quests):
 def prepare_one(native, quest):
     source, before, after = RANKS[quest.target]
     empty = reward_table([], set())
-    if quest.source != source or struct.unpack_from("<HB", quest.main_rewards, 24) != (34893, 15):
-        raise ValueError("unexpected Duremudira template or missing Frostwrought Iron")
+    primary, secondary = reward_lanes(quest.target, quest.main_rewards)
+    if quest.source != source:
+        raise ValueError("unexpected Duremudira template")
     main, extra = (f"rem_{i}{quest.target % 100000:05d}" for i in (7, 8))
     dest = native / f"loc/arc/quest/q{quest.target}.arc"
     loose = native / f"loc/quest/questData/questData_{quest.target}.ext"
@@ -232,9 +244,14 @@ def prepare_one(native, quest):
     # and resource name, preserving GU's shared rem_530034 in other quests.
     old = b"rem_530034" if source == 11408 else b"rem_000000"
     qdl = link.read_bytes()
-    if qdl[232:243] != old + b"\0":
-        raise ValueError("unexpected additional reward link")
-    links = qdl.replace(old, b"rem_000000")
+    # The stock template aliases QDL[12] (subquest) to the first main
+    # lane. This hunt has no subquest. Do not inherit a second iron roll.
+    if (qdl[232:248] != old.ljust(16, b"\0")
+            or qdl[252:268] != main.encode("ascii").ljust(16, b"\0")):
+        raise ValueError("unexpected additional or subquest reward link")
+    empty_link = b"rem_000000".ljust(16, b"\0")
+    links = bytearray(qdl)
+    links[232:248] = links[252:268] = empty_link
     seen = set()
     cards = {}
 
@@ -264,9 +281,10 @@ def prepare_one(native, quest):
                 raise ValueError(f"unexpected reward lane {name}")
             if leaf == main:
                 seen.add("main")
+                return name, primary
             if leaf == extra:
                 seen.add("second")
-                return name, second_rewards(quest.target)
+                return name, secondary
         if kind not in (EXT, LINK):
             return None
         was, now = (original, updated) if kind == EXT else (qdl, links)

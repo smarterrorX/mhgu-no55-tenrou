@@ -9,13 +9,14 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2] / "tools"))
-from catalogue import SKINS, tables, verify
+from catalogue import SKINS, tables, validate_materials, verify
 from geometry import build
 
 
 def assemble(nx, dat, xr, native):
     if not xr.is_file():
         raise FileNotFoundError("NO55_XR_ARCHIVE must point to the matching accel_axe.arc")
+    validate_materials(native)
     tool = ["cargo", "run", "--release", "--quiet", "--locked",
             "--manifest-path", HERE / "Cargo.toml", "--"]
     sources = sorted({s for s in SKINS.values() if s.startswith(("wi","wk"))})
@@ -27,6 +28,7 @@ def assemble(nx, dat, xr, native):
                        cwd=HERE.parents[2], check=True)
         subprocess.run([*tool, "aura", dat, nx, native / "arc/frontier/no55/hands.arc"],
                        cwd=HERE.parents[2], check=True)
+    # The shared trade service reads all four costs directly from these files.
     for _, src, relative in tables():
         target = native / relative
         target.parent.mkdir(exist_ok=True, parents=True)
