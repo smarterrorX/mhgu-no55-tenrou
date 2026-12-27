@@ -1,5 +1,7 @@
 # 极傲皇冰龙 No.55
 
+11.9.6 维护线沿用 11.9.5 工房、报酬、存档和联机协议。修订降落和击晕回环。近战与弓采用双属性，轻重弩以弹种为准。详情见[装备排版](docs/panel.md)和[发射对照](docs/ammunition.md)。
+
 11.9 调整控怪端离开时的见证时钟、交接后直击识别及同房楼梯检查。请全队更新至相同版本。坏毒烟雾在退场时释放，无目标回位不开放爪击和落地攻击。11.8 增加激光的逐人防御强化检查，调整加强模式的远程选人，修复盾斧猎人辿异吼震的受击动作。高空入场、双属性与楼梯校验继续由本插件处理。玩家版附带试玩说明。见[回放和联机验收](docs/validation.md)与[天廊工房](docs/weapons.md)。
 
 本插件移植 MHF-Z 的「極み傲るドゥレムディラ」。到集会所下位 ★3 接「远古的天穹之塔」、上位 ★7 接「童话：永生的巫女与禁忌的门番」，或到猎人酒场 G ★4 接「轰鸣于忘却彼方的致死雷电」，从任务板左侧的出发点进入天廊。沿初始朝向直走，直接穿过大门。限时 50 分钟讨伐，击杀后经对面大门到楼梯，全员到齐加速结算。三档分别随原版 `10334`、`10701`、`11408` 解锁。三档契约金依次为 1,200、1,600、2,900 z。全队累计五次力尽失败，猫饭保险沿用 GU。每档结算提供两组共 21 种素材，本体基础剥取四次，另有 7 种素材。
@@ -19,7 +21,7 @@
 
 `MHFZ_SDT` 指向本地解压的 `mhfsdt` 二进制表。从仓库根目录运行，按[构建说明](https://github.com/super-wzk/mhgu-mods/blob/0f76432b9c780df37a0de1ccea74eff04a1abcae/docs/build.md)<!--no55-base-->准备 Forge、资源目录与本地 ELF。怪物的 `--vita` 默认为 `research/mhfz/eboot.bin.elf`，原生回放使用 `research/mhgu/main.elf` 和 Unicorn 2。雷番另从 PC 的 `sound/common01.snd` 读取第 35 号请求，见[毒雾声](docs/toxin.md#毒雾声)。生成资源留在各插件的 `dist` 与 `target`。
 
-怪物自带构建时的 EMD 选择表提取和校验。请使用支持 SessionEventsV1 的同版 SDK。启用工房时还需 QueuedContactV1 以便在网络快照前处理两条路线的毒积蓄。可选的 DUREMUDIRA_BLENDER 对原始模型做曲面细化，见[曲面与贴图](docs/geometry.md)。
+怪物自带构建时的 EMD 选择表提取和校验。玩家包优先使用 SDK 的 SessionEventsV1 和 QueuedContactV1。缺少相关服务时会尝试兼容路径，具体支持范围以同版本、同控制器回放为准。精简审查树只验证明确启用的接口。可选的 DUREMUDIRA_BLENDER 对原始模型做曲面细化，见[曲面与贴图](docs/geometry.md)。
 
 ```sh
 python3 plugins/mhgu-sdk-runtime/package.py

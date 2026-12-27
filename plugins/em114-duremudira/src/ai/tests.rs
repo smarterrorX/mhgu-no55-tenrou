@@ -610,7 +610,7 @@ fn enhanced_volley_survives_retries_and_control_changes() {
         for wall in [false, true] {
             for yaw in [0, i16::MIN, i16::MAX] {
                 let mut owner = ready();
-                let hp = max / 20;
+                let hp = (max - 1) / 5; // just below the second threshold, well above 5%
                 let next = |b: &Brain, h| b.choose(b.active, h, max, 1100., yaw);
                 let handoff = |b: &mut Brain| {
                     let word = b.packed();
@@ -620,8 +620,8 @@ fn enhanced_volley_survives_retries_and_control_changes() {
                     assert_eq!(b.packed(), word);
                     b.set_wall(wall);
                 };
-                for i in 0..3 {
-                    if i == 2 {
+                for i in 0..2 {
+                    if i == 1 {
                         assert_ne!(next(&owner, hp + 1), HEALTH);
                     }
                     assert_eq!(next(&owner, 0), IDLE);
@@ -631,8 +631,20 @@ fn enhanced_volley_survives_retries_and_control_changes() {
                     handoff(&mut owner);
                     owner.observe(HEALTH);
                     assert_eq!(owner.phase, i + 1);
-                    owner.observe(IDLE);
+                    assert_eq!(owner.volley, 0);
+                    assert_eq!(next(&owner, hp), IDLE);
+                    owner.finish_health(hp, max);
+                    if i == 0 {
+                        assert_eq!(owner.volley, 0);
+                        owner.observe(IDLE);
+                    }
                 }
+                assert_eq!((owner.active, owner.phase, owner.volley), (HEALTH, 3, 1));
+                let sealed = owner.packed();
+                owner.finish_health(hp, max);
+                owner.observe(HEALTH);
+                assert_eq!(owner.packed(), sealed);
+                assert_eq!(next(&owner, hp), TURN + TURN_STRIDE * turn_index(yaw) + 7);
                 let mut sequence = Vec::new();
                 for expected in [143, 144, 139, 132, 145, 146, 138] {
                     handoff(&mut owner);
@@ -671,20 +683,76 @@ fn enhanced_volley_survives_retries_and_control_changes() {
 }
 
 #[test]
-fn third_cast_only_replaces_the_pending_request_in_enhanced_mode() {
+fn no_policy_inserts_a_third_health_cast_at_five_percent() {
     for slot in (IDLE..=u8::MAX).filter(|&id| id == IDLE || pending(id)) {
-        for enhanced in [false, true] {
-            let mut b = Brain::new(enhanced);
-            b.opened = true;
-            b.phase = 2;
+        for mut b in [Brain::new(false), Brain::classic(), Brain::new(true)] {
+            b.observe(OPENER);
+            for _ in 0..2 {
+                b.observe(IDLE);
+                assert_eq!(b.choose(IDLE, 1, 30000, 1000., 0), HEALTH);
+                b.observe(HEALTH);
+                b.finish_health(1, 30000);
+            }
             b.observe(slot);
-            assert_eq!(b.choose(slot, 1500, 30000, 1000., 0) == HEALTH, enhanced);
-            assert_ne!(b.choose(slot, 1501, 30000, 1000., 0), HEALTH);
+            assert_eq!(b.volley, u8::from(b.enhanced()));
+            for hp in [6000, 5999, 1501, 1500, 1499, 1] {
+                assert!(!b.health_due(hp, 30000));
+                assert_ne!(b.choose(slot, hp, 30000, 1000., 0), HEALTH);
+            }
             assert_eq!(b.choose(slot, 0, 30000, 1000., 0), IDLE);
             assert!(!b.health_due(0, 30000));
             assert!(!b.health_due(1, 0));
         }
     }
+}
+
+#[test]
+fn final_followup_needs_a_live_uninterrupted_end_not_an_entry_or_shared_clip() {
+    let mut b = Brain::new(true);
+    b.observe_seeded(OPENER, 0x2134);
+    b.finish_health(1, 30000);
+    assert_eq!((b.phase, b.volley), (0, 0));
+    for hp in [14999, 5999] {
+        b.observe(IDLE);
+        assert!(!b.health_due(hp + 1, 30000));
+        assert_eq!(b.choose(IDLE, hp, 30000, 1200., 0), HEALTH);
+        b.observe(HEALTH);
+        assert_eq!(b.volley, 0);
+        let mut peer = Brain::classic();
+        peer.restore(b.packed());
+        peer.observe(HEALTH);
+        assert_eq!(peer.packed(), b.packed());
+        b = peer;
+    }
+    for (hp, max) in [(0, 30000), (1, 0), (30001, 30000)] {
+        let mut invalid = b;
+        invalid.finish_health(hp, max);
+        assert_eq!(invalid.volley, 0);
+    }
+    for replacement in [IDLE, 142, 153, home::TURN, OPENER] {
+        let mut interrupted = b;
+        interrupted.observe(replacement);
+        interrupted.finish_health(1, 30000);
+        interrupted.observe(HEALTH);
+        interrupted.finish_health(1, 30000);
+        assert_eq!(interrupted.volley, 0);
+        assert!(!interrupted.health_due(1, 30000));
+    }
+    b.finish_health(5999, 30000);
+    assert_eq!(b.choose(HEALTH, 5999, 30000, f32::NAN, 0), IDLE);
+    b.observe(IDLE); // no target at the end of the cast
+    b.observe(home::TURN);
+    assert_eq!(b.resume_home(home::TURN, 1, 30000, false), home::JUMP);
+    b.observe(home::JUMP);
+    b.observe(IDLE);
+    let mut peer = Brain::new(false);
+    peer.restore(b.packed());
+    assert_eq!(peer.choose(IDLE, 1, 30000, 2000., 0), TURN + 7);
+    peer.observe(TURN + 7);
+    peer.observe(143);
+    peer.observe(IDLE);
+    peer.finish_health(1, 30000);
+    assert_eq!(peer.choose(IDLE, 1, 30000, 2000., 0), 144);
 }
 
 #[test]

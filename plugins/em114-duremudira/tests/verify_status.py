@@ -11,11 +11,11 @@ from verify_identity import initialize_ailments, observe_monster_audio
 from verify_monster_emc import directories
 
 
-def verify_recovery(native, elf, sdk):
-    """Exercise 10:32 and takeover around the sole recovery end pulse."""
+def recovery_setup(native, elf, sdk, plugin=None, motion_headers=None):
+    """Use the real reaction dispatcher, with a spy for clip installation."""
     g = TenrouGame(elf.read_bytes())
     write, stub = g.write, g.replace
-    plugin = native / "plugins/em114_duremudira.nro"
+    plugin = plugin or native / "plugins/em114_duremudira.nro"
     a = g.spawn(native, 11010017, sdk, plugin, {0x50B64, 0xADB3C, 0x76154})
     s = g.get(a + 5160)
     write(g.get(0x2126764) + 104, 'f', 1.)
@@ -25,10 +25,23 @@ def verify_recovery(native, elf, sdk):
         clips.append(clip)
         write(a + 1280, 'f', 0.)
         write(a + 1206, 'B', 0)
+        if motion_headers is not None:
+            # The renderer isn't running. Present the actual header's final
+            # sample and loop start to GU's native playback clock (951A80).
+            assert clip in motion_headers
+            g.put(a + 1188, 1)
+            g.put(a + 1204, clip)
+            g.put(a + 1208, 0)
+            g.put(a + 1212, 0)
+            write(a + 1276, '5f', 0., 0., 0., 0., 1.)
 
     for address in (0xC46C8, 0xBCAA0, 0x194E8, 0x31B16C, 0x887648, 0x887660,
                     0x53A0F8, 0x53A154, 0x16ABAC, g.trampolines[0xADB3C],
                     0x32A400, 0x19384, 0x4DF890, 0x27C8F8, 0x274CE4):
+        if motion_headers is not None and address == 0x53A0F8:
+            if address in g.traps:
+                g.cpu.hook_del(g.traps.pop(address))
+            continue
         stub(address)
     stub(0xAFF40, play)
     observe_monster_audio(g, a)
@@ -47,6 +60,13 @@ def verify_recovery(native, elf, sdk):
     g.put(tables, main)
     g.put(a + 29428, tables)
     initialize_ailments(g, a)
+    return g, a, s, clips
+
+
+def verify_recovery(native, elf, sdk, plugin=None):
+    """Exercise 10:32 and takeover around the sole recovery end pulse."""
+    g, a, s, clips = recovery_setup(native, elf, sdk, plugin)
+    write = g.write
 
     def tick(end=False):
         write(a + 1206, 'B', 4 if end else 0)
@@ -59,16 +79,27 @@ def verify_recovery(native, elf, sdk):
         start = len(clips)
         assert action() == (10, 32) and advance_ailment(g, a, 0) == 300
         tick()
-        assert advance_ailment(g, a, 299) == 1
-        tick(True)
+        assert clips[start:] == [102]
+        # The time and native end flag are independent. The motion hook is
+        # a spy; these samples drive the logic on either side of GU's wrap.
+        assert advance_ailment(g, a, 210) == 90
+        write(a + 1280, 'f', 215.)
         tick()
-        assert clips[start:] == [102, 102] and g.half(s + 24072) & 16
+        assert clips[start:] == [102]
+        for marker, end in [(216., False), (217., False), (58., True),
+                            (58., False), (59., False), (121., False)]:
+            write(a + 1280, 'f', marker)
+            tick(end)
+            assert clips[start:] == [102]
+        assert advance_ailment(g, a, 89) == 1
+        tick()
+        assert clips[start:] == [102] and g.half(s + 24072) & 16
         assert advance_ailment(g, a, 1) == 0
         tick()
-        assert clips[start:] == [102, 102, 103] and not g.half(s + 24072) & 16
+        assert clips[start:] == [102, 103] and not g.half(s + 24072) & 16
         write(a + 1280, 'f', 105.)
         tick()
-        assert action() == (10, 32) and clips[start:] == [102, 102, 103]
+        assert action() == (10, 32) and clips[start:] == [102, 103]
 
     g.run(0x76AFC, a, 10, 32)
     recover()
@@ -89,16 +120,89 @@ def verify_recovery(native, elf, sdk):
     write(a + 29664, '2B', 11, 0)
     tick()
     assert clips[-1] == 68 and action() == (11, 0)
-    print("Verified GU KO duration, MOT 102 loop, MOT 103 recovery, late takeover and death priority.")
+    print("Verified GU KO duration, one collapse and source 58 loop, MOT 103 recovery, late takeover and death priority.")
+
+
+
+def verify_ko_clock(native, elf, sdk, plugin=None, *, repeated=True, delta=1):
+    """Simulate the complete GU timer against the built LMT, not a forced clip end."""
+    lmt = read_member(native / 'arc/enemy/em114_00.arc', r'enemy\em114\em114_00\mot\fz_pose')
+    headers = {k: unpack_from("<II", lmt, u32(lmt, 8 + 4*k) + 8) for k in (102, 103)}
+    assert headers == {102: (219, 58), 103: (107, 0xFFFFFFFF)}, headers
+    g, actor, status, clips = recovery_setup(native, elf, sdk, plugin, headers)
+    assert delta in (1, 2, 3, 4)
+    g.write(status + 908, 'f', 1.)
+    g.write(status + 916, 'f', 1.)
+    g.write(actor + 28, 'f', float(delta))
+    g.write(g.get(0x2126764) + 104, 'f', float(delta))
+    g.run(0x76AFC, actor, 10, 32)
+    g.run(0xADB3C, actor)
+    assert clips == [102]
+    def clock():
+        return unpack_from('<5f', g.cpu.mem_read(actor + 1276, 20))
+    def load_header(clip):
+        # Only relocate the clock part of this actual LMT. No bones,
+        # particles or retail animation heap are required for this trace.
+        offset = u32(lmt, 8 + 4 * clip)
+        header = g.alloc(64)
+        g.cpu.mem_write(header + 8, lmt[offset + 8:offset + 52])
+        g.put(header + 52, g.alloc(288))
+        g.run(0x952C7C, actor, 0, header)
+        assert clock()[2:4] == ((218., 58.) if clip == 102 else (106., 0.)), clock()
+        assert bool(g.get(actor + 1212) & 4) == (clip == 103)
+    load_header(102)
+    assert abs(clock()[4] - 1.02) < 1.e-5, (clock(),unpack_from('<f',g.cpu.mem_read(status+920,4)))
+    previous = 0.
+    laps = []
+    duplicates = 0
+    for elapsed in range(delta, 301, delta):
+        g.run(0x951A80, actor)
+        left = advance_ailment(g, actor, delta)
+        assert left == 300 - elapsed, (left, elapsed)
+        current = clock()[1]
+        if current < previous:
+            laps.append((elapsed, previous, current))
+            assert previous >= 218 - delta * 1.02 - .01 and 58 <= current < 58 + delta * 1.02 + .01, laps
+        else:
+            assert current <= 218 and current - previous <= delta * 1.02 + .01, clock()
+        previous = current
+        g.run(0xADB3C, actor)
+        if repeated and elapsed in (12, 120, 216, 228, 276):
+            # Repeat requests during a single valid stun must not restart
+            # its fall or increase the resistance tier a second time.
+            before = bytes(g.cpu.mem_read(status + 23928, 12))
+            g.run(0x76154, actor, 10, 32, 4, 0)
+            assert advance_ailment(g, actor, 0) == left
+            assert bytes(g.cpu.mem_read(status + 23928, 12)) == before
+            assert abs(clock()[1] - current) < 0.01
+            duplicates += 1
+        assert clips == ([102] if left else [102, 103]), (elapsed, clips)
+    assert len(laps) == 1 and not g.half(status + 24072) & 16
+    assert g.half(status + 23928) == 650
+    assert not repeated or duplicates > 1
+    load_header(103)
+    for _ in range(150):
+        g.run(0x951A80, actor)
+        g.run(0xADB3C, actor)
+        if tuple(g.cpu.mem_read(actor + 29664, 2)) == (0, 0):
+            break
+    else:
+        raise AssertionError(('failed to transition from 103', clock()))
+    assert clips == [102, 103]
+    print(f"KO ARM: step={delta} wrap={laps[0]}, {duplicates} duplicate requests, one collapse and one recovery.")
+    return laps[0]
 
 
 def verify(romfs, native, elf, plugin, output, sdk=None):
     lmt = read_member(native / 'arc/enemy/em114_00.arc', r'enemy\em114\em114_00\mot\fz_pose')
-    for clip, count in ((62, 107), (102, 217), (103, 107)):
+    for clip, count in ((62, 107), (102, 219), (103, 107)):
         offset = u32(lmt, 8 + 4 * clip)
         assert offset and u32(lmt, offset + 8) == count, clip
+        assert u32(lmt, offset + 12) == (58 if clip == 102 else 0xffffffff), clip
     if sdk:
-        verify_recovery(native, elf, sdk)
+        verify_recovery(native, elf, sdk, plugin)
+        for step in (1, 2, 3, 4):
+            verify_ko_clock(native, elf, sdk, plugin, delta=step)
 
     nx = romfs / "nativeNX"
     levels = difficulty_table(nx)

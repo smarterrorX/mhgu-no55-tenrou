@@ -213,9 +213,7 @@ extern "C" fn damage(hit: &mhgu_sdk::combat::damage::HunterDamage) {
 struct State {
     sync: network::Sync,
     brain: ai::Brain,
-    wait: ai::home::Wait,
-    prime_frames: f32,
-    airborne: bool,
+    intro: arrival::Intro,
     death: bool,
     reactions: reactions::State,
     ambient: f32,
@@ -287,7 +285,7 @@ extern "C" fn created(ctx: &mut MonsterContext<'_>) {
     } else {
         "script"
     };
-    forge::log::prelude::info!("[em114-ai] mode={mode} build=11.9.5 tempo=1.02 pose100=8");
+    forge::log::prelude::info!("[em114-ai] mode={mode} build=11.9.6 tempo=1.02 pose100=8");
     // Allocate and sort the marker lists outside the visible descent.
     // Each list is cached once, even between consecutive hunts.
     for &clip in ai::clips(ai::OPENER).iter().chain(&[7, 31]) {
@@ -509,7 +507,7 @@ unsafe extern "C" fn tick(ctx: &mut MonsterContext<'_>, action: ActionId) {
     }
     let ids = ai::clips(slot);
     // GU reads only this prefix. Never lock the marker cache for padding.
-    let segments = core::array::from_fn::<_, 6, _>(|i| match ids.get(i) {
+    let mut segments = core::array::from_fn::<_, 6, _>(|i| match ids.get(i) {
         Some(&clip) => seg(clip),
         None => MotionSegment {
             clip: 31,
@@ -517,6 +515,15 @@ unsafe extern "C" fn tick(ctx: &mut MonsterContext<'_>, action: ActionId) {
             transition: MotionSegment::ON_END,
         },
     });
+    let range = if action == network::INTRO {
+        let Some(range) = arrival::prepare(ctx, &mut segments[..ids.len()], dt) else {
+            return;
+        };
+        range
+    } else {
+        0..ids.len()
+    };
+    let complete = range.end == ids.len();
     let marker = |ctx: &mut MonsterContext<'_>, clip, stamp, sample| {
         if action == network::INTRO
             && (stamp == 0 || clip == 147 && matches!(stamp, 48 | 176 | 198 | 410 | 610))
@@ -527,16 +534,19 @@ unsafe extern "C" fn tick(ctx: &mut MonsterContext<'_>, action: ActionId) {
                 ctx.in_active_area()
             );
         }
-        if action == network::INTRO && clip == 120 && stamp == 0 {
-            let present = party.present(ctx);
-            state(ctx, |s| s.threat.land(present));
-            arrival::land(ctx);
+        if action == network::INTRO && stamp == 0 {
+            arrival::start(ctx, clip);
+            if clip == 120 {
+                // HD 10DD41F0 admits the current roster on MOT start, before contact.
+                let present = party.present(ctx);
+                state(ctx, |s| s.threat.land(present));
+            }
         }
         event(ctx, clip, stamp, sample);
     };
     let done = ctx.tick_motion_sequence_local(
         0,
-        &segments[..ids.len()],
+        &segments[range],
         |_, clip| match clip {
             11 => crate::pose::blend(clip, 1),
             // The captured end of 11 already matches the first pose of 120.
@@ -549,8 +559,18 @@ unsafe extern "C" fn tick(ctx: &mut MonsterContext<'_>, action: ActionId) {
         },
         marker,
     );
-    if slot == ai::OPENER {
-        arrival::descend(ctx);
+    if !complete {
+        return;
+    }
+    // MOT 147 also runs during entry. Only a live, uninterrupted health
+    // action can arm the enhanced follow-up, never an opener or a KO.
+    if done
+        && action == ActionId::new(3, ai::HEALTH)
+        && ctx.current_action() == action
+        && ctx.character().packed_motion() == 147
+    {
+        let (hp, max_hp) = ctx.health();
+        state(ctx, |s| s.brain.finish_health(hp, max_hp));
     }
     if slot == 142 && crate::pose::sample(100, ctx.character().motion_sample()) >= 142. {
         combat::tail_overlap(ctx);

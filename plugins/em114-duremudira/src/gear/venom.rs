@@ -1,6 +1,5 @@
-//! Add native poison buildup to a positive contact before Recomp snapshots
-//! it. GU still handles direct damage, resistance, tick damage and recovery.
-//! No synthetic contact, post-dispatch mutation, packet or pending hit cache.
+//! Only elemental melee hits and bow arrows can receive supplemental poison.
+//! GU owns all bowgun damage and status, including piercing and special ammo.
 use super::{hunt, word};
 use mhgu_sdk::{
     hunter::party::{Member, Role},
@@ -8,14 +7,29 @@ use mhgu_sdk::{
 };
 
 pub(super) fn base(kind: u16, rank: u16) -> u16 {
+    // Each tier is the original standalone dose × 1.30, rounded once.
     // Fast multi-hit moves and each individual projectile use smaller doses.
     let tiers = match kind {
-        0 | 2 | 12 => [16, 22, 28],
-        4 | 6 | 10 => [5, 7, 9],
-        1 | 11 | 17 => [7, 10, 13],
-        _ => [10, 14, 18],
+        0 | 2 | 12 => [21, 29, 36],
+        4 | 6 => return 0,
+        10 => [7, 9, 12],
+        1 | 11 | 17 => [9, 13, 17],
+        _ => [13, 18, 23],
     };
     tiers.get(rank as usize).copied().unwrap_or(0)
+}
+
+// A guaranteed status roll still requires a real arrow from this hunter.
+// A bowgun shell, skill follow-up or stale descriptor cannot qualify.
+unsafe fn arrow(hunter: u32, hit: u32) -> bool {
+    unsafe {
+        let shell = word(hit + 12);
+        if *((hit + 16) as *const u8) != 2 || shell == 0 || shell.checked_add(5032) != Some(hit) {
+            return false;
+        }
+        let source = word(shell + 4972);
+        source != 0 && word(source + 4) == 52 && word(source + 12) == hunter
+    }
 }
 
 unsafe fn proc_roll(hunter: u32, hit: u32, ranged: bool) -> bool {
@@ -24,9 +38,6 @@ unsafe fn proc_roll(hunter: u32, hit: u32, ranged: bool) -> bool {
             // 44C1DC / 47C6C0: use the launcher's copy, never the player's
             // next action. Only a native arrow or shell owns this contact.
             let shell = word(hit + 12);
-            if shell == 0 || shell.checked_add(5032) != Some(hit) {
-                return false;
-            }
             (
                 *((shell + 5534) as *const u16),
                 *((shell + 5536) as *const u8),
@@ -82,41 +93,17 @@ unsafe fn potency(member: Member, base: u16) -> Option<(u16, bool)> {
     }
 }
 
-// GU 17885C writes the critical flag even on the older SDK where the queue
-// observer cannot supply the actual roll. Read it only for a critical contact.
-unsafe fn critical(member: Member, hit: u32, affinity: f32) -> f32 {
-    unsafe {
-        if *((hit + 16) as *const u8) == 2 {
-            let shell = word(hit + 12);
-            let class: unsafe extern "C" fn(u32) -> u32 =
-                core::mem::transmute(forge::mem::text_addr() + 0x4a1b38);
-            let kind: unsafe extern "C" fn(u32) -> u32 =
-                core::mem::transmute(forge::mem::text_addr() + 0x4a1b50);
-            if shell != 0 && class(shell) == 42 && matches!(kind(shell), 38 | 44) {
-                return 1.;
-            }
-        }
-        if affinity.is_finite() && affinity > 0. {
-            return affinity.max(1.);
-        }
-        if word(hit + 48) & 0x20000 == 0 || *((hit + 84) as *const u8) != 2 {
-            return 1.;
-        }
-        let Some(hunter) = member.hunter() else {
-            return 1.;
-        };
-        let bonus: unsafe extern "C" fn(u32, u32) -> u32 =
-            core::mem::transmute(forge::mem::text_addr() + 0x2864e0);
-        if hunter.has_skill(150)
-            || hunter.has_skill(281)
-            || hunter.has_skill(299)
-            || bonus(member.actor, 77) != 0
-        {
-            1.4
-        } else {
-            1.25
-        }
+// 17731C asks 2AD200 for status criticals after confirming a positive
+// physical roll. All GU 1.4 weapon rows use 1.20 here, including the
+// templates used by independent classes. Never use Critical Boost's raw
+// multiplier for the status channel or index that table with an extension ID.
+unsafe fn status_critical(hit: u32, affinity: f32) -> bool {
+    if affinity.is_finite() && affinity > 0.0 {
+        return affinity > 1.0;
     }
+    // The older queue observer supplies no multiplier. GU 17885C
+    // records the same decision on the individual contact.
+    unsafe { word(hit + 48) & 0x20000 != 0 && *((hit + 84) as *const u8) == 2 }
 }
 
 pub(crate) unsafe extern "C" fn queued(actor: u32, hit: u32, part: u8, mode: i32, affinity: f32) {
@@ -132,9 +119,13 @@ pub(crate) unsafe extern "C" fn queued(actor: u32, hit: u32, part: u8, mode: i32
         _ => return,            // Legacy weapons retain their original status
     };
     let kind = owner.item % 20;
-    let ranged = matches!(kind, 4 | 6 | 10);
+    let ranged = kind == 10;
     let power = base(kind, owner.rank);
+    if power == 0 {
+        return;
+    }
     unsafe {
+        let adjusted = super::status::current(member.actor, owner.item, owner.rank);
         let flags = word(hit + 72);
         let multiplier = f32::from_bits(word(hit + 148));
         // GU 176AD0: reject existing status/coatings, a disabled payload,
@@ -144,18 +135,27 @@ pub(crate) unsafe extern "C" fn queued(actor: u32, hit: u32, part: u8, mode: i32
             || word(hit + 76) & 8 != 0
             || *((hit + 80) as *const u16) == 0
             || (*((hit + 16) as *const u8) != 0) != ranged
+            || (ranged && !arrow(member.actor, hit))
             || !multiplier.is_finite()
             || multiplier < 0.
-            || power == 0
-            || !proc_roll(member.actor, hit, ranged)
+            || (!adjusted.is_some_and(|s| s.guaranteed) && !proc_roll(member.actor, hit, ranged))
         {
             return;
         }
-        let Some((mut amount, crit)) = potency(member, power) else {
+        // E690C has already applied GU's status skills, meal and horn
+        // before the active skill provider. Never amplify this value twice.
+        let (mut amount, crit) = if let Some(status) = adjusted {
+            (
+                status.amount,
+                member.hunter().is_some_and(|h| h.has_skill(148)),
+            )
+        } else if let Some(base) = potency(member, power) {
+            base
+        } else {
             return;
         };
-        if crit {
-            amount = (amount as f32 * critical(member, hit, affinity)) as u16;
+        if crit && status_critical(hit, affinity) {
+            amount = (amount as f32 * 1.20) as u16;
         }
         if hunt::living(index, spawn) != Some(actor) {
             return;
@@ -169,6 +169,8 @@ pub(crate) unsafe extern "C" fn queued(actor: u32, hit: u32, part: u8, mode: i32
         if !ctx.locally_owned() && member.role != Role::Player {
             return;
         }
+        // GU 176AD0 keeps one point for a nonzero source even if the
+        // move multiplier is zero. A zero payload was rejected above.
         let dose = ((amount as f32 * multiplier) as u16).clamp(1, i16::MAX as u16);
         let table = word(actor);
         if table == 0 || word(table + 1036) == 0 {

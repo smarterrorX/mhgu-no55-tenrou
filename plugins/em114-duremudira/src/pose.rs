@@ -49,6 +49,34 @@ pub fn settle(p: [f32; 3], goal: [f32; 2], delta: f32) -> Option<[f32; 3]> {
     Some([x + dx * k, y, z + dz * k])
 }
 
+/// Native KO 102 runs its collapse once, then the LMT repeats [58,218).
+/// On a wrap, first finish events at the end of the previous pass. Small
+/// backwards samples (pause, interpolation, ownership changes) are not a loop.
+pub const KO_LOOP: u32 = 58;
+pub const KO_END: u32 = 218;
+
+pub fn ko_markers(previous: &mut f32, sample: f32, mut emit: impl FnMut(u32), markers: &[u32]) {
+    if !sample.is_finite() || !(0.0..=KO_END as f32).contains(&sample) {
+        return;
+    }
+    let wrap = *previous >= 200. && (KO_LOOP as f32..=76.).contains(&sample);
+    let mut run = |lo: f32, hi: f32| {
+        let start = markers.partition_point(|&n| n as f32 <= lo);
+        for &stamp in markers[start..].iter().take_while(|&&n| n as f32 <= hi) {
+            emit(stamp);
+        }
+    };
+    if wrap {
+        run(*previous, KO_END as f32);
+        run(KO_LOOP as f32 - 1., sample);
+    } else if sample > *previous {
+        run(*previous, sample);
+    } else {
+        return;
+    }
+    *previous = sample;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,5 +157,36 @@ mod tests {
         for clip in [7, 11, 31, 68, 89, 102, 107, 132, 134, 140, 147] {
             assert_eq!(sample(clip, 1.25), 1.25);
         }
+    }
+}
+
+#[cfg(test)]
+mod stun_clock {
+    use super::*;
+
+    #[test]
+    fn collapse_cues_are_not_replayed_when_native_ko_wraps() {
+        let keys = [0, 2, 26, 58, 70, 118, 124, 216];
+        for step in [0.25f32, 0.5, 1., 1.02, 2., 4., 8.] {
+            let mut last = -1.;
+            let mut found = Vec::new();
+            let mut pos = 0.;
+            while pos < 308. {
+                let sample = if pos >= 218. { pos - 160. } else { pos };
+                ko_markers(&mut last, sample, |n| found.push(n), &keys);
+                ko_markers(&mut last, sample, |n| found.push(n), &keys);
+                pos += step;
+            }
+            assert_eq!(found, [0, 2, 26, 58, 70, 118, 124, 216, 58, 70, 118, 124]);
+        }
+    }
+
+    #[test]
+    fn malformed_or_late_ko_samples_do_not_duplicate_a_marker() {
+        let mut last = 126.;
+        for sample in [f32::NAN, -1., 8., 123., 126., f32::INFINITY, 219.] {
+            ko_markers(&mut last, sample, |_| panic!(), &[0, 2, 26, 58, 124, 216]);
+        }
+        assert_eq!(last, 126.);
     }
 }

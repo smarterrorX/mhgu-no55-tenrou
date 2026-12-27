@@ -16,9 +16,9 @@
       "element": 5,
       "bin_type": 0,
       "levels": [
-        {"attack": 149, "affinity": 5, "slots": 0, "element_value": 22, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21421, 3], [31468, 1]]}},
-        {"attack": 242, "affinity": 5, "slots": 0, "element_value": 34, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
-        {"attack": 358, "affinity": 5, "slots": 1, "element_value": 45, "sharpness_type": 129, "sharpness_level": 10}
+        {"attack": 149, "affinity": 5, "slots": 0, "element_value": 29, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21421, 3], [31468, 1]]}},
+        {"attack": 242, "affinity": 5, "slots": 0, "element_value": 44, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
+        {"attack": 358, "affinity": 5, "slots": 1, "element_value": 59, "sharpness_type": 129, "sharpness_level": 10}
       ]
     },
     {
@@ -55,9 +55,9 @@
       "bin_type": 0,
       "final_name": "苍皇冰盾斧【绝】",
       "levels": [
-        {"attack": 149, "affinity": 5, "slots": 0, "element_value": 22, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21408, 3], [31465, 1]]}},
-        {"attack": 242, "affinity": 5, "slots": 0, "element_value": 34, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
-        {"attack": 358, "affinity": 5, "slots": 1, "element_value": 45, "sharpness_type": 129, "sharpness_level": 10}
+        {"attack": 149, "affinity": 5, "slots": 0, "element_value": 29, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21408, 3], [31465, 1]]}},
+        {"attack": 242, "affinity": 5, "slots": 0, "element_value": 44, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
+        {"attack": 358, "affinity": 5, "slots": 1, "element_value": 59, "sharpness_type": 129, "sharpness_level": 10}
       ]
     }
   ]

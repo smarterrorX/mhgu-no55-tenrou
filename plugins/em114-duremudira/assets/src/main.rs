@@ -327,8 +327,11 @@ fn main() -> anyhow::Result<()> {
         refined_hd_body: true,
         motion_substeps: Some(pose::substeps),
         signed_rotations: true,
+        // Only KO carries a verified continuous hold. Never wrap an attack
+        // or replay the authored collapse before its source loop point.
+        motion_loops: &[102],
         // The flight has no hit. Ease into the landing inside its last 14 samples.
-        // 120 lands at sample 2 with a 58-frame hit. Blend only the last
+        // 120 opens its own hit at sample 2. Blend only the last
         // 14 samples, after the hit has closed. GU holds 147 for four frames.
         motion_transitions: &[
             MotionTransition {

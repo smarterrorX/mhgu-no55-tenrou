@@ -1,6 +1,6 @@
 //! The field GU reads in 9D6F8 belongs to the current status record.
 //! Keep only the spawn identity and the last rate we published between frames.
-use super::{PAIRS, erosion::Erosion, hands, starter_row, word};
+use super::{erosion::Erosion, hands, word};
 use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use mhgu_sdk::{
     combat::{collision::scene_frames, melee::BLADE_CONTACT_OFFSETS},
@@ -32,23 +32,13 @@ static ACTIVE: AtomicBool = AtomicBool::new(false);
 // A named guest may have to keep GU's iron weapon row. The equipment
 // manager then sees that row instead of the wide ID. Resolve it only
 // against the live, validated profile already used to draw this actor.
-fn weapon(member: Member) -> Option<Owner> {
+pub(super) fn weapon(member: Member) -> Option<Owner> {
     let load = member.loadout()?;
     if load.upgrade > 2 {
         return None;
     }
     let item = super::named::confirmed(member).unwrap_or(load.equipment);
-    let kind = starter_row(item).map(|(k, _)| u16::from(k)).or_else(|| {
-        PAIRS
-            .iter()
-            .find(|p| p.0 == item)
-            .and_then(|&(_, trial)| match trial {
-                4097 => Some(16),
-                4353 => Some(17),
-                4609 => Some(18),
-                _ => None,
-            })
-    })?;
+    let kind = super::weapon_kind(item)?;
     if kind != load.weapon {
         return None;
     }
@@ -68,7 +58,7 @@ fn weapon(member: Member) -> Option<Owner> {
     })
 }
 
-unsafe fn direct(hit: u32) -> Option<Member> {
+pub(super) unsafe fn direct(hit: u32) -> Option<Member> {
     // GU 176AD0: +12 is a hunter for melee but a projectile for a shot.
     // Reject other owners before accessing any hunter fields. A cat, poison
     // tick or SDK-reported extra hit never constitutes a hunter contact.
@@ -247,6 +237,7 @@ pub(super) unsafe extern "C" fn rates(actor: u32) {
 }
 
 pub(crate) fn reset() {
+    super::status::reset();
     if ACTIVE.swap(false, Relaxed) {
         TRACKED.with(|targets| targets.fill(None));
     }

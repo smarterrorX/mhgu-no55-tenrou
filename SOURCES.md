@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 剑王及团队 [super-wzk/mhgu-mods](https://github.com/super-wzk/mhgu-mods) | [0f76432b](https://github.com/super-wzk/mhgu-mods/tree/0f76432b9c780df37a0de1ccea74eff04a1abcae) | 本版源树与接口基准。沿用独立插件、天廊地图和 SDK 扩展方式。玩家包使用已有运行时。|
 | dongshu [MHGU-Frontier-Porting-Kit](https://github.com/ds1556648768-ux/MHGU-Frontier-Porting-Kit) | [888e0f16](https://github.com/ds1556648768-ux/MHGU-Frontier-Porting-Kit/tree/888e0f16973c20093a386747de3071267e5711d3) | 作为移植流程的对照，参考分层核验、资产预算和资源生命周期的思路。贴图分档、粒子实例校验、回位派生与射手末发均在本项目实现。本轮未合入该套件代码、二进制或对方交付的怪物资源。 |
-| [Adam-MHGU-Mods](https://github.com/wxy5592/Adam-MHGU-Mods) | [a98897f9](https://github.com/wxy5592/Adam-MHGU-Mods/tree/a98897f99f505876cf506a41fd75a24040dffee9) | 仅核对第三方控制器和装备接口。实际组合以运行时清单为准。未将对方成品或个人档案纳入本仓库。|
+| [Adam-MHGU-Mods](https://github.com/wxy5592/Adam-MHGU-Mods) | [a98897f9](https://github.com/wxy5592/Adam-MHGU-Mods/tree/a98897f99f505876cf506a41fd75a24040dffee9) | 核对控制器、装备差量、技能接口和 FSK1 角色配置。玩家差异层按运行时能力启用相应适配。未打包 Adam 成品、个人表或档案。|
 
 ## 剑王的许可
 

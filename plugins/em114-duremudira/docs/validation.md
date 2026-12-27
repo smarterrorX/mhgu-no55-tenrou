@@ -10,6 +10,10 @@
 |verify_showcase|工坊单件模型的摆放、旧号沿用、换装过渡、模型未到、旁观和狩猎挂点隔离|
 |verify_model_windows|原始绘制、隐藏窗口、缩放边界、链表和外来模型|
 |verify_geometry|静态与扫射光束、尾砸碎石半径、同组对照|
+|verify_bow_payload、verify_ammunition|弓箭提取、蓄力、分箭和逐箭结算。两类弩使用原生弹种、内藏弹、速射或蹲射|
+|verify_rarity、verify_element_panels|153 个武器等级的详情页、比较栏、稀有度及控制器覆盖。独立武器的旧 SDK 限制另列|
+|verify_arrival、verify_status|入场高位保持、落地、交接保护和眩晕回环。引擎时钟与渲染复验分别记录|
+|verify_gear_sources|武器模型、骨架与引用关系。需要本地归档|
 |verify_venom、verify_queue|属性直伤、原生抽选、入队时序、毒积蓄、既有异常与免疫|
 |verify_fins、verify_profiles、verify_native_profiles|双手开合、旧新模型身份、装备回退与控制器边界|
 |verify_erosion|GU 命中、实际防御率、重算、追伤排除、手部粒子、无音效和回收|

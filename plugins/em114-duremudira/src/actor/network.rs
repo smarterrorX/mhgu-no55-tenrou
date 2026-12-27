@@ -408,14 +408,15 @@ pub(super) fn update(
     }
     // A sole shooter should resolve their own projectiles in the arena,
     // not against an off-screen collision pose on the controller in camp.
-    // MOT 11 and 120 precede the first attacking motion of the opening.
+    // Only MOT 11 is exclusively airborne. MOT 120 opens SDT 57 at F2.
     // Never select a controller by area alone once damage has started.
-    let opening = active
+    let high_hold = action == INTRO
+        && clip == 11
         && !ctx.entering_action()
         && hp == maximum
         && maximum > 0
-        && action == INTRO
-        && matches!(clip, 11 | 120);
+        && mask == 0;
+    let opening = active && high_hold;
     let present =
         if (!active || opening) && owner.is_some() && !handoff && ctx.character().area() == 1 {
             party.present(ctx)
@@ -434,10 +435,9 @@ pub(super) fn update(
             .filter(|&to| sync.controllers.can_offer(to))
     });
     if let Some(to) = early {
-        // A successful handoff skips the rest of this tick. Apply the current
-        // MOT 11 height before GU transfers control, or the old owner holds
-        // one pose and moves twice as far on the next frame.
-        super::arrival::descend(ctx);
+        // A successful handoff skips the rest of this tick. Preserve
+        // the same high column and leave forced migration to GU.
+        super::arrival::hold(ctx);
         if ctx.yield_during_intro(to, INTRO) {
             forge::log::prelude::info!(
                 "[em114-intro] from={owner:?} to={to} present={present} hp={hp}"
@@ -451,7 +451,10 @@ pub(super) fn update(
             .advance(owner, if active { 0 } else { present }, changed, dt)
             .filter(|&to| sync.controllers.can_offer(to))
     });
+    // The camp relay has its own timer. Keep time already spent
+    // approaching the gate, but never give up a live 120/147 tick.
     if let Some(to) = relay
+        && (action != INTRO || high_hold)
         && ctx.yield_to_hunter(to)
     {
         forge::log::prelude::info!("[em114-relay] from={owner:?} to={to} hp={hp}");

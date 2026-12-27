@@ -1,3 +1,16 @@
+diff --git a/crates/mhfz-sdk/src/weapon.rs b/crates/mhfz-sdk/src/weapon.rs
+index 955ea4e65e289bbb08d5f6997fe76d9a5bb9facd..6f1fb835869a890e924576dc3221289edece7d06 100644
+--- a/crates/mhfz-sdk/src/weapon.rs
++++ b/crates/mhfz-sdk/src/weapon.rs
+@@ -9,6 +9,8 @@ use mhgu_sdk::weapon::{
+     style::{Style, manual, movement, preload, remote, rules},
+ };
+ 
++pub mod shelling;
++
+ /// Same identity and priority in every independently loaded weapon NRO.
+ pub static GROUP: ControllerGroup = ControllerGroup::new(u32::from_le_bytes(*b"MHFZ"), 0);
+ 
 diff --git a/crates/mhgu-resource/src/lib.rs b/crates/mhgu-resource/src/lib.rs
 index 9f28814ccbeaef64edbf8cbf9416e274ded89030..16601b99b651f2e59025fdeb114304c088e408ef 100644
 --- a/crates/mhgu-resource/src/lib.rs
@@ -11,10 +24,10 @@ index 9f28814ccbeaef64edbf8cbf9416e274ded89030..16601b99b651f2e59025fdeb114304c0
  pub mod particle;
  pub mod quest;
 diff --git a/crates/mhgu-resource/src/lmt.rs b/crates/mhgu-resource/src/lmt.rs
-index a487118f9c81c99718516989d100ed9d9270e8dc..f6337d40d0557095cc96c49da11407f6231676ec 100644
+index a487118f9c81c99718516989d100ed9d9270e8dc..f0d0dd39482ef10e9b9863e970c520d1de7aaffa 100644
 --- a/crates/mhgu-resource/src/lmt.rs
 +++ b/crates/mhgu-resource/src/lmt.rs
-@@ -54,6 +54,12 @@ impl Writer {
+@@ -54,6 +54,28 @@ impl Writer {
          ensure!(slot < usize::from(self.slots), "missing LMT slot {slot}");
          self.clip_with_loop(slot, frames, tracks, None)
      }
@@ -22,12 +35,28 @@ index a487118f9c81c99718516989d100ed9d9270e8dc..f6337d40d0557095cc96c49da11407f6
 +    /// Encode Type 6 components as signed 14-bit integers scaled by 4096.
 +    pub fn clip_signed(&mut self, slot: usize, frames: u32, tracks: &[Track]) -> Result<()> {
 +        ensure!(slot < usize::from(self.slots), "missing LMT slot {slot}");
-+        put_clip(&mut self.bytes, slot, frames, tracks, None, true)
++        self.clip_signed_with_loop(slot, frames, tracks, None)
++    }
++
++    /// Encode a signed Type 6 clip with the same loop semantics as clip_with_loop.
++    pub fn clip_signed_with_loop(
++        &mut self,
++        slot: usize,
++        frames: u32,
++        tracks: &[Track],
++        loop_frame: Option<u32>,
++    ) -> Result<()> {
++        ensure!(slot < usize::from(self.slots), "missing LMT slot {slot}");
++        ensure!(
++            loop_frame.is_none_or(|n| n < frames),
++            "loop point outside motion"
++        );
++        put_clip(&mut self.bytes, slot, frames, tracks, loop_frame, true)
 +    }
      pub fn clip_with_loop(
          &mut self,
          slot: usize,
-@@ -66,7 +72,7 @@ impl Writer {
+@@ -66,7 +88,7 @@ impl Writer {
              loop_frame.is_none_or(|n| n < frames),
              "loop point outside motion"
          );
@@ -36,7 +65,7 @@ index a487118f9c81c99718516989d100ed9d9270e8dc..f6337d40d0557095cc96c49da11407f6
      }
      pub fn finish(mut self) -> Vec<u8> {
          self.bytes.align(16);
-@@ -130,15 +136,18 @@ impl Writer {
+@@ -130,15 +152,18 @@ impl Writer {
      }
  }
  
@@ -57,7 +86,7 @@ index a487118f9c81c99718516989d100ed9d9270e8dc..f6337d40d0557095cc96c49da11407f6
      let points = &track.samples;
      ensure!(!points.is_empty(), "LMT track has no reference sample");
      let rot = track.usage == Usage::Rotation;
-@@ -173,7 +182,7 @@ fn put_track(out: &mut Vec<u8>, t: usize, track: &Track) -> Result<()> {
+@@ -173,7 +198,7 @@ fn put_track(out: &mut Vec<u8>, t: usize, track: &Track) -> Result<()> {
      for (i, &p) in points.iter().enumerate() {
          let delta = u8::from(i + 1 < points.len());
          if rot {
@@ -66,7 +95,7 @@ index a487118f9c81c99718516989d100ed9d9270e8dc..f6337d40d0557095cc96c49da11407f6
          } else {
              for k in 0..3 {
                  let d = high[k] - low[k];
-@@ -195,6 +204,7 @@ fn put_clip(
+@@ -195,6 +220,7 @@ fn put_clip(
      frames: u32,
      tracks: &[Track],
      loop_frame: Option<u32>,
@@ -74,7 +103,7 @@ index a487118f9c81c99718516989d100ed9d9270e8dc..f6337d40d0557095cc96c49da11407f6
  ) -> Result<()> {
      out.align(16);
      let a = out.len();
-@@ -218,7 +228,7 @@ fn put_clip(
+@@ -218,7 +244,7 @@ fn put_clip(
      out.patch(a + 48, 0x00800000);
      out.resize(tab + 36 * tracks.len(), 0);
      for (i, tr) in tracks.iter().enumerate() {
@@ -83,7 +112,7 @@ index a487118f9c81c99718516989d100ed9d9270e8dc..f6337d40d0557095cc96c49da11407f6
      }
      // Same four event groups as a native no-event animation: zero event bits for its whole duration.
      out.align(4);
-@@ -233,3 +243,24 @@ fn put_clip(
+@@ -233,3 +259,24 @@ fn put_clip(
      }
      Ok(())
  }
@@ -1460,7 +1489,7 @@ index 83c7c39f4cddb9f9730b4c863dd1f3c3bacb0197..6abfc8692f9ca06e12b76e4b3c102434
                  new_label = f"questData_{new}".encode("ascii")
                  payload = "\0".join(fields).encode()
 diff --git a/tools/mhfz-monster-port/README.md b/tools/mhfz-monster-port/README.md
-index d5f1d22aff9534f8aaeeb79867067e273b326375..5b1d9afdd40fe4527451826be442655e8b49c8fe 100644
+index d5f1d22aff9534f8aaeeb79867067e273b326375..3e2647b308fb388d08a779edd2427666d9ea3c01 100644
 --- a/tools/mhfz-monster-port/README.md
 +++ b/tools/mhfz-monster-port/README.md
 @@ -28,9 +28,17 @@ cargo run --release --manifest-path tools/mhfz-monster-port/Cargo.toml -- \
@@ -1482,6 +1511,14 @@ index d5f1d22aff9534f8aaeeb79867067e273b326375..5b1d9afdd40fe4527451826be442655e
  ## 验证转换结果
  
  独立资源检查见[模型与动作](docs/model.md#动作通道与空槽)。按[构建说明](../../docs/build.md)导出 `MHFZ_DAT` 和 `MHGU_ROMFS`，用对应插件的 `package.py` 生成开发成品。
+@@ -46,3 +54,7 @@ cargo test --manifest-path tools/mhfz-monster-port/Cargo.toml --test effect_cata
+ ```sh
+ cargo test --release --manifest-path tools/mhfz-monster-port/Cargo.toml --test standalone -- --ignored
+ ```
++
++### 保留原始动作回环
++
++`Extensions::motion_loops` 默认留空。仅为明确指定且各有效通道共同声明起始采样的片段保留回环。该片段不能同时作为接续的出段，且需要原采样密度。使用 `mhfz_resource::lmt::finish_loop` 补入两帧，只改 LMT 接缝及根位移差分，PAC 事件仍按原始长度。未选中的攻击、连段和死亡动作保持原导出方式。
 diff --git a/tools/mhfz-monster-port/docs/behavior.md b/tools/mhfz-monster-port/docs/behavior.md
 index 1c369e7aadb6c2d04d0735699766cda37c9d77ca..170f850b0411c6a27d0cc09a2f7e416d2af7468d 100644
 --- a/tools/mhfz-monster-port/docs/behavior.md
@@ -2144,7 +2181,7 @@ index fa70f797293ab5575d697336763da52131a2e136..8db1d6afafdce8f025003417e83a8942
                  );
                  ensure!(
 diff --git a/tools/mhfz-monster-port/src/lib.rs b/tools/mhfz-monster-port/src/lib.rs
-index b4c0f2a46cdc89f2629c40b2c4a38541bba82d5d..e80b89f8266a1d1dad38fb21aadf034147736358 100644
+index b4c0f2a46cdc89f2629c40b2c4a38541bba82d5d..eeb93536c536022e3471b8584e598950c787f2f6 100644
 --- a/tools/mhfz-monster-port/src/lib.rs
 +++ b/tools/mhfz-monster-port/src/lib.rs
 @@ -4,6 +4,7 @@ pub mod behavior;
@@ -2175,7 +2212,7 @@ index b4c0f2a46cdc89f2629c40b2c4a38541bba82d5d..e80b89f8266a1d1dad38fb21aadf0341
  /// Bind native material switches and texture selection to the FMOD body.
  pub type PrepareAppearance = fn(&appearance::Source<'_>) -> Result<appearance::Plan>;
  
-@@ -51,6 +58,26 @@ pub type ExtraParticles = fn(&mut ParticleCompiler, &Rig, Option<&Vita<'_>>) ->
+@@ -51,6 +58,29 @@ pub type ExtraParticles = fn(&mut ParticleCompiler, &Rig, Option<&Vita<'_>>) ->
  
  #[derive(Default)]
  pub struct Extensions {
@@ -2191,6 +2228,9 @@ index b4c0f2a46cdc89f2629c40b2c4a38541bba82d5d..e80b89f8266a1d1dad38fb21aadf0341
 +    /// Ordered, non-overlapping joins of authored poses. A destination can
 +    /// immediately start another join. World travel stays on the original clock.
 +    pub motion_transitions: &'static [MotionTransition],
++    /// Keep the original non-zero loop starts on these explicitly selected
++    /// clips. All contributing channels must agree on the restart sample.
++    pub motion_loops: &'static [u16],
 +    /// Optional final authoring pass on lit HD groups and decoded RGBA textures.
 +    pub finish_hd: Option<FinishHd>,
 +    /// Optional private BattleBgmV1 bank, independent of the arena.
@@ -2202,7 +2242,7 @@ index b4c0f2a46cdc89f2629c40b2c4a38541bba82d5d..e80b89f8266a1d1dad38fb21aadf0341
      pub appearance: Option<PrepareAppearance>,
      /// Select source scripts and build the monster's GU command states.
      pub behavior: Option<PrepareBehavior>,
-@@ -83,6 +110,9 @@ struct Args {
+@@ -83,6 +113,9 @@ struct Args {
      romfs: PathBuf,
      #[arg(long)]
      output: PathBuf,
@@ -2212,7 +2252,7 @@ index b4c0f2a46cdc89f2629c40b2c4a38541bba82d5d..e80b89f8266a1d1dad38fb21aadf0341
      #[arg(long)]
      vita: Option<PathBuf>,
  }
-@@ -374,7 +404,25 @@ fn build(
+@@ -374,7 +407,25 @@ fn build(
      let em_var = entity.target.tag();
      let dir = format!(r"enemy\{em}\{em_var}");
      let pac = pac::decode(fs::read(args.dat.join(&pac_path)).with_context(|| pac_path)?)?;
@@ -2239,7 +2279,7 @@ index b4c0f2a46cdc89f2629c40b2c4a38541bba82d5d..e80b89f8266a1d1dad38fb21aadf0341
      let geometry = pac::member(&pair, 0)?;
      let f = Fmod::parse(&geometry)?;
      let rig = Rig::parse(&pac::member(&pair, 1)?)?;
-@@ -400,7 +448,7 @@ fn build(
+@@ -400,7 +451,7 @@ fn build(
              })
          })
          .collect::<Result<Vec<_>>>()?;
@@ -2248,7 +2288,7 @@ index b4c0f2a46cdc89f2629c40b2c4a38541bba82d5d..e80b89f8266a1d1dad38fb21aadf0341
      let images = f.textures().collect::<Vec<_>>();
      let image_count = u32::from_le_bytes(
          textures
-@@ -409,22 +457,47 @@ fn build(
+@@ -409,22 +460,47 @@ fn build(
              .try_into()?,
      ) as usize;
      let mut materials = Vec::new();
@@ -2304,7 +2344,7 @@ index b4c0f2a46cdc89f2629c40b2c4a38541bba82d5d..e80b89f8266a1d1dad38fb21aadf0341
      // A PAC-only export may have no sound installation. A playable plugin
      // requires its source banks and must not silently lose them.
      let audio = motion.is_some()
-@@ -456,12 +529,49 @@ fn build(
+@@ -456,12 +532,49 @@ fn build(
              )?)
          })
          .transpose()?;
@@ -2355,7 +2395,7 @@ index b4c0f2a46cdc89f2629c40b2c4a38541bba82d5d..e80b89f8266a1d1dad38fb21aadf0341
          if layout.inverse_images.contains(&i) {
              for pixel in img.rgba.as_chunks_mut::<4>().0 {
                  for channel in &mut pixel[..3] {
-@@ -477,7 +587,15 @@ fn build(
+@@ -477,7 +590,15 @@ fn build(
          assets.push(Asset {
              name,
              kind: arc::TEXTURE,
@@ -2372,7 +2412,7 @@ index b4c0f2a46cdc89f2629c40b2c4a38541bba82d5d..e80b89f8266a1d1dad38fb21aadf0341
          });
      }
      let specular = paths.len();
-@@ -510,8 +628,13 @@ fn build(
+@@ -510,8 +631,13 @@ fn build(
      let unlit = (!layout.inverse_images.is_empty())
          .then(|| template("stage/m02d/a00.arc", r"stage\m02d\m02a00d\m02a00d"))
          .transpose()?;
@@ -2387,7 +2427,7 @@ index b4c0f2a46cdc89f2629c40b2c4a38541bba82d5d..e80b89f8266a1d1dad38fb21aadf0341
      let mut material = mrl::encode_skin_with_maps(
          &diffuse,
          &paths,
-@@ -519,7 +642,7 @@ fn build(
+@@ -519,7 +645,7 @@ fn build(
          specular,
          &layout.blends,
          unlit.as_deref(),
@@ -2396,7 +2436,7 @@ index b4c0f2a46cdc89f2629c40b2c4a38541bba82d5d..e80b89f8266a1d1dad38fb21aadf0341
      )?;
      for (&index, &keys) in &layout.opacity {
          mrl::animate_opacity(&mut material, index, keys)?;
-@@ -669,6 +792,50 @@ fn build(
+@@ -669,6 +795,50 @@ fn build(
              &mut assets,
          )?);
      }
@@ -2448,7 +2488,7 @@ index b4c0f2a46cdc89f2629c40b2c4a38541bba82d5d..e80b89f8266a1d1dad38fb21aadf0341
      publish(output_path, &output, &bindings)
          .with_context(|| format!("publish {}", output_path.display()))?;
 diff --git a/tools/mhfz-monster-port/src/motion.rs b/tools/mhfz-monster-port/src/motion.rs
-index e009d3e129aee66db1f12bde8072fb2a4f5ce24a..931e5b528acf428d61f360508598ff68aed007d9 100644
+index e009d3e129aee66db1f12bde8072fb2a4f5ce24a..93210855df08604fa9bb482f6dc598b2555a865f 100644
 --- a/tools/mhfz-monster-port/src/motion.rs
 +++ b/tools/mhfz-monster-port/src/motion.rs
 @@ -1,5 +1,6 @@
@@ -2574,24 +2614,51 @@ index e009d3e129aee66db1f12bde8072fb2a4f5ce24a..931e5b528acf428d61f360508598ff68
  ) -> Result<Option<(Vec<u8>, Clips)>> {
      let root = *rig.roots.first().context("missing monster skeleton root")?;
      let travel = if extract_root_motion {
-@@ -302,6 +361,16 @@ pub(super) fn convert(
+@@ -302,9 +361,20 @@ pub(super) fn convert(
      }
      let mut writer = Writer::new(slots)?;
      let mut clips = Clips::new();
-+    let mut write_clip = |clip, count, tracks: &[Track], factor| -> Result<()> {
++    let mut write_clip = |clip, count, tracks: &[Track], factor, restart| -> Result<()> {
 +        if extensions.signed_rotations || factor == 8 {
-+            writer.clip_signed(clip, count, tracks)?;
++            writer.clip_signed_with_loop(clip, count, tracks, restart)
 +        } else {
-+            writer.clip(clip, count, tracks)?;
++            writer.clip_with_loop(clip, count, tracks, restart)
 +        }
-+        Ok(())
 +    };
 +    let mut pending: Option<(u32, Vec<Track>, u32)> = None;
 +    let mut joins = extensions.motion_transitions.iter().copied().peekable();
      for (clip, active) in sources {
          let mut layers = Vec::new();
          let mut incompatible = false;
-@@ -330,10 +399,31 @@ pub(super) fn convert(
++        let looping = extensions.motion_loops.contains(&(clip as u16));
++        let mut restart = None;
+         for (&channel, order) in &orders {
+             // Missing layers use their own idle pose, without its audio events.
+             let present = active.contains(&channel);
+@@ -316,6 +386,22 @@ pub(super) fn convert(
+                 .motion_by_native_id(id)
+                 .with_context(|| format!("MOT {id} for clip {clip}"))?
+                 .with_context(|| format!("missing idle MOT {id} for clip {clip}"))?;
++            if looping && present {
++                let start = f32::from_bits(motion.metadata);
++                ensure!(
++                    motion.metadata_present == 1
++                        && start.is_finite()
++                        && start >= 0.
++                        && start.fract() == 0.,
++                    "MOT {id}: invalid loop metadata"
++                );
++                let sample = start as u32;
++                ensure!(
++                    restart.is_none_or(|p| p == sample),
++                    "MOT {id}: inconsistent channel loop"
++                );
++                restart = Some(sample);
++            }
+             let tracks = motion.tracks.len();
+             if order.is_empty() || tracks < order.len() {
+                 // Never substitute idle for a populated but foreign track set.
+@@ -330,10 +416,66 @@ pub(super) fn convert(
          if incompatible {
              continue;
          }
@@ -2600,22 +2667,51 @@ index e009d3e129aee66db1f12bde8072fb2a4f5ce24a..931e5b528acf428d61f360508598ff68
 +        let factor = extensions
 +            .motion_substeps
 +            .map_or(1, |sample| sample(clip as u16));
-+        let (frames, tracks) =
++        let (frames, mut tracks) =
 +            pose(&layers, rig, travel, factor).with_context(|| format!("MOT clip {clip}"))?;
++        // PAC event times remain in original samples. Only the rendered LMT
++        // gets the two extra keys that bridge GU's exclusive wrap boundary.
          clips.insert(clip, Clip { frames, active });
-+        let count = (frames - 1) * factor + 1;
++        let mut count = (frames - 1) * factor + 1;
++        if looping {
++            let start = restart.context("missing source loop metadata")?;
++            ensure!(
++                factor == 1 && count <= 65533 && start < frames,
++                "MOT {clip}: invalid loop bounds or resampling"
++            );
++            ensure!(
++                !extensions
++                    .motion_transitions
++                    .iter()
++                    .any(|j| usize::from(j.from) == clip),
++                "MOT {clip}: cannot join a loop to another clip"
++            );
++            count += 2;
++            for track in &mut tracks {
++                if track.samples.len() > 1 {
++                    ensure!(
++                        track.samples.len() == frames as usize,
++                        "incomplete source pose"
++                    );
++                    track
++                        .samples
++                        .resize(count as usize, *track.samples.last().unwrap());
++                }
++            }
++            mhfz_resource::lmt::finish_loop(&mut tracks, start, count)?;
++        }
 +        // Flush A before holding B for a chain A -> B -> C. Only one
 +        // source needs buffering even for a long authored sequence.
 +        if joins.peek().is_some_and(|j| usize::from(j.to) == clip) {
 +            let join = joins.next().unwrap();
 +            let (n, mut source, step) = pending.take().context("missing transition source")?;
 +            transition(&mut source, &tracks, n, join, step)?;
-+            write_clip(usize::from(join.from), n, &source, step)?;
++            write_clip(usize::from(join.from), n, &source, step, None)?;
 +        }
 +        if joins.peek().is_some_and(|j| usize::from(j.from) == clip) {
 +            pending = Some((count, tracks, factor));
 +        } else {
-+            write_clip(clip, count, &tracks, factor)?;
++            write_clip(clip, count, &tracks, factor, restart)?;
 +        }
      }
 +    ensure!(
@@ -2623,6 +2719,12 @@ index e009d3e129aee66db1f12bde8072fb2a4f5ce24a..931e5b528acf428d61f360508598ff68
 +        "missing or unordered transition clip"
 +    );
      ensure!(!clips.is_empty(), "no compatible motion clips");
++    for &id in extensions.motion_loops {
++        ensure!(
++            clips.contains_key(&usize::from(id)),
++            "unavailable loop MOT {id}"
++        );
++    }
      Ok(Some((writer.finish(), clips)))
  }
 diff --git a/tools/mhfz-monster-port/src/motion/tests.rs b/tools/mhfz-monster-port/src/motion/tests.rs

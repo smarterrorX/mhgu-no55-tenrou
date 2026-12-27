@@ -10,7 +10,7 @@ pub struct Wait {
 }
 impl Wait {
     pub fn advance(&mut self, present: bool, near: bool, dt: f32) -> bool {
-        if !present {
+        if !present || !dt.is_finite() || dt <= 0. {
             return false;
         }
         let ticks = super::timing::steps(&mut self.phase, dt);
@@ -26,21 +26,21 @@ pub fn nearby([x, _, z]: [f32; 3]) -> bool {
     dx * dx + dz * dz <= 3000. * 3000.
 }
 
-// MOT 11 has no vertical root track. GU can enter 120 before it
-// renders the final sample of 11. Start braking halfway down the
-// timeline, matching height and speed at 32. End with zero slope
-// to avoid a larger final correction when GU changes clips early.
+/// MOT 11 is the high hold. MOT 120 covers twenty 30 Hz fall steps.
+/// Project the original 60 Hz sample, not render time or the resampled LMT.
+/// Contact is checked on the next source tick after touching the floor.
+pub const TOP: f32 = 10_000.;
+pub const TOUCH: f32 = 40.;
+pub const CONTACT: f32 = TOUCH + 2.;
+
 pub fn height(sample: f32) -> f32 {
-    let t = sample.clamp(0., 64.) / 64.;
-    if t <= 0.5 {
-        return 10000. * (1. - t * t);
-    }
-    let left = 2. * (1. - t);
-    let y = 2500. * left * left * (7. - 4. * left);
-    // A GU transition may start up to two samples early. Brake through
-    // the last twelve, keeping value and slope continuous at sample 52.
-    let w = ((sample - 52.) / 12.).clamp(0., 1.);
-    y * (1. - 0.6 * w * w * (3. - 2. * w))
+    TOP - (TOP / TOUCH) * sample.clamp(0., TOUCH)
+}
+
+/// Keep the last valid cursor on pauses or a stale body update. Do not
+/// advance an independent local clock while the animation is stationary.
+pub fn progressed(previous: f32, cursor: f32, dt: f32) -> bool {
+    dt > 0. && dt.is_finite() && cursor.is_finite() && cursor >= previous
 }
 
 pub(super) const TURN: u8 = 220;

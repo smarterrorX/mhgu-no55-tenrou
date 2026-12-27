@@ -260,7 +260,7 @@ pub struct Brain {
     gunner: bool,
     phase: u8,
     last: u8,
-    volley: u8, // one-based while the 5% chain is pending
+    volley: u8, // next one-based attack after the final native HP cast
     opened: bool,
     // Owner samples these from the scene at each decision. They are not history.
     blocked: bool,
@@ -339,8 +339,16 @@ impl Brain {
         match self.phase {
             0 => percent < max * 50,
             1 => percent < max * 20,
-            2 => self.enhanced() && percent <= max * 5,
             _ => false,
+        }
+    }
+
+    /// Only confirmed completion of the second 3:55 can arm this sequence.
+    /// Phase 3 is the existing wire tag for a closed HP gate, not a third cast.
+    pub fn finish_health(&mut self, hp: u32, max_hp: u32) {
+        if self.enhanced() && self.phase == 2 && self.active == HEALTH && hp > 0 && hp <= max_hp {
+            self.phase = 3;
+            self.volley = 1;
         }
     }
 
@@ -444,6 +452,11 @@ impl Brain {
             return;
         }
         let previous = self.active;
+        if self.enhanced() && self.phase == 2 {
+            // Leaving the final cast without its terminal callback cancels
+            // the follow-up. A late callback cannot arm it on an unrelated 147.
+            self.phase = 3;
+        }
         self.active = slot;
         // HD 10850D70 advances the scene word for each accepted request,
         // including 0:1. GU folds that bridge into a turn/retreat follow-up.
@@ -470,9 +483,6 @@ impl Brain {
         if slot == HEALTH {
             if self.phase < 2 {
                 self.phase += 1;
-            } else if self.phase == 2 && self.enhanced() {
-                self.phase = 3;
-                self.volley = 1;
             }
         } else if self.volley != 0 && VOLLEY[usize::from(self.volley - 1)] == slot {
             self.volley = if usize::from(self.volley) == VOLLEY.len() {
@@ -519,7 +529,10 @@ impl Brain {
         if hp == 0 || !distance.is_finite() || distance < 0. {
             return IDLE;
         }
-        if slot != IDLE && !pending(slot) {
+        // Use the final cast's natural transition directly. A turn or a
+        // retreat already in progress still resumes its committed attack.
+        let follow = slot == HEALTH && self.active == HEALTH && self.volley == 1;
+        if slot != IDLE && !pending(slot) && !follow {
             return IDLE;
         }
         if !self.opened && slot == IDLE {
@@ -541,7 +554,7 @@ impl Brain {
 
         if self.volley != 0 {
             let attack = VOLLEY[usize::from(self.volley - 1)];
-            if slot == IDLE {
+            if slot == IDLE || follow {
                 let id = match attack {
                     143 => 7,
                     145 => 13,

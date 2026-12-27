@@ -1,7 +1,24 @@
-diff --git b/plugins/em114-duremudira/src/actor.rs a/plugins/em114-duremudira/src/actor.rs
-index a77a6e5291469933811b09540613ba1fa5d9c94f..580c331792ce8e517cff29bb086907ea115fc2bb 100644
---- b/plugins/em114-duremudira/src/actor.rs
-+++ a/plugins/em114-duremudira/src/actor.rs
+diff --git a/plugins/em114-duremudira/docs/weapons.md b/plugins/em114-duremudira/docs/weapons.md
+index ff8f4de8851d4d1e168d3b091dd37de0fe97a42f..7c2db6931ec298a5dcd3cbed1ff6677a04fb217a 100644
+--- a/plugins/em114-duremudira/docs/weapons.md
++++ b/plugins/em114-duremudira/docs/weapons.md
+@@ -41,7 +41,11 @@ GU `176AD0` 可以在同一次接触上扣元素伤害并将异常送到 `9D8B4`
+ 
+ 武器原始数值、角色技能结算和实际命中分开验证。属性攻击、冰属性攻击、雷属性攻击继续使用 GU 计算。会心击【属性】只应用元素表。会心击【特殊】在会心命中后按 GU 异常倍率 1.20 结算，不借用物理超会心。双剑的原生异常手按原生通道处理，不重复附毒。
+ 
+-工坊和未装备预览显示基础值。审查版使用 GU 提供的攻击与异常计算，已带原生异常的弹、瓶和副手不再补毒。外部技能和独立武器的后绘制适配留在玩家差异中。扩展武器的跨端扣血另验。\n\n## 素材与升级
++安装匹配的 Adam 战斗与技能组件时，缺原生副栏的近战和弓在一次属性计算期间临时提供毒基值。只读取角色当前栏位有效的 FSK1 怪奇设置，不写入。计算后清掉借用栏位，不改武器记录或联机载体。技能处理后的毒不再重复计算异常强化、猫饭或笛。已带原生异常的弹、瓶和副手不再补毒。未识别的组件或无效角色记录不能强制积毒。怪奇对已中毒目标的额外追击需要独立验证，不通过伪造接触位触发。
++
++工坊和未装备预览显示基础值。任务中已装备的番人武器使用角色的实际攻击及生效毒量。独立武器如由外部控制器后绘制，则尝试 WDD1 通知。原生能力值页没有额外字段时，补充毒量请看装备详情。扩展武器的跨端扣血另验。
++
++## 素材与升级
+ 
+ [任务](../quest.json)第一组首格为鬼冻铁 15 个，[第二组](../quest_rewards.json)的首格按难度固定 5 个阶段材料。三步配方分别消耗下列材料，其他辅料按武器而异。每把升满共需鬼冻铁 25 个。加强药剂只在任务内使用。
+ 
+diff --git a/plugins/em114-duremudira/src/actor.rs b/plugins/em114-duremudira/src/actor.rs
+index 213006225ca75fa0a437cd8ecf4999736fd80dbd..55829074de945f9fd0d64c28e30fc4c9c3c6e47d 100644
+--- a/plugins/em114-duremudira/src/actor.rs
++++ b/plugins/em114-duremudira/src/actor.rs
 @@ -2,6 +2,7 @@
  use crate::{ai, frost, port};
  mod arrival;
@@ -85,11 +102,11 @@ index a77a6e5291469933811b09540613ba1fa5d9c94f..580c331792ce8e517cff29bb086907ea
      if hit.kind == port::SPECIES {
          if hit.local
              && (hit.source.is_none() || matches!(hit.source.get(), Some((0x314b5346, 518 | 525))))
-diff --git b/plugins/em114-duremudira/src/gear.rs a/plugins/em114-duremudira/src/gear.rs
-index 5f8b9523e5bdf059b6b617dce5a88ead7a891016..d0bd461d655fbe1024795aa2fe9e60087d53f9f3 100644
---- b/plugins/em114-duremudira/src/gear.rs
-+++ a/plugins/em114-duremudira/src/gear.rs
-@@ -1,9 +1,11 @@
+diff --git a/plugins/em114-duremudira/src/gear.rs b/plugins/em114-duremudira/src/gear.rs
+index f9809aa7861eeebf5dece03d689cabcb0702a90a..237b58bc4da2f42de0cb0ec8a29878195449b0d4 100644
+--- a/plugins/em114-duremudira/src/gear.rs
++++ b/plugins/em114-duremudira/src/gear.rs
+@@ -1,12 +1,15 @@
 -//! High native weapons use the SDK's complete WID2 record.
 -//! Only the nine independent weapons need a registered trial fallback.
 +//! High-ID native weapons use the runtime's WID2. Only the distribution
@@ -102,8 +119,12 @@ index 5f8b9523e5bdf059b6b617dce5a88ead7a891016..d0bd461d655fbe1024795aa2fe9e6008
 +mod named;
  mod panel;
  mod resource;
+ mod shelling;
++mod status;
  pub(crate) mod venom;
-@@ -22,6 +24,7 @@ const TAG: u32 = 0x9800_0000;
+ 
+ // Model aliases do not change the equipment ID in an item, a set or a packet.
+@@ -23,6 +26,7 @@ const TAG: u32 = 0x9800_0000;
  const OWNER: u32 = 1436;
  const ATTR: u32 = 1400;
  const STAMP: u32 = u32::from_le_bytes(*b"T55a");
@@ -111,7 +132,7 @@ index 5f8b9523e5bdf059b6b617dce5a88ead7a891016..d0bd461d655fbe1024795aa2fe9e6008
  const TAIL: usize = (OWNER as usize + 24) / 4;
  const WID1: u32 = u32::from_le_bytes(*b"WID1");
  
-@@ -40,9 +43,17 @@ const PAIRS: [(u16, u16); 9] = [
+@@ -41,9 +45,17 @@ const PAIRS: [(u16, u16); 9] = [
  
  use mhgu_sdk::session::SessionCallbacks;
  
@@ -129,7 +150,7 @@ index 5f8b9523e5bdf059b6b617dce5a88ead7a891016..d0bd461d655fbe1024795aa2fe9e6008
      events
  }
  
-@@ -95,8 +106,11 @@ unsafe fn empty_tail(p: u32) -> bool {
+@@ -96,8 +108,11 @@ unsafe fn empty_tail(p: u32) -> bool {
      }
  }
  
@@ -142,7 +163,7 @@ index 5f8b9523e5bdf059b6b617dce5a88ead7a891016..d0bd461d655fbe1024795aa2fe9e6008
      Some(match item {
          16700 | 16720 | 16740 => (0, 11), // Iron Sword
          16701 | 16721 | 16741 => (1, 11),
-@@ -116,8 +130,62 @@ fn starter_row(item: u16) -> Option<(u8, u16)> {
+@@ -132,8 +147,62 @@ fn weapon_kind(item: u16) -> Option<u16> {
      })
  }
  
@@ -205,7 +226,7 @@ index 5f8b9523e5bdf059b6b617dce5a88ead7a891016..d0bd461d655fbe1024795aa2fe9e6008
      if stream != 0
          && let Some(flags) = unsafe { profile(p) }
          && let Some(&(_, trial)) = PAIRS.iter().find(|pair| pair.0 == equip(flags))
-@@ -132,12 +200,33 @@ unsafe fn write_profile(p: u32, stream: u32) -> u32 {
+@@ -148,12 +217,33 @@ unsafe fn write_profile(p: u32, stream: u32) -> u32 {
          copy[ATTR as usize / 4] = TAG | u32::from(trial) << 1 | (flags & 1);
          return original!(copy.as_ptr() as u32, stream);
      }
@@ -239,26 +260,34 @@ index 5f8b9523e5bdf059b6b617dce5a88ead7a891016..d0bd461d655fbe1024795aa2fe9e6008
      if stream != 0
          && let Some(flags) = unsafe { profile(p) }
          && (flags >> 17) as u8 == 0
-diff --git b/plugins/em114-duremudira/src/gear/hands.rs a/plugins/em114-duremudira/src/gear/hands.rs
-index 4a51f6faaf71c4a55d8f659c65f0a730538de6c6..4d6da94db61110dea74a815e40ee9bf0bf872fa8 100644
---- b/plugins/em114-duremudira/src/gear/hands.rs
-+++ a/plugins/em114-duremudira/src/gear/hands.rs
-@@ -117,7 +117,10 @@ pub(super) fn update(requests: [Display; PLAYER_COUNT], dt: f32) {
-     for (slot, request) in requests.into_iter().enumerate() {
-         let actor = request.and_then(|(owner, level)| {
-             let member = roster.get(slot)?;
--            if member.generation != owner.generation || member.loadout()?.equipment != owner.item {
-+            if member.generation != owner.generation
-+                || (member.loadout()?.equipment != owner.item
+@@ -176,6 +266,7 @@ unsafe fn read_profile(p: u32, stream: u32) -> u32 {
+ 
+ pub fn install() {
+     shelling::install();
++    status::install();
+     panel::install();
+     let base = forge::mem::text_addr();
+     let vt = base + VTABLE;
+diff --git a/plugins/em114-duremudira/src/gear/hands.rs b/plugins/em114-duremudira/src/gear/hands.rs
+index 16b16b0091caf87cb225f9c476b77c8631d8c1db..2df603952d46e0ab9034a5cdf333fe93c7519b98 100644
+--- a/plugins/em114-duremudira/src/gear/hands.rs
++++ b/plugins/em114-duremudira/src/gear/hands.rs
+@@ -130,7 +130,10 @@ pub(super) fn update(requests: [Display; PLAYER_COUNT], dt: f32) {
+                 return None;
+             }
+             let equipped = member.loadout()?;
+-            if equipped.upgrade != owner.rank || equipped.equipment != owner.item {
++            if equipped.upgrade != owner.rank
++                || (equipped.equipment != owner.item
 +                    && super::named::confirmed(member) != Some(owner.item))
 +            {
                  return None;
              }
              let hunter = unsafe { member.hunter() }?;
-diff --git b/plugins/em114-duremudira/src/gear/hunt.rs a/plugins/em114-duremudira/src/gear/hunt.rs
-index 968770437deaf482b742d9e0ccc17f4a66f6fea0..1efb9206b680b5e4178382953966e14339aee151 100644
---- b/plugins/em114-duremudira/src/gear/hunt.rs
-+++ a/plugins/em114-duremudira/src/gear/hunt.rs
+diff --git a/plugins/em114-duremudira/src/gear/hunt.rs b/plugins/em114-duremudira/src/gear/hunt.rs
+index 928f32dad1074b3d41cd4ba120d6d0dce063a11d..8c8f2acf076844ae4f6d3c89f0c55edc8aabf459 100644
+--- a/plugins/em114-duremudira/src/gear/hunt.rs
++++ b/plugins/em114-duremudira/src/gear/hunt.rs
 @@ -29,14 +29,15 @@ struct Target {
  static TRACKED: Shared<[Option<Target>; MONSTER_CAPACITY]> = Shared::new([None; MONSTER_CAPACITY]);
  static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -268,20 +297,155 @@ index 968770437deaf482b742d9e0ccc17f4a66f6fea0..1efb9206b680b5e4178382953966e143
 +// A named guest may have to keep GU's iron weapon row. The equipment
 +// manager then sees that row instead of the wide ID. Resolve it only
 +// against the live, validated profile already used to draw this actor.
- fn weapon(member: Member) -> Option<Owner> {
+ pub(super) fn weapon(member: Member) -> Option<Owner> {
      let load = member.loadout()?;
      if load.upgrade > 2 {
          return None;
      }
 -    let item = load.equipment;
 +    let item = super::named::confirmed(member).unwrap_or(load.equipment);
-     let kind = starter_row(item).map(|(k, _)| u16::from(k)).or_else(|| {
-         PAIRS
-             .iter()
-diff --git b/plugins/em114-duremudira/src/gear/resource.rs a/plugins/em114-duremudira/src/gear/resource.rs
+     let kind = super::weapon_kind(item)?;
+     if kind != load.weapon {
+         return None;
+@@ -236,6 +237,7 @@ pub(super) unsafe extern "C" fn rates(actor: u32) {
+ }
+ 
+ pub(crate) fn reset() {
++    super::status::reset();
+     if ACTIVE.swap(false, Relaxed) {
+         TRACKED.with(|targets| targets.fill(None));
+     }
+diff --git a/plugins/em114-duremudira/src/gear/panel.rs b/plugins/em114-duremudira/src/gear/panel.rs
+index 33314ce6c7487db4b26e3a728c2b3df5f8aeb787..a9d2fcdb88d387f95f240f8c498ef7b394c06301 100644
+--- a/plugins/em114-duremudira/src/gear/panel.rs
++++ b/plugins/em114-duremudira/src/gear/panel.rs
+@@ -99,6 +99,30 @@ fn comparison(now: u32, other: Option<u32>) -> u32 {
+     }
+ }
+ 
++// Independent controllers can replace the projected item after GU built
++// its pause copy. Only read a live participant wearing this exact instance.
++fn live_poison(hunter: u32, id: u16, rank: u16) -> Option<u16> {
++    use mhgu_sdk::hunter::party;
++    let player = party::member(hunter)?;
++    if player.role != party::Role::Player {
++        return None;
++    }
++    let owner = super::hunt::weapon(player)?;
++    if (owner.item, owner.rank) != (id, rank) {
++        return None;
++    }
++    unsafe {
++        let eq = word(player.actor + 5060);
++        if eq != 0 && *((eq + 836) as *const u16) == 6 {
++            let amount = *((eq + 840) as *const u16);
++            if (1..=400).contains(&amount) {
++                return Some(amount);
++            }
++        }
++    }
++    super::status::current(hunter, id, rank).map(|s| s.amount)
++}
++
+ // GU's pause menu calculates the equipped hunter's attack in cEquip
+ // field 15 but 585910 prints the unmodified table number. Only project
+ // the finished value. Never re-run a skill or edit an item or damage.
+@@ -126,6 +150,23 @@ unsafe fn skill_attack(panel: u32, group: u32, id: u16, rank: u16) {
+         let set: Number = transmute(base + 0x56fde0);
+         let color: Widget = transmute(base + 0x56e6fc);
+         let palette: Query = transmute(base + 0x560e90);
++        // Adam deliberately leaves the secondary on a pause copy at its
++        // pre-conversion value. Match the local, equipped hunter's live
++        // channel instead. Neither previews nor another hunter are eligible.
++        if group == 2
++            && matches!(id % 20, 11 | 16..=18)
++            && !matches!(id, 16720..=16738)
++            && let Some(dose) = live_poison(word(equipment + 1292), id, rank)
++            && dose != level.element_values[1] as u16
++        {
++            let tint = if dose < level.element_values[1] as u16 {
++                3
++            } else {
++                6
++            };
++            set(panel, 2, 6, u32::from(dose), 0, 0);
++            color(panel, 2, 6, palette(colors, tint));
++        }
+         let value = effective(equipment + 4, 15) as i32;
+         if value <= 0 || value == i32::from(level.attack) {
+             return;
+@@ -137,6 +178,36 @@ unsafe fn skill_attack(panel: u32, group: u32, id: u16, rank: u16) {
+     }
+ }
+ 
++// Some runtimes render independent weapon classes after GU returns. The
++// optional post-draw notification avoids a second hook on the SDK's own site.
++type AfterDraw = unsafe extern "C" fn(u32, u32, u32, u32, u32);
++
++#[repr(C)]
++struct DetailDrawV1 {
++    register: unsafe extern "C" fn(AfterDraw) -> u32,
++}
++
++unsafe extern "C" fn extended_attack(panel: u32, record: u32, other: u32, page: u32, group: u32) {
++    if panel == 0 || record == 0 || other != 0 || (page, group) != (1, 2) {
++        return;
++    }
++    let Some(manager) = EquipmentManager::current() else {
++        return;
++    };
++    let Some(mhgu_sdk::equipment::EquipmentView::Weapon {
++        class, id, level, ..
++    }) = (unsafe { manager.record(record) })
++    else {
++        return;
++    };
++    if (16..=18).contains(&class)
++        && crate::gear::weapon_kind(id) == Some(class)
++        && (1..=3).contains(&level)
++    {
++        unsafe { skill_attack(panel, group, id, level - 1) };
++    }
++}
++
+ // GU 586CE0 reads DC80C as a zero-based level. Keep both native records
+ // unchanged. The virtual value exists only when both shell paths support it.
+ unsafe fn shell_level(panel: u32, record: u32, current: Entry, other: u32, manager: u32) {
+@@ -295,6 +366,14 @@ unsafe fn status_line(panel: u32, record: u32, other: u32, arg3: u32, arg4: u32,
+         let Some(dose) = item.dose() else {
+             return result;
+         };
++        // The hunter's pause view can show the live buildup. Shop and
++        // comparison previews must continue to use their own unmodified row.
++        let dose = if flags == 0x8000 && word(panel + 184) != 0 {
++            crate::gear::status::current(word(word(panel + 184) + 1292), item.id, item.rank)
++                .map_or(dose, |status| u32::from(status.amount))
++        } else {
++            dose
++        };
+         let show: Widget = transmute(base + 0x56e530);
+         let text: Widget = transmute(base + 0x56e808);
+         let set: Number = transmute(base + 0x56fde0);
+@@ -414,6 +493,15 @@ unsafe extern "C" fn turntable(handle: InstanceHandle, ctx: *const PartUpdateCon
+ 
+ pub(super) fn install() {
+     forge::install_hook!(forge::mem::text_addr(), status_line);
++    if let Some(draw) = unsafe {
++        mhgu_sdk::service::find_on_game_thread::<DetailDrawV1>(
++            c"mhgu::WeaponDetailDrawV1",
++            u32::from_le_bytes(*b"WDD1"),
++        )
++    } {
++        let result = unsafe { (draw.register)(extended_attack) };
++        forge::log::prelude::info!("[em114-panel] extension detail registration={result}");
++    }
+     static FX: EffectTemplate = EffectTemplate {
+         on_part_update: Some(turntable),
+         ..EffectTemplate::new(c"no55:turntable", &[], create)
+diff --git a/plugins/em114-duremudira/src/gear/resource.rs b/plugins/em114-duremudira/src/gear/resource.rs
 index ea954eec21873f1b13966f953d1c1f1d6eb20133..f9c7078ed1cfbc8d9219a01fa53b9c55919e1699 100644
---- b/plugins/em114-duremudira/src/gear/resource.rs
-+++ a/plugins/em114-duremudira/src/gear/resource.rs
+--- a/plugins/em114-duremudira/src/gear/resource.rs
++++ b/plugins/em114-duremudira/src/gear/resource.rs
 @@ -23,6 +23,13 @@ impl Resource {
              (word(p + 80) & 0x51 == 1).then_some(owned)
          }
@@ -296,10 +460,45 @@ index ea954eec21873f1b13966f953d1c1f1d6eb20133..f9c7078ed1cfbc8d9219a01fa53b9c55
  }
  impl Drop for Resource {
      fn drop(&mut self) {
-diff --git b/plugins/frontier-maps/build.rs a/plugins/frontier-maps/build.rs
+diff --git a/plugins/em114-duremudira/src/gear/venom.rs b/plugins/em114-duremudira/src/gear/venom.rs
+index e75b3c62c697d8874137fb467fe46c25e5a69b5a..f052fb3e667f8ce6cbebfe1a4884594c6e4cf9bc 100644
+--- a/plugins/em114-duremudira/src/gear/venom.rs
++++ b/plugins/em114-duremudira/src/gear/venom.rs
+@@ -125,6 +125,7 @@ pub(crate) unsafe extern "C" fn queued(actor: u32, hit: u32, part: u8, mode: i32
+         return;
+     }
+     unsafe {
++        let adjusted = super::status::current(member.actor, owner.item, owner.rank);
+         let flags = word(hit + 72);
+         let multiplier = f32::from_bits(word(hit + 148));
+         // GU 176AD0: reject existing status/coatings, a disabled payload,
+@@ -137,11 +138,20 @@ pub(crate) unsafe extern "C" fn queued(actor: u32, hit: u32, part: u8, mode: i32
+             || (ranged && !arrow(member.actor, hit))
+             || !multiplier.is_finite()
+             || multiplier < 0.
+-            || !proc_roll(member.actor, hit, ranged)
++            || (!adjusted.is_some_and(|s| s.guaranteed) && !proc_roll(member.actor, hit, ranged))
+         {
+             return;
+         }
+-        let Some((mut amount, crit)) = potency(member, power) else {
++        // E690C has already applied GU's status skills, meal and horn
++        // before the active skill provider. Never amplify this value twice.
++        let (mut amount, crit) = if let Some(status) = adjusted {
++            (
++                status.amount,
++                member.hunter().is_some_and(|h| h.has_skill(148)),
++            )
++        } else if let Some(base) = potency(member, power) {
++            base
++        } else {
+             return;
+         };
+         if crit && status_critical(hit, affinity) {
+diff --git a/plugins/frontier-maps/build.rs b/plugins/frontier-maps/build.rs
 index 9050b981fdab71ccad5265570dba3e5a473171a0..efb9e4e5972212526fc6f3763a93a36eae43c1b0 100644
---- b/plugins/frontier-maps/build.rs
-+++ a/plugins/frontier-maps/build.rs
+--- a/plugins/frontier-maps/build.rs
++++ b/plugins/frontier-maps/build.rs
 @@ -4,6 +4,12 @@ fn main() {
      {
          return;
@@ -313,10 +512,10 @@ index 9050b981fdab71ccad5265570dba3e5a473171a0..efb9e4e5972212526fc6f3763a93a36e
      let dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
      println!("cargo:rustc-link-arg=-T{dir}/link/switch32.ld");
      println!("cargo:rustc-link-arg=--build-id=sha1");
-diff --git b/plugins/frontier-maps/package.py a/plugins/frontier-maps/package.py
+diff --git a/plugins/frontier-maps/package.py b/plugins/frontier-maps/package.py
 index a95c1c16d99b6203321db37ef13086081aa81805..2b7381d3235dfa60dd8f89f88a889c876bf0a05d 100644
---- b/plugins/frontier-maps/package.py
-+++ a/plugins/frontier-maps/package.py
+--- a/plugins/frontier-maps/package.py
++++ b/plugins/frontier-maps/package.py
 @@ -17,6 +17,8 @@ def main():
      parser = argparse.ArgumentParser(description=__doc__)
      parser.add_argument("romfs", type=Path)
@@ -357,10 +556,10 @@ index a95c1c16d99b6203321db37ef13086081aa81805..2b7381d3235dfa60dd8f89f88a889c87
  
  
  if __name__ == "__main__":
-diff --git b/plugins/frontier-maps/src/lib.rs a/plugins/frontier-maps/src/lib.rs
+diff --git a/plugins/frontier-maps/src/lib.rs b/plugins/frontier-maps/src/lib.rs
 index c18f0d8476c3fdfd5ffcbee7c703ff0dfc0f110e..6c90c948d9f57112e734686fc15c8582bf5b644f 100644
---- b/plugins/frontier-maps/src/lib.rs
-+++ a/plugins/frontier-maps/src/lib.rs
+--- a/plugins/frontier-maps/src/lib.rs
++++ b/plugins/frontier-maps/src/lib.rs
 @@ -10,6 +10,7 @@ struct Map {
  }
  

@@ -547,7 +547,10 @@ def motions(lmt, bones):
         assert missing in (set(), {1}, {39}), (clip, missing)
         assert all(use == 0 or (use,b) in {(1,1),(1,2),(2,32),(2,42),(4,255)} for use,b in channels)
     assert tracks == 2756, tracks
-    assert (frames[62], frames[102]) == (107, 217), "break and stun clips"
+    assert (frames[62], frames[102],frames[103]) == (107, 219, 107), "break, stun and recovery clips"
+    assert {clip:u32(lmt,p+12) for clip,p in offsets.items() if u32(lmt,p+12)!=0xffffffff} == {102:58}
+    # GU consumes two generated transition keys. Source events remain 0..216.
+    frames[102]=217
     # Check each physical length before comparing markers on MOT time.
     intervals = {77: 152, 91: 296, 95: 76, 96: 298, 100: 280, 101: 452,
                  104: 68, 105: 68, 108: 326, 109: 30, 110: 140, 120: 78,

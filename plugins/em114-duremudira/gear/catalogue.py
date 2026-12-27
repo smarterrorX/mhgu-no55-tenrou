@@ -66,7 +66,7 @@ def verify(native):
                     or "upgrade_recipe" in weapon["levels"][2]):
                 raise ValueError(f"Unexpected weapon {ident}")
             if not legacy and kind in (11, 16, 17, 18):
-                doses = [7, 10, 13] if kind in (11, 17) else [10, 14, 18]
+                doses = [9, 13, 17] if kind in (11, 17) else [13, 18, 23]
                 if weapon.get("element2") != 6 or [lv.get("element_value2") for lv in weapon["levels"]] != doses:
                     raise ValueError(f"Secondary poison mismatch on {ident}")
             if kind == 3 and weapon["pwl"]["gmk_mot_no"] != 1:
@@ -78,11 +78,19 @@ def verify(native):
             if weapon["details"] != EFFECT:
                 raise ValueError(f"Effect text lost on {ident}")
             line = code // 20
+            # Keep the retail Lv2/3/5 encoding until every shell path handles higher rows.
+            if kind == 9 and (weapon["shoot_type"] != line or
+                              [lv["shoot_level"] for lv in weapon["levels"]] != [1, 2, 4]):
+                raise ValueError(f"Unexpected shell type or unsafe shell level on {ident}")
             if kind not in (4, 6):
                 if weapon["element"] != (5, 6, 3)[line] or not all(
                         0 < lvl["element_value"] <= 255 for lvl in weapon["levels"]):
                     raise ValueError(f"Invalid element on {ident}")
             else:
+                # W04/W06 have native ammo tables and no weapon element.
+                if (any(k in weapon for k in ("element", "element2"))
+                        or any(k in lv for lv in weapon["levels"] for k in ("element_value", "element_value2"))):
+                    raise ValueError(f"Bowgun must not carry weapon elements on {ident}")
                 for lvl in weapon["levels"]:
                     if not lvl["load_shell_count"][(18, 21, 17)[line]]:
                         raise ValueError(f"Missing specialised ammo on {ident}")

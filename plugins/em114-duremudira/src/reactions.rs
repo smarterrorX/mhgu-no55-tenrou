@@ -19,6 +19,8 @@ pub(super) struct State {
     elapsed: f32,
     recovering: bool,
     recovered: bool,
+    ko_remaining: f32,
+    ko_sample: f32,
     buildup: u16,
     serial: u16,
     remote: Rage,
@@ -291,6 +293,19 @@ pub(super) unsafe extern "C" fn request(
     action: ActionId,
     _: TransitionMode,
 ) -> ActionDecision {
+    // HD 1015E400, case 17: another hit during 4:1 does not start a
+    // second fall or reset the native timer. Leave an actual later KO free.
+    if action == STUN
+        && ctx.current_action() == STUN
+        && ctx.health().0 != 0
+        && ctx.ailment_frames() > 0.
+        && stun_bit(ctx)
+        && state(ctx, |s| {
+            s.reactions.reaction == Some(STUN) && !s.reactions.recovering
+        })
+    {
+        return ActionDecision::Block;
+    }
     if action.group != 10
         || action == STUN
         || action == FLINCH && state(ctx, |s| core::mem::take(&mut s.reactions.permit))
@@ -300,11 +315,55 @@ pub(super) unsafe extern "C" fn request(
     ActionDecision::Block
 }
 
-pub(super) extern "C" fn enter(ctx: &mut MonsterContext<'_>, _: ActionId) {
-    state(ctx, |s| {
-        s.reactions.reaction = None;
-        s.reactions.pending = None;
+fn stun_bit(ctx: &MonsterContext<'_>) -> bool {
+    status(ctx).is_some_and(|s| unsafe { *((s + 24072) as *const u8) } & 16 != 0)
+}
+
+pub(super) extern "C" fn enter(ctx: &mut MonsterContext<'_>, action: ActionId) {
+    let repeated =
+        action == STUN && ctx.health().0 != 0 && stun_bit(ctx) && ctx.ailment_frames() > 0.;
+    let remaining = state(ctx, |s| {
+        let r = &mut s.reactions;
+        r.pending = None;
+        if repeated && r.reaction == Some(STUN) && !r.recovering && r.ko_remaining > 0. {
+            return Some(r.ko_remaining);
+        }
+        r.reaction = None;
+        None
     });
+    // A replicated action can directly enter 755B4 after the request check.
+    // It is the same timed KO. Keep the live LMT cursor and consumed cues.
+    if let Some(left) = remaining {
+        ctx.set_ailment_frames(ctx.ailment_frames().min(left));
+        ctx.take_action_entry();
+    }
+}
+
+fn knockdown(ctx: &mut MonsterContext<'_>, first: bool) {
+    // GU can set its end bit even while wrapping a looping LMT. That bit
+    // must never be translated into a fresh start at sample zero.
+    ctx.take_action_entry();
+    if first {
+        ctx.play_clip_blended(102, 0, 2.);
+    }
+    let sample = if first {
+        0.
+    } else {
+        ctx.character().motion_sample()
+    };
+    let left = ctx.ailment_frames();
+    let mut last = state(ctx, |s| {
+        s.reactions.ko_remaining = left;
+        if first { -1. } else { s.reactions.ko_sample }
+    });
+    let segment = super::seg(102);
+    crate::pose::ko_markers(
+        &mut last,
+        sample,
+        |n| super::event(ctx, 102, n, sample),
+        segment.markers,
+    );
+    state(ctx, |s| s.reactions.ko_sample = last);
 }
 
 pub(super) fn play(ctx: &mut MonsterContext<'_>, action: ActionId, dt: f32) -> bool {
@@ -350,15 +409,16 @@ pub(super) fn play(ctx: &mut MonsterContext<'_>, action: ActionId, dt: f32) -> b
         }
         return true;
     }
-    if !stunned && elapsed >= FLINCH_FRAMES {
+    if stunned {
+        knockdown(ctx, first);
+        return true;
+    }
+    if elapsed >= FLINCH_FRAMES {
         ctx.resume_emc_at_state(0);
         return true;
     }
     // em167 810FE870 chooses 4:3 (HD 10DD4B80, MOT 62) after a break.
     // The non-breaking 4:2 (MOT 61) never interrupts here.
-    let clip = if stunned { 102 } else { 62 };
-    if ctx.tick_motion_sequence_local(0, &[super::seg(clip)], |_, _| 2., super::event) && stunned {
-        ctx.restart_motion_sequence();
-    }
+    ctx.tick_motion_sequence_local(0, &[super::seg(62)], |_, _| 2., super::event);
     true
 }

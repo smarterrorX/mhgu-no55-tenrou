@@ -14,9 +14,9 @@
       "element": 5,
       "element2": 6,
       "levels": [
-        {"attack": 143, "affinity": 5, "slots": 0, "element_value": 24, "element_value2": 10, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [25324, 3], [31661, 1]]}},
-        {"attack": 237, "affinity": 5, "slots": 0, "element_value": 35, "element_value2": 14, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
-        {"attack": 352, "affinity": 5, "slots": 1, "element_value": 47, "element_value2": 18, "sharpness_type": 129, "sharpness_level": 10}
+        {"attack": 143, "affinity": 5, "slots": 0, "element_value": 31, "element_value2": 13, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [25324, 3], [31661, 1]]}},
+        {"attack": 237, "affinity": 5, "slots": 0, "element_value": 46, "element_value2": 18, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
+        {"attack": 352, "affinity": 5, "slots": 1, "element_value": 61, "element_value2": 23, "sharpness_type": 129, "sharpness_level": 10}
       ]
     },
     {
@@ -48,9 +48,9 @@
       "element": 3,
       "element2": 6,
       "levels": [
-        {"attack": 143, "affinity": 5, "slots": 0, "element_value": 24, "element_value2": 10, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21417, 3], [31468, 1]]}},
-        {"attack": 237, "affinity": 5, "slots": 0, "element_value": 35, "element_value2": 14, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
-        {"attack": 352, "affinity": 5, "slots": 1, "element_value": 47, "element_value2": 18, "sharpness_type": 129, "sharpness_level": 10}
+        {"attack": 143, "affinity": 5, "slots": 0, "element_value": 31, "element_value2": 13, "sharpness_type": 12, "sharpness_level": 4, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [21417, 3], [31468, 1]]}},
+        {"attack": 237, "affinity": 5, "slots": 0, "element_value": 46, "element_value2": 18, "sharpness_type": 18, "sharpness_level": 9, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
+        {"attack": 352, "affinity": 5, "slots": 1, "element_value": 61, "element_value2": 23, "sharpness_type": 129, "sharpness_level": 10}
       ]
     }
   ]

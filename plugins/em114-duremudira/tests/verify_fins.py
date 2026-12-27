@@ -20,11 +20,13 @@ def lance(g, actor):
               calls.append((layer, bank, g.get(g.cpu.reg_read(UC_ARM_REG_SP)))))
     for motion, frame, expect in ((5001, 0, 239), (5102, 0, 238), (5102, 19, 238),
                                   (5103, 3, 239), (5109, 0, 239), (5120, 39, 239),
-                                  (5120, 41, 238), (5121, 23, 238), (5121, 25, 239)):
+                                  (5120, 40, 239), (5120, 40.5, 238), (5120, 41, 238),
+                                  (5121, 23, 238), (5121, 24.5, 238), (5121, 25, 239)):
         g.replace(0x53A058, lambda *_: motion)
         g.write(actor + 1280, 'f', frame)
         g.run(0x30D9A0, part, actor)
-        assert calls.pop() == (3, 1, expect), (motion, frame)
+        assert calls == [(3, 1, expect)], (motion, frame, calls)
+        calls.clear()
     print('GU 30D9A0: idle, charge loop, finish, cancel and frame windows selected 238/239.')
 
 
@@ -112,15 +114,26 @@ def run(args):
         tick(1)
         assert len(plays) == before
         g.put(parts[0]+5088, (1 << 24) | 2)
+        # A failed load owns a temporary reference but must not bind a bank.
+        g.put(motion+80, 0x10)
+        tick(1)
+        assert len(plays) == before and not any(g.get(p+bank) for p in parts)
+        assert loaded.count(motion) == released.count(motion) == 2
+        assert motion not in retained
+        g.put(motion+80, 1)
         tick(1)
         tick(1)
         assert len(plays) == before+2 and [c[:2] for c in plays[-2:]] == [(p, 0xf01) for p in parts], plays
-        for p in parts:
+        # The two hands may have sampled different points before interrupt.
+        samples = (4., 8.5)
+        for p, sample in zip(parts, samples):
             assert g.get(p+bank) == motion and g.get(p+1188) == 5
-            g.write(p+layer+1280, 'f', 4.)
+            g.write(p+layer+1280, 'f', sample)
         g.write(actor+10057, 'B', 0)
         tick(1)
-        assert len(plays) == before+4 and all(c[1] == 0xf00 and 7. in c[2:] for c in plays[-2:]), plays
+        # The SDK passes the initial frame in S1 and the playback rate in S2.
+        assert len(plays) == before+4
+        assert plays[-2:] == [(p, 0xf00, 11.-f, 1.) for p, f in zip(parts, samples)], plays
         g.write(actor+10057, 'B', 1)
         tick(1)
         g.write(actor+5078, 'h', 0)
@@ -131,11 +144,20 @@ def run(args):
         tick(1)
         assert len(plays) == before+8
         for p in parts:
+            # GU 95745C reads the bank nibble from +1204. It requests a stop
+            # at +1206, leaving the actual key for the next animation update.
+            # Keep a different bank live to catch accidental cross-layer stops.
+            other = p + 3*320
+            g.write(other+1204, 'HH', 0x0307, 1)
+            assert g.half(p+layer+1204) == 0xf00
+            g.write(p+layer+1206, 'H', 0)
             g.run(0x957400, p, 0, 15)
             assert not g.get(p+bank)
-            assert all(g.half(p+320*i+1204) == 0xffff for i in range(4))
-        assert loaded.count(motion) == retained.count(motion) == 2
-        assert released.count(motion) == 4, released
+            assert g.half(p+layer+1206) == 2
+            assert (g.half(other+1204), g.half(other+1206)) == (0x0307, 1)
+            assert all(g.half(p+320*i+1204) == 0xffff for i in range(3))
+        assert loaded.count(motion) == 4 and retained.count(motion) == 2
+        assert released.count(motion) == 6, released
         records.append(dict(item=item, degrees=curves[1, 3], motion_bytes=len(data), per_hand_plays=4))
         print(item, 'peak', round(curves[1, 3][-1], 3), 'degrees, both hands, interrupted close, faint and release.')
     if args.output:

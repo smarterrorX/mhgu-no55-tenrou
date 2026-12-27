@@ -116,13 +116,17 @@ def check_ko(arena):
         assert state() == (30000, (10, 32), threshold, 0, 16, 300.)
         n = len(arena.clips)
         arena.tick()
+        assert arena.clips[n:] == [102]
         assert advance_ailment(g, a, 299) == 1
+        # Only the animation clock loops. An end pulse at the exported
+        # loop start must neither play another collapse nor clear KO.
+        g.write(a + 1280, "f", 58.)
         arena.tick(True)
         arena.tick()
-        assert arena.clips[n:] == [102, 102]
+        assert arena.clips[n:] == [102] and g.half(s + 24072) & 16
         assert advance_ailment(g, a, 1) == 0
         arena.tick()
-        assert arena.clips[n:] == [102, 102, 103]
+        assert arena.clips[n:] == [102, 103]
         assert not g.half(s + 24072) & 16
         arena.tick(True)
         assert arena.action() == (0, 0)

@@ -5,6 +5,7 @@ use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use mhgu_sdk::{
     hunter::party::{PLAYER_COUNT, Roster},
     particle::{self, Anchor, BankSource},
+    scene::Scene,
     sync::Shared,
     weapon::style::action::weapon_drawn,
 };
@@ -18,6 +19,7 @@ type Display = Option<(Owner, u8)>;
 #[derive(Default)]
 struct Hand {
     visible: Display,
+    area: u8,
     wait: f32,
     lane: usize,
     units: [u32; 8],
@@ -113,18 +115,32 @@ pub(super) fn update(requests: [Display; PLAYER_COUNT], dt: f32) {
         clear();
         return;
     };
+    // A peer can keep its quest model and drawn weapon during a zone fade.
+    // Retire only our visuals. Per-monster credit and timers stay in hunt.
+    let area = unsafe { mhgu_sdk::hunter::area(roster.local()) };
+    if area == u8::MAX || Scene::active_area().is_some_and(|shown| shown != area) {
+        clear();
+        return;
+    }
     let mut visible = false;
     for (slot, request) in requests.into_iter().enumerate() {
         let actor = request.and_then(|(owner, level)| {
             let member = roster.get(slot)?;
-            if member.generation != owner.generation
-                || (member.loadout()?.equipment != owner.item
+            if member.generation != owner.generation {
+                return None;
+            }
+            let equipped = member.loadout()?;
+            if equipped.upgrade != owner.rank
+                || (equipped.equipment != owner.item
                     && super::named::confirmed(member) != Some(owner.item))
             {
                 return None;
             }
             let hunter = unsafe { member.hunter() }?;
-            if !hunter.is_quest() || !unsafe { hunter.is_alive() && weapon_drawn(member.actor) } {
+            if !hunter.is_quest()
+                || hunter.area() != area
+                || !unsafe { hunter.is_alive() && weapon_drawn(member.actor) }
+            {
                 return None;
             }
             // 32AA44 calls the attachment object's vtable, not the hunter's.
@@ -136,12 +152,17 @@ pub(super) fn update(requests: [Display; PLAYER_COUNT], dt: f32) {
             continue;
         };
         visible = true;
-        if LIVE.with(|p| p[slot].as_ref().is_some_and(|h| h.visible != request)) {
+        if LIVE.with(|p| {
+            p[slot]
+                .as_ref()
+                .is_some_and(|h| h.visible != request || h.area != area)
+        }) {
             retire(slot);
         }
         let next = LIVE.with(|p| {
             let hand = p[slot].get_or_insert_with(Hand::default);
             hand.visible = request;
+            hand.area = area;
             hand.wait -= dt;
             if hand.wait > 0. {
                 return None;

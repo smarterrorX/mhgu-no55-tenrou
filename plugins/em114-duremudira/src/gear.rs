@@ -8,6 +8,8 @@ pub(crate) mod labels;
 mod named;
 mod panel;
 mod resource;
+mod shelling;
+mod status;
 pub(crate) mod venom;
 
 // Model aliases do not change the equipment ID in an item, a set or a packet.
@@ -130,6 +132,21 @@ pub(crate) fn starter_row(item: u16) -> Option<(u8, u16)> {
     })
 }
 
+// Use the same explicit mapping for a battle loadout and a menu record.
+fn weapon_kind(item: u16) -> Option<u16> {
+    starter_row(item).map(|(k, _)| u16::from(k)).or_else(|| {
+        PAIRS
+            .iter()
+            .find(|p| p.0 == item)
+            .and_then(|&(_, trial)| match trial {
+                4097 => Some(16),
+                4353 => Some(17),
+                4609 => Some(18),
+                _ => None,
+            })
+    })
+}
+
 // WID2 stores a validated native snapshot in an otherwise inactive
 // armor union (cEquip + 24, stride 44, mParam + 16). The SDK alone
 // decides whether to accept it, including an empty or mismatched ID.
@@ -248,6 +265,8 @@ unsafe fn read_profile(p: u32, stream: u32) -> u32 {
 }
 
 pub fn install() {
+    shelling::install();
+    status::install();
     panel::install();
     let base = forge::mem::text_addr();
     let vt = base + VTABLE;

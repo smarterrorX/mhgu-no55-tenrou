@@ -16,9 +16,9 @@
       "pwl": {"gmk_mot_no": 20, "disp_type": 0, "carry_type": 0, "sub_param": [0, 0, 0, 0]},
       "element": 5,
       "levels": [
-        {"attack": 127, "affinity": 15, "slots": 0, "element_value": 18, "arc_shot": 1, "charge_levels": 3, "charge_shots": [1, 2, 3, 4], "coatings": [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1], "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26753, 3], [31661, 1]]}},
-        {"attack": 220, "affinity": 15, "slots": 1, "element_value": 27, "arc_shot": 1, "charge_levels": 3, "charge_shots": [2, 3, 4, 5], "coatings": [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1], "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
-        {"attack": 336, "affinity": 15, "slots": 2, "element_value": 36, "arc_shot": 1, "charge_levels": 3, "charge_shots": [3, 4, 5, 5], "coatings": [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1]}
+        {"attack": 127, "affinity": 15, "slots": 0, "element_value": 23, "arc_shot": 1, "charge_levels": 3, "charge_shots": [1, 2, 3, 4], "coatings": [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1], "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26753, 3], [31661, 1]]}},
+        {"attack": 220, "affinity": 15, "slots": 1, "element_value": 35, "arc_shot": 1, "charge_levels": 3, "charge_shots": [2, 3, 4, 5], "coatings": [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1], "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
+        {"attack": 336, "affinity": 15, "slots": 2, "element_value": 47, "arc_shot": 1, "charge_levels": 3, "charge_shots": [3, 4, 5, 5], "coatings": [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1]}
       ]
     },
     {
@@ -55,9 +55,9 @@
       "element": 3,
       "final_name": "苍皇冰弓【绝】",
       "levels": [
-        {"attack": 127, "affinity": 15, "slots": 0, "element_value": 18, "arc_shot": 1, "charge_levels": 3, "charge_shots": [1, 2, 3, 4], "coatings": [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1], "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26758, 3], [31468, 1]]}},
-        {"attack": 220, "affinity": 15, "slots": 1, "element_value": 27, "arc_shot": 1, "charge_levels": 3, "charge_shots": [2, 3, 4, 5], "coatings": [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1], "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
-        {"attack": 336, "affinity": 15, "slots": 2, "element_value": 36, "arc_shot": 1, "charge_levels": 3, "charge_shots": [3, 4, 5, 5], "coatings": [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1]}
+        {"attack": 127, "affinity": 15, "slots": 0, "element_value": 23, "arc_shot": 1, "charge_levels": 3, "charge_shots": [1, 2, 3, 4], "coatings": [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1], "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26758, 3], [31468, 1]]}},
+        {"attack": 220, "affinity": 15, "slots": 1, "element_value": 35, "arc_shot": 1, "charge_levels": 3, "charge_shots": [2, 3, 4, 5], "coatings": [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1], "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
+        {"attack": 336, "affinity": 15, "slots": 2, "element_value": 47, "arc_shot": 1, "charge_levels": 3, "charge_shots": [3, 4, 5, 5], "coatings": [1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1]}
       ]
     }
   ]

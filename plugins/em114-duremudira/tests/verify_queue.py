@@ -20,14 +20,18 @@ def check(args):
     good = next((x,y) for x,y,ok in rolls if ok)
     failed = next((x,y) for x,y,ok in rolls if not ok)
     count = 0
-    for item, element, dose, shot in (
-        (16700, ICE, 16, False),
-        (16748, THUNDER, 10, False),
-        (16711, ICE, 7, False),
-        (16704, ICE, 5, True),
-        (16746, THUNDER, 5, True),
-        (16710, ICE, 5, True),
-    ):
+    cases = (
+        (16700, ICE, 21, False),
+        (16748, THUNDER, 13, False),
+        (16711, ICE, 9, False),
+        (16704, ICE, 0, True),
+        (16706, ICE, 0, True),
+        (16744, THUNDER, 0, True),
+        (16746, THUNDER, 0, True),
+        (16710, ICE, 7, True),
+        (16750, THUNDER, 7, True),
+    )
+    for item, element, dose, shot in cases:
         g.files[SAVE] = character_save({}, equipment=item)
         select_character(g, 0)
         for control in (1, 0, 1):
@@ -40,7 +44,12 @@ def check(args):
                     g.write(h+80,'H',40)
                     g.write(h+148,'f',1.)
                     if shot:
-                        g.write(g.get(h+12)+5534,'HB',*roll)
+                        shell = g.get(h + 12)
+                        g.write(shell+5534,'HB',*roll)
+                        data = g.alloc(48)
+                        family = 52 if item % 20 == 10 else 42
+                        g.put(shell + 4972, data)
+                        g.write(data + 4, 'III', family, 41 if family == 52 else 18, hunter)
                     else:
                         g.write(hunter+9506,'HB',roll[0],roll[1]+1)
                 direct=hit(shot=shot,configure=payload)
@@ -51,7 +60,7 @@ def check(args):
     # Reports include all 38 signed shorts starting at +0x488. Verify the
     # offset and that each contact added exactly one dose, never one per view.
     assert 0x488+2*33==1226
-    assert count==54
+    assert count == len(cases) * 9 == 81
     print(f"{count} positive and negative contacts inspected before 170968 returns, owner/guest/owner.")
 
 

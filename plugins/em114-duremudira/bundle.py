@@ -14,7 +14,7 @@ from quest import titles
 from gear.catalogue import SKINS, KINDS, verify as verify_gear
 from package_release import DUREMUDIRA, FRONTIER_MAPS, MAPS_FOLDER, MONSTERS_FOLDER
 
-VERSION = "11.9.5"
+VERSION = "11.9.6"
 DATA_REVISION = "R11"
 INDEX = "No55-QuestIndex/romfs/nativeNX/plugins/quest_index.nro"
 INDEX_SHA256 = "c5b7c379862aa26b76eb991719c80aecc10f0b663dceb96cc109a00c9be1789b"
@@ -31,10 +31,13 @@ def check_motion_clock(plugin, archive):
         raise ValueError("Rebuild the No.55 plugin using the upstream particle bank source")
     [pose] = [load() for name, kind, _, _, load in members(archive.read_bytes())
               if kind == 0x76820D81 and name == r"enemy\em114\em114_00\mot\fz_pose"]
-    for clip, samples in ((11, 65), (100, 2241), (120, 313), (145, 1329), (146, 1329)):
+    for clip, samples in ((11, 65), (100, 2241), (102, 219), (103, 107), (120, 313), (145, 1329), (146, 1329)):
         offset, = unpack_from("<I", pose, 8 + 4 * clip)
         if not offset or unpack_from("<I", pose, offset + 8)[0] != samples:
             raise ValueError(f"Rebuild the No.55 monster ARC (unexpected MOT {clip} length)")
+        expected_loop = 58 if clip == 102 else 0xFFFFFFFF
+        if unpack_from("<I", pose, offset + 12)[0] != expected_loop:
+            raise ValueError(f"Unexpected MOT {clip} loop point")
 
 
 def check_quest(overlay, number, attack, defense):
@@ -58,6 +61,13 @@ def check_quest(overlay, number, attack, defense):
             raise ValueError(f"Rebuild quest {number} failure text ({lang})")
 
 
+def optional_skill_services(data):
+    # Adam is optional. Permit only the marker, combat provider and slot
+    # lookup. An Adam menu, startup queue or any other service is out of scope.
+    allowed = (b"adam::FrontierSkillsV1\0", b"adam::CombatV1\0", b"adam::RuntimeV1\0")
+    return data.count(b"adam::") == sum(data.count(key) for key in allowed)
+
+
 def collect(trees):
     files = {f"{MONSTERS_FOLDER}/No55.md": ROOT / "PLAY.md"}
     paths = set()
@@ -76,7 +86,7 @@ def collect(trees):
             raise ValueError(f"Test instrumentation found in {nro}")
         if plugin == DUREMUDIRA:
             if (b"[em114-menu] GU options" not in data or "极傲皇冰龙模式".encode() not in data
-                    or b"forge_onImGuiRender" in data or b"adam::" in data):
+                    or b"forge_onImGuiRender" in data or not optional_skill_services(data)):
                 raise ValueError(f"Rebuild {plugin}")
             check_motion_clock(data, overlay["arc/enemy/em114_00.arc"])
             verify_gear(native)

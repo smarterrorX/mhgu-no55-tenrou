@@ -160,8 +160,9 @@ def particles(g, actor):
         proof = unit+128
         assert g.get(proof+4) == (0x28 | (1<<30))
         assert g.get(proof+12) == 2 and g.get(proof+192) == parent
-        scale = struct.unpack('<3f',g.cpu.mem_read(proof+48,12))
-        assert scale[0] == scale[1] == scale[2] and 0.25 < scale[0] <= .375
+        assert 0 <= selector < 10
+        scale = (.275, .300, .325, .350, .375)[selector // 2]
+        assert bytes(g.cpu.mem_read(proof+48,12)) == struct.pack('<3f', scale, scale, scale)
         calls.append((selector, g.half(proof+66), unit))
         return 1
     g.replace(fetch,load)
@@ -189,6 +190,8 @@ def particles(g, actor):
 
 def run(args):
     g, actor, m, status, quest, hit, tick, rate = fixture(args)
+    g.write(g.get(0x188CA48)+73, 'B', 1)
+    g.write(actor+4180, 'B', 1)
     calls, stopped, check, drained = particles(g,actor)
     def expect(value):
         assert math.isclose(rate(), value, abs_tol=1e-6), (rate(),value,g.logs[-4:])
@@ -358,7 +361,37 @@ def run(args):
     expect(.8)
     hit(actor=peer)
     expect(.85)
+    # A guest can stay drawn and fully rigged even when its area is stale.
+    # Change only presentation inputs. Keep the existing stack and real CD.
+    calls, stopped, check, drained = particles(g,peer)
+    g.write(peer+10057, 'B', 1)
+    def area(local, guest, shown, visible):
+        g.write(actor+4180, 'B', local)
+        g.write(peer+4180, 'B', guest)
+        g.write(g.get(0x188CA48)+73, 'B', shown)
+        before = len(calls)
+        tick(1)
+        expect(.85)
+        assert len(calls) == before + (4 if visible else 0)
+        assert len(stopped) == before
+        if visible:
+            check(1)
+        else:
+            drained()
+    area(1, 1, 1, True)
+    area(1, 2, 1, False)
+    area(1, 2, 2, False)
+    area(2, 2, 2, True)
+    area(2, 2, 1, False)
+    area(1, 1, 1, True)
+    area(2, 2, 2, True)  # No intermediate frame; cannot carry old joints over.
+    area(255, 255, 255, False)
+    area(1, 1, 1, True)
     g.run(g.hooks[0x2776D4],mgr,1)
+    tick(1)
+    assert len(stopped) == len(calls)
+    drained()
+    print('Drawn guest: separated zones, scene transition, same-frame rebind and departure.')
     tick(600)
     hit(actor=peer)
     expect(.8)

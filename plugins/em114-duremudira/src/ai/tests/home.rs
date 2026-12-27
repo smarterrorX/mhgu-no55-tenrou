@@ -64,27 +64,49 @@ fn arrival_uses_the_hd_radius_timer_and_same_area_clock() {
     assert!(!wait.advance(false, false, 600.));
     assert!(!wait.advance(true, false, 1.));
     assert!(wait.advance(true, false, 1.));
-    assert!(Wait::default().advance(true, true, 0.));
-    assert_eq!(height(0.), 10000.);
-    assert_eq!(height(64.), 0.);
-    assert_eq!(height(68.), 0.);
-    assert!((0..64).all(|n| height(n as f32) > height(n as f32 + 1.)));
+    for dt in [0., -1., f32::NAN, f32::INFINITY] {
+        assert!(!Wait::default().advance(true, true, dt));
+    }
 }
 
 #[test]
-fn descent_cannot_skip_a_double_step_into_the_floor() {
-    assert_eq!(height(32.), 7500.);
-    let speed_in = height(31.99) - height(32.);
-    let speed_out = height(32.) - height(32.01);
-    assert!((speed_in - speed_out).abs() < 0.01);
-    for rate in [30., 60., 90., 120., 144., 165., 180., 240.] {
-        let dt = 60. / rate;
-        // The final visible pose can be up to two steps above ground.
-        let last = height(64. - 2. * dt);
-        let prior = height(64. - 3. * dt);
-        assert!(last > 0. && last < prior - last, "{rate}");
-        assert!(last < 200. * dt, "{rate}");
+fn descent_tracks_clip_120_and_checks_contact_after_arrival() {
+    assert_eq!(height(0.), 10000.);
+    for tick in 0..=20 {
+        assert_eq!(height(2. * tick as f32), 10000. - 500. * tick as f32);
     }
+    assert_eq!(TOUCH, 40.);
+    assert_eq!(CONTACT, 42.);
+    assert_eq!(height(78.), POINT[1]);
+    for rate in [15., 30., 60., 90., 120., 144., 165., 180., 240.] {
+        let dt = super::super::timing::action_frames(60. / rate);
+        let mut sample = 0.;
+        let mut y = TOP;
+        while sample < CONTACT {
+            let next = sample + dt;
+            assert!(progressed(sample, next, dt));
+            let next_y = height(next);
+            assert!(next_y <= y && y - next_y <= dt * 250. + 0.002, "{rate}");
+            assert_eq!(next_y > 0., next < TOUCH);
+            sample = next;
+            y = next_y;
+        }
+        assert_eq!(y, 0.);
+    }
+}
+
+#[test]
+fn paused_invalid_and_repeated_samples_do_not_replay_the_fall() {
+    let cursor = 28.;
+    assert_eq!(height(cursor), 3000.);
+    for bad in [0., -1., f32::NAN, f32::INFINITY] {
+        assert!(!progressed(cursor, cursor + 1., bad));
+        assert!(!progressed(cursor, bad, 1.));
+    }
+    assert!(!progressed(cursor, 27.5, 1.));
+    assert!(progressed(cursor, cursor, 1.));
+    assert!(progressed(cursor, 42., 1.));
+    assert_eq!(height(41.), 0.);
 }
 
 #[test]

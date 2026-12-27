@@ -14,9 +14,9 @@
       "sound_request": 134,
       "element": 5,
       "levels": [
-        {"attack": 143, "affinity": 5, "slots": 0, "element_value": 22, "sharpness_type": 12, "sharpness_level": 4, "music_type": 2, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26755, 3], [31465, 1]]}},
-        {"attack": 237, "affinity": 5, "slots": 1, "element_value": 34, "sharpness_type": 18, "sharpness_level": 9, "music_type": 2, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
-        {"attack": 352, "affinity": 5, "slots": 2, "element_value": 46, "sharpness_type": 129, "sharpness_level": 10, "music_type": 2}
+        {"attack": 143, "affinity": 5, "slots": 0, "element_value": 29, "sharpness_type": 12, "sharpness_level": 4, "music_type": 2, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26755, 3], [31465, 1]]}},
+        {"attack": 237, "affinity": 5, "slots": 1, "element_value": 44, "sharpness_type": 18, "sharpness_level": 9, "music_type": 2, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21417, 2], [31466, 1]]}},
+        {"attack": 352, "affinity": 5, "slots": 2, "element_value": 60, "sharpness_type": 129, "sharpness_level": 10, "music_type": 2}
       ]
     },
     {
@@ -49,9 +49,9 @@
       "element": 3,
       "final_name": "苍皇冰狩猎笛【绝】",
       "levels": [
-        {"attack": 143, "affinity": 5, "slots": 0, "element_value": 22, "sharpness_type": 12, "sharpness_level": 4, "music_type": 2, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26756, 3], [31661, 1]]}},
-        {"attack": 237, "affinity": 5, "slots": 1, "element_value": 34, "sharpness_type": 18, "sharpness_level": 9, "music_type": 2, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
-        {"attack": 352, "affinity": 5, "slots": 2, "element_value": 46, "sharpness_type": 129, "sharpness_level": 10, "music_type": 2}
+        {"attack": 143, "affinity": 5, "slots": 0, "element_value": 29, "sharpness_type": 12, "sharpness_level": 4, "music_type": 2, "upgrade_recipe": {"materials": [[34893, 8], [21411, 3], [26756, 3], [31661, 1]]}},
+        {"attack": 237, "affinity": 5, "slots": 1, "element_value": 44, "sharpness_type": 18, "sharpness_level": 9, "music_type": 2, "upgrade_recipe": {"materials": [[34893, 12], [21402, 4], [21090, 2], [31466, 1]]}},
+        {"attack": 352, "affinity": 5, "slots": 2, "element_value": 60, "sharpness_type": 129, "sharpness_level": 10, "music_type": 2}
       ]
     }
   ]
