@@ -13,11 +13,12 @@ import zlib
 
 from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import (
-    UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R5, UC_ARM_REG_R6,
+    UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3,
+    UC_ARM_REG_R5, UC_ARM_REG_R6,
     UC_ARM_REG_R7, UC_ARM_REG_R9, UC_ARM_REG_S16, UC_ARM_REG_S20,
 )
 
-from verify_erosion import SAVE, api_for, character_save, fixture, replay_parser, select_character
+from verify_erosion import SAVE, character_save, fixture, replay_parser, select_character
 
 BOW, DT_QUEST = 0x174E9E0, 0x1886BB8
 WHITE, AZURE, LEGACY = 16710, 16750, 16730
@@ -107,9 +108,31 @@ def check(args):
     children = []
     g.replace(0x48C4F0, lambda _, child, *_args: children.append(child))
     queue, components, rolls = [], [], []
-    listener = g.alloc(4)
-    g.stub(listener, lambda enemy, h, part, mode: queue.append((enemy, h, part, mode)))
-    assert g.run(g.get(api_for(g, b"mhgu::QueuedContactV1", b"QUE1")), listener)
+    # Stock SDKs lack QUE1. Observe GU's contact and HP request directly,
+    # then match the actual accepted amount, HDM2 report and HP change.
+    # A provider that advertises QUE1 must also accept and fire the listener.
+    name = b"mhgu::QueuedContactV1"
+    query = g.alloc(len(name) + 1)
+    g.cpu.mem_write(query, name + b"\0")
+    descriptor = g.run(0x7AEF68, g.run(0x7CBDB4, query, 0xFFFFFFFF) & 0x7FFFFFFF)
+    if descriptor:
+        assert g.get(descriptor + 32) == int.from_bytes(b"QUE1", "little")
+        listener = g.alloc(4)
+        g.stub(listener, lambda enemy, h, part, mode: queue.append((enemy, h, part, mode)))
+        assert g.run(g.get(g.get(descriptor + 36)), listener)
+    else:
+        assert name not in args.sdk.read_bytes(), "QUE1 present in SDK but not registered"
+    observed = []
+
+    def contact(cpu, pc, *_):
+        if pc == 0x176AD0:
+            observed.append((pc, cpu.reg_read(UC_ARM_REG_R2), cpu.reg_read(UC_ARM_REG_R1)))
+        else:
+            observed.append((pc, cpu.reg_read(UC_ARM_REG_R0), cpu.reg_read(UC_ARM_REG_R1),
+                             cpu.reg_read(UC_ARM_REG_R2), cpu.reg_read(UC_ARM_REG_R3)))
+
+    for pc in (0x176AD0, 0x9D6F8):
+        g.cpu.hook_add(UC_HOOK_CODE, contact, begin=pc, end=pc)
 
     def final_sum(cpu, *_):
         components.append(unpack("<ff", pack("<II", cpu.reg_read(UC_ARM_REG_S16),
@@ -206,10 +229,14 @@ def check(args):
         events.clear()
         components.clear()
         queue.clear()
+        observed.clear()
         before = g.get(status + 880)
         g.run(0x16C0C0, collision, hit, target)
         accepted, poison = g.half(status + 1160), g.half(status + 1226)
-        assert queue == [(target, hit, 0, 0)] and len(events) == len(components) == 1
+        assert observed == [(0x176AD0, target, hit), (0x9D6F8, target, 0, accepted, 0)], observed
+        if descriptor:
+            assert queue == [(target, hit, 0, 0)]
+        assert len(events) == len(components) == 1
         phys, elem = components[0]
         assert events[0][1] == accepted == int(unpack("<f", pack("<f", phys + elem))[0]) > 0
         g.run(0x97DDC, target)
@@ -278,6 +305,7 @@ def check(args):
                       archive=args.romfs / "nativeNX/arc/shell/pl/w10.arc", test=Path(__file__))
         evidence = dict(hashes={name: sha256(path.read_bytes()).hexdigest() for name, path in inputs.items()},
                         scope="isolated GU ARM, all emitted arrow selectors, controlled contacts, no network",
+                        queue_observer="native+QUE1" if descriptor else "native",
                         fields=["weapon", "zero_based_tier", "charge", "coating", "selector", "pass", "fail"],
                         hit_fields=["flag", "payload", "hp_debit", "poison_queue", "physical", "elemental"],
                         volley_fields=["weapon", "zero_based_tier", "charge", "coating", "arrow_index",
