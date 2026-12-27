@@ -9,7 +9,7 @@ from tenrou import PLUGIN, TIERS, check_rates, difficulty_table, members, parser
 from frontier_monster import material_ids, quest_data, source_species
 from frontier_quest import build_arena_quests, emit, quest_messages
 from monster_port import actors
-from quest import titles, prepare_quests
+from quest import LOCALES, titles, prepare_quests
 
 MANIFEST = "table/quest/duremudira.json"
 
@@ -78,7 +78,9 @@ def inspect(native, base_hp, nan, entry, tier):
         start, fields = quest_messages(data)
         assert data[40:start] == f"questData_{number}\0".encode()
         title, goal, story, _, client, failure = titles(number)[lang]
-        assert fields[:3] == [title, client, story]
+        assert fields[:4] == [title, client, story, LOCALES[lang][0]]
+        if lang in ("chS", "chT"):
+            assert fields[3] == ("极傲皇冰龙" if lang == "chS" else "極傲皇冰龍")
         assert fields[4:6] == [goal, failure]
         assert client and client != "MHF-Z" and story != goal
         assert ("五" if lang in ("chS", "chT") else "5") in fields[5].splitlines()[0]

@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parents[1] / "tools"))
 from frontier_quest import members, quest_messages
-from quest import TENROU_MAP, titles
+from quest import LOCALES, TENROU_MAP, titles
 from gear.catalogue import SKINS, KINDS, verify as verify_gear
 from package_release import DUREMUDIRA, FRONTIER_MAPS, MAPS_FOLDER, MONSTERS_FOLDER
 
@@ -59,8 +59,8 @@ def check_quest(overlay, number, attack, defense):
         message = matching(f"{lang}/quest/questData/questData_{number}_{lang}", "gmd")
         fields = quest_messages(message)[1]
         # GU stores the requester before the story, and the goal after it.
-        published = (fields[0], fields[1], fields[2], fields[4], fields[5])
-        if published != (text[0], text[4], text[2], text[1], text[5]):
+        published = (fields[0], fields[1], fields[2], fields[3], fields[4], fields[5])
+        if published != (text[0], text[4], text[2], LOCALES[lang][0], text[1], text[5]):
             raise ValueError(f"Rebuild quest {number} text ({lang})")
 
 

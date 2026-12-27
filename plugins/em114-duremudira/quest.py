@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import struct
 
-from frontier_quest import EXT, LINK, SUPPLY, archive, emit, reward_table
+from frontier_quest import EXT, LINK, MESSAGE, SUPPLY, archive, emit, quest_messages, reward_table
 
 
 TENROU_MAP = 74
@@ -31,7 +31,7 @@ STORIES = {
          "巫女与龙，各戴半冠。\r\n"
          "君之登天路，亦是紫雷降世途。\r\n"
          "踏入此门者，当舍弃一切希望！」\r\n"
-         "……猎人，我会点亮那十盏灯，等你回来。"),
+         "……猎人，我会点亮那十二盏灯，\r\n等你回来。"),
     ),
     "chT": (
         ("於世界盡頭仰望天穹", "邊境聯合調查隊隊長",
@@ -49,7 +49,7 @@ STORIES = {
          "巫女與龍，各戴半冠。\r\n"
          "君之登天路，亦是紫雷降世途。\r\n"
          "踏入此門者，當捨棄一切希望！」\r\n"
-         "……獵人，我會點亮那十盞燈，等你回來。"),
+         "……獵人，我會點亮那十二盞燈，\r\n等你回來。"),
     ),
     "eng": (
         ("Sky at the World's End", "Frontier Survey Captain",
@@ -63,7 +63,7 @@ STORIES = {
         ("Thunder Beyond Oblivion", "White-Robed Heiress",
          "\"Old friends sleep. You go alone.\r\nMaiden and dragon each wear half\r\n"
          "a crown. Your ascent brings down\r\nviolet lightning. Abandon all hope,\r\n"
-         "you who enter here!\"\r\n...Hunter, I'll light those ten lamps\r\n"
+         "you who enter here!\"\r\n...Hunter, I'll light those twelve lamps\r\n"
          "and wait for you to come home."),
     ),
     "fre": (
@@ -78,7 +78,7 @@ STORIES = {
         ("La foudre de l'oubli", "Héritière en blanc",
          "\"Tes amis dorment. Tu pars seul.\r\nLa prêtresse et le dragon portent\r\n"
          "chacun la moitié d'une couronne.\r\nTu montes, la foudre violette tombe.\r\n"
-         "Toi qui entres, perds tout espoir !\"\r\n... Je rallumerai les dix lampes\r\n"
+         "Toi qui entres, perds tout espoir !\"\r\n... Je rallumerai les douze lampes\r\n"
          "et j'attendrai votre retour."),
     ),
     "ger": (
@@ -93,7 +93,7 @@ STORIES = {
         ("Blitz aus dem Vergessen", "Erbin in Weiß",
          "\"Die Freunde ruhen. Du gehst allein.\r\nDie Priesterin und der Drache\r\n"
          "tragen je eine halbe Krone.\r\nDu steigst auf, violette Blitze fallen.\r\n"
-         "Wer eintritt, lasse alle Hoffnung!\"\r\n... Jäger, ich zünde die zehn Lichter\r\n"
+         "Wer eintritt, lasse alle Hoffnung!\"\r\n... Jäger, ich zünde die zwölf Lichter\r\n"
          "an und warte auf deine Heimkehr."),
     ),
     "ita": (
@@ -109,7 +109,7 @@ STORIES = {
         ("Il fulmine dell'oblio", "Erede in bianco",
          "\"Gli amici riposano. Vai da solo.\r\nLa sacerdotessa e il drago portano\r\n"
          "mezza corona ciascuno. Tu sali,\r\nscendono i fulmini viola.\r\n"
-         "Chi entra perda ogni speranza!\"\r\n... Accenderò quei dieci lumi\r\n"
+         "Chi entra perda ogni speranza!\"\r\n... Accenderò quei dodici lumi\r\n"
          "e aspetterò il tuo ritorno."),
     ),
     "spa": (
@@ -125,7 +125,7 @@ STORIES = {
         ("El rayo del olvido", "Heredera de blanco",
          "\"Tus amigos duermen. Vas a solas.\r\nLa sacerdotisa y el dragón llevan\r\n"
          "media corona cada uno. Tú asciendes,\r\ncaen rayos violetas. ¡Quien entre\r\n"
-         "que pierda toda esperanza!\"\r\n... Cazador, encenderé las diez luces\r\n"
+         "que pierda toda esperanza!\"\r\n... Cazador, encenderé las doce luces\r\n"
          "y esperaré tu regreso."),
     ),
 }
@@ -149,6 +149,17 @@ def titles(number):
         title, client, story = STORIES[lang][index]
         text[lang] = (title, goal, story, "", client, failure)
     return text
+
+
+def quest_card(number, lang, data):
+    """GU page 2 reads GMD field 3. The shared Shagaru templates leave it empty."""
+    start, fields = quest_messages(data)
+    title, goal, description, _, client, failure = titles(number)[lang]
+    if data[40:start] != f"questData_{number}\0".encode() or fields[4:6] != [goal, failure]:
+        raise ValueError(f"unexpected Duremudira quest card {number}/{lang}")
+    fields[:4] = [title, client, description, LOCALES[lang][0]]
+    payload = "\0".join(fields).encode("utf-8")
+    return data[:32] + struct.pack("<I", len(payload)) + data[36:start] + payload
 
 
 # Quest ID -> (Shagaru template, expected generic ranks, selected GU ranks).
@@ -225,8 +236,19 @@ def prepare_one(native, quest):
         raise ValueError("unexpected additional reward link")
     links = qdl.replace(old, b"rem_000000")
     seen = set()
+    cards = {}
 
     def patch(name, kind, unpack):
+        if kind == MESSAGE:
+            lang = name.split("\\", 1)[0]
+            path = Path(*name.split("\\")).with_suffix(".gmd")
+            original_card = unpack()
+            if (lang not in LOCALES or path in cards
+                    or name != rf"{lang}\quest\questData\questData_{quest.target}_{lang}"
+                    or (native / path).read_bytes() != original_card):
+                raise ValueError(f"invalid Duremudira quest card {name}")
+            cards[path] = quest_card(quest.target, lang, original_card)
+            return name, cards[path]
         if kind == SUPPLY:
             if kind in seen or name != rf"quest\supp\supp_{quest.target}":
                 raise ValueError(f"unexpected supply resource {name}")
@@ -254,8 +276,10 @@ def prepare_one(native, quest):
         return name, now
 
     packed = archive(dest, patch)
-    if seen != {EXT, LINK, SUPPLY, "lane", "main", "second"}:
+    if seen != {EXT, LINK, SUPPLY, "lane", "main", "second"} or len(cards) != len(LOCALES):
         raise ValueError(f"incomplete Duremudira quest {quest.target}")
     emit(native, dest.relative_to(native), packed)
     emit(native, loose.relative_to(native), updated)
     emit(native, link.relative_to(native), links)
+    for path, card in cards.items():
+        emit(native, path, card)

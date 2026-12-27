@@ -23,21 +23,25 @@ def quest_page(number, lang, data, widths):
     start, fields = quest_messages(data)
     assert data[:4] == b"GMD\0" and data[40:start] == f"questData_{number}\0".encode()
     title, goal, story, _, client, failure = titles(number)[lang]
-    assert fields[:3] == [title, client, story] and fields[4:6] == [goal, failure]
+    monster = LOCALES[lang][0]
+    assert fields[:6] == [title, client, story, monster, goal, failure]
     lines = story.split("\r\n")
     assert 1 <= len(lines) <= 7 and all(lines)
     assert all("\n" not in line and "\r" not in line for line in (title, client, *lines))
     assert title and client and client != "MHF-Z"
-    missing = set(title + client + "".join(lines)) - widths.keys()
+    missing = set(title + client + monster + "".join(lines)) - widths.keys()
     assert not missing, (number, lang, sorted(missing))
 
     def width(line):
         return sum(widths[c] for c in line)
 
     actual = width(title), width(client), max(map(width, lines))
+    assert width(monster) <= 240 and monster, (number, lang, monster)
     assert all(w <= limit for w, limit in zip(actual, (320, 240, 376), strict=True)), (number, lang, actual)
     if number == 11010017 and lang in ("chS", "chT"):
-        assert lines[-2].endswith("希望！」") and lines[-1].startswith("……")
+        expected = {"chS": "……猎人，我会点亮那十二盏灯，等你回来。",
+                    "chT": "……獵人，我會點亮那十二盞燈，等你回來。"}
+        assert lines[-3].endswith("希望！」") and "".join(lines[-2:]) == expected[lang]
     return (*actual, len(lines))
 
 
