@@ -1,5 +1,7 @@
 # 天廊双番人 · 第二区与极傲皇冰龙
 
+[R17.1 Newtype 双属性与侵灭适配](maintenance/newtype/README.md) · 以下 R16 主线仍可独立重放。
+
 独立源码仓库。按 GU 1.4 构建，实际客户端与测试范围见[验收记录](VALIDATION.md)，玩家包不锁定客户端版本。保留剑王 [mhgu-mods](https://github.com/super-wzk/mhgu-mods) 的代码路径，让怪物、地图和共享转换工具能分开审查。玩家安装请使用经过验证的发布压缩包，直接下载本仓库不能游玩。
 
 联机排查可先读[四人同局核对](MAINTENANCE.md#同一场四人任务的复核)。已测范围见[整场记录](VALIDATION.md#同局报告的交叉检查)和[同角色工房记录](VALIDATION.md#从同一个任务角色重读改装)。

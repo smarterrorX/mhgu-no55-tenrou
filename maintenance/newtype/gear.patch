@@ -1,0 +1,108 @@
+diff --git a/plugins/em114-duremudira/src/gear.rs b/plugins/em114-duremudira/src/gear.rs
+index 237b58bc..313abf2c 100644
+--- a/plugins/em114-duremudira/src/gear.rs
++++ b/plugins/em114-duremudira/src/gear.rs
+@@ -133,6 +133,26 @@ pub(crate) fn starter_row(item: u16) -> Option<(u8, u16)> {
+ }
+ 
+ // Use the same explicit mapping for a battle loadout and a menu record.
++fn resolve_loadout(class: u16, row: u16, rank: u16) -> Option<(u16, u16)> {
++    if !(137..=142).contains(&row) {
++        return (rank < 3 && weapon_kind(row) == Some(class)).then_some((row, rank));
++    }
++    if rank != 0 || class > 14 || class == 5 {
++        return None;
++    }
++    // A legacy or missing bridge must never turn an unrelated low row into a
++    // guardian weapon. Each private Newtype node has its own non-tradeable row.
++    let rows = unsafe {
++        mhgu_sdk::service::find_on_game_thread::<[u16; 6]>(
++            c"tenrou::ModelRowsV1",
++            u32::from_le_bytes(*b"TMR1"),
++        )?
++    };
++    let index = rows.iter().position(|&id| id == row)? as u16;
++    let item = 16700 + class + 40 * (index % 2);
++    (weapon_kind(item) == Some(class)).then_some((item, index / 2))
++}
++
+ fn weapon_kind(item: u16) -> Option<u16> {
+     starter_row(item).map(|(k, _)| u16::from(k)).or_else(|| {
+         PAIRS
+diff --git a/plugins/em114-duremudira/src/gear/hands.rs b/plugins/em114-duremudira/src/gear/hands.rs
+index 2df60395..7b98a34f 100644
+--- a/plugins/em114-duremudira/src/gear/hands.rs
++++ b/plugins/em114-duremudira/src/gear/hands.rs
+@@ -130,9 +130,9 @@ pub(super) fn update(requests: [Display; PLAYER_COUNT], dt: f32) {
+                 return None;
+             }
+             let equipped = member.loadout()?;
+-            if equipped.upgrade != owner.rank
+-                || (equipped.equipment != owner.item
+-                    && super::named::confirmed(member) != Some(owner.item))
++            let row = super::named::confirmed(member).unwrap_or(equipped.equipment);
++            if super::resolve_loadout(equipped.weapon, row, equipped.upgrade)
++                != Some((owner.item, owner.rank))
+             {
+                 return None;
+             }
+diff --git a/plugins/em114-duremudira/src/gear/hunt.rs b/plugins/em114-duremudira/src/gear/hunt.rs
+index 8c8f2acf..d3d20aa1 100644
+--- a/plugins/em114-duremudira/src/gear/hunt.rs
++++ b/plugins/em114-duremudira/src/gear/hunt.rs
+@@ -37,11 +37,8 @@ pub(super) fn weapon(member: Member) -> Option<Owner> {
+     if load.upgrade > 2 {
+         return None;
+     }
+-    let item = super::named::confirmed(member).unwrap_or(load.equipment);
+-    let kind = super::weapon_kind(item)?;
+-    if kind != load.weapon {
+-        return None;
+-    }
++    let row = super::named::confirmed(member).unwrap_or(load.equipment);
++    let (item, rank) = super::resolve_loadout(load.weapon, row, load.upgrade)?;
+     let id = EquipmentId::new(item)?;
+     let weapons = EquipmentManager::current()?.weapons();
+     let path = weapons.model(id)?.model.to_bytes();
+@@ -53,7 +50,7 @@ pub(super) fn weapon(member: Member) -> Option<Owner> {
+     }
+     Some(Owner {
+         generation: member.generation,
+-        rank: load.upgrade,
++        rank,
+         item,
+     })
+ }
+diff --git a/plugins/em114-duremudira/src/gear/status.rs b/plugins/em114-duremudira/src/gear/status.rs
+index 89bb19b4..226f084e 100644
+--- a/plugins/em114-duremudira/src/gear/status.rs
++++ b/plugins/em114-duremudira/src/gear/status.rs
+@@ -1,6 +1,6 @@
+ //! Let the installed status rules see a supplemental poison during stat
+ //! calculation. The inventory, action snapshot and network format stay native.
+-use super::{venom, weapon_kind, word};
++use super::{venom, word};
+ use core::mem::transmute;
+ use mhgu_sdk::{
+     equipment::{EquipmentManager, EquipmentView},
+@@ -70,9 +70,8 @@ unsafe fn identify(calc: u32, hunter: u32) -> Option<(Key, bool)> {
+         else {
+             return None;
+         };
+-        if !(1..=3).contains(&level)
+-            || weapon_kind(id) != Some(class)
+-            || !matches!(id, 16700..=16718 | 16740..=16758)
++        let (id, rank) = super::resolve_loadout(class, id, level.checked_sub(1)?)?;
++        if !matches!(id, 16700..=16718 | 16740..=16758)
+             || matches!(class, 4 | 6)
+         {
+             return None;
+@@ -82,7 +81,7 @@ unsafe fn identify(calc: u32, hunter: u32) -> Option<(Key, bool)> {
+                 hunter,
+                 equipment,
+                 id,
+-                rank: level - 1,
++                rank,
+                 generation: mhgu_sdk::hunter::party::member(hunter).map(|m| m.generation),
+             },
+             live,

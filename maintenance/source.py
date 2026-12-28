@@ -175,6 +175,7 @@ def expected(spec):
         "test_adapt.py", "test_equipment_store.py", "test_installer_order.py", "test_save_guard.py"))
     files.update("maintenance/district/" + name for name in (
         "README.md", "district_logs.py", "test_district_logs.py"))
+    files.update("maintenance/newtype/" + name for name in ("README.md", "bridge.patch", "gear.patch"))
     return files | set(spec["added"]) | {QUEST + k for k in spec["quest"]}
 
 
