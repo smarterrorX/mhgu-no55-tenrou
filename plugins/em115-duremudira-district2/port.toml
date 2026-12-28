@@ -1,0 +1,7 @@
+source = "em145"
+target = 115
+
+[combat]
+# FZ /21746 and /21750 select No.53 and rank 8 at quest byte 0x5c.
+rank = 8
+base_hp = 30000

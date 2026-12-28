@@ -59,7 +59,7 @@ pub(crate) unsafe extern "C" fn save(bag: u32, before_save: bool, counts: &mut [
         *counts = strip(bag);
     } else if counts.iter().any(|&n| n != 0) {
         let quest = unsafe { read::<u32>(forge::mem::text_addr(), 0x188ad90) };
-        if unsafe { crate::encounter::tenrou(quest).is_some() && read::<u8>(quest, 80) == 2 } {
+        if unsafe { crate::encounter::tower_quest(quest).is_some() && read::<u8>(quest, 80) == 2 } {
             for (i, n) in counts.iter().copied().enumerate() {
                 let at = bag + 26 + 4 * i as u32;
                 if n > 0 && unsafe { read::<u32>(at, 0) == 0 } {
@@ -75,13 +75,17 @@ fn allowed(hunt: &Hunt) -> bool {
     hunt.area == 0
         && !hunt.clear
         && (1..=4).contains(&starters)
-        && (starters == 1 || settings::confirmed())
-        && settings::current()
+        && (!hunt.thunder || (starters == 1 || settings::confirmed()) && settings::current())
 }
 
 // The shipped cSupplyList is empty. Leave other slots, delayed supplies
 // and any third-party item in the first slot alone.
 pub(super) fn prepare(hunt: &Hunt) {
+    // District II has a five-dose allocation. Keep the published six-item
+    // inventory definition and No.55's enhanced-mode quota unchanged.
+    if !hunt.thunder {
+        LEFT.fetch_min(5, Relaxed);
+    }
     let left = LEFT.load(Relaxed);
     let chest = hunt.quest + BOX;
     unsafe {

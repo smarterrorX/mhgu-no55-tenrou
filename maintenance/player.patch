@@ -1,8 +1,8 @@
 diff --git a/plugins/em114-duremudira/README.md b/plugins/em114-duremudira/README.md
-index 9464ebf03ed742a5803ec9aba5e7be024ea4d897..195008f35dbe5e38275e19c77d5ffdc875610c6c 100644
+index 8030e92627a7eabfe7e2961d55113f7bd7f62874..4707e3dc4a3699f6c032047770738700ba9f5d4d 100644
 --- a/plugins/em114-duremudira/README.md
 +++ b/plugins/em114-duremudira/README.md
-@@ -6,7 +6,7 @@
+@@ -8,7 +8,7 @@
  
  11.9.7-R11 的 LTS1 发行版更新了[三档任务的名称、委托人和描述](docs/quest.md#任务文本与房主体力)。编号、解锁进度、接取条件和任务数值均不变。
  
@@ -11,23 +11,26 @@ index 9464ebf03ed742a5803ec9aba5e7be024ea4d897..195008f35dbe5e38275e19c77d5ffdc8
  
  11.9.6 维护线沿用 11.9.5 工房、报酬、存档和联机协议。修订降落和击晕回环。近战与弓采用双属性，轻重弩以弹种为准。详情见[装备排版](docs/panel.md)和[发射对照](docs/ammunition.md)。
  
-@@ -53,6 +53,22 @@ python3 plugins/em114-duremudira/tests/verify_access.py "$nx" \
+@@ -55,6 +55,25 @@ python3 plugins/em114-duremudira/tests/verify_access.py "$nx" \
  python3 plugins/frontier-maps/tests/verify_tenrou.py --replay
  ```
  
 +### 个人发行包
 +
-+独立发行使用 `bundle.py`，将怪物、单独构建的 m74 和可选任务索引收进 `mods/22-em114-duremudira/`。插件名、资源在 `romfs/nativeNX/` 下的相对路径和 SDK 保持不变。标准玩家包共 120 项，只提供这一个模组目录。手写启用名单需要添加目录名。旧版迁移见[安装说明](PLAY.md#第一次从共享目录换到独立目录)。
++独立发行使用 `bundle.py`，将两只分开构建的番人、独立 m74 和可选任务索引收进 `mods/22-em114-duremudira/`。插件名、资源在 `romfs/nativeNX/` 下的相对路径和 SDK 保持不变。标准玩家包共 136 项，只提供这一个模组目录。手写启用名单需要添加目录名。旧版迁移见[安装说明](PLAY.md#第一次从共享目录换到独立目录)。
 +
 +```sh
 +python3 plugins/frontier-maps/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT" --tenrou-only
 +DUREMUDIRA_GEAR=1 python3 plugins/em114-duremudira/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT"
++python3 plugins/em115-duremudira-district2/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT" --vita "$MHFZ_VITA_ELF"
 +python3 plugins/em114-duremudira/bundle.py dist/no55 --quest-index "$NO55_QUEST_INDEX"
 +```
 +
 +`NO55_QUEST_INDEX` 指向已审查的 `quest_index.nro`，省略该参数只生成带 `-NoIndex` 后缀的开发包。发行时只从独立构建产物收集文件，不从现有游戏目录打包。
 +
-+### 上游整合构建
++### 仅供上游预演的合并构建
++
++下列方式沿用上游评审布局，未收录第二区，也不用于独立发行与安装。
 +
 +仓库通用构建另有合并地图的方式。如与已安装的古迹等地图共存，发行包使用独立天廊。构建时给 `plugins/frontier-maps/package.py` 增加 `--tenrou-only`，取 `dist/frontier-tenrou` 的 `frontier_tenrou.nro` 和对应资源。旧 `frontier_maps.nro` 若已经注册天廊，则先恢复只含原有地图的版本，不能同时注册两次。
 +
@@ -78,7 +81,7 @@ index 80aae2652f023bfd8071e1f4360a6a2a2ef2c80c..6505e2d6ea9d80574597d4affef53ff0
  ## 素材与升级
  
 diff --git a/plugins/em114-duremudira/src/actor.rs b/plugins/em114-duremudira/src/actor.rs
-index d4a0dc44a85203182a72eada09bd99f740fe25d2..f0d14327cd445bd3de3784db727de0c86dda8891 100644
+index a60a14305fde550a886d65b2e78c9cbb9652a609..25a5f3e6fd3df6eee3a21b6fb90cc96fc7e2ad7c 100644
 --- a/plugins/em114-duremudira/src/actor.rs
 +++ b/plugins/em114-duremudira/src/actor.rs
 @@ -2,6 +2,7 @@
@@ -138,7 +141,7 @@ index d4a0dc44a85203182a72eada09bd99f740fe25d2..f0d14327cd445bd3de3784db727de0c8
          return;
      }
      if let Err(e) = tenrou_sdk::runtime::register(&crate::encounter::THUNDER, &DEF) {
-@@ -175,9 +177,14 @@ pub extern "C" fn register() {
+@@ -176,9 +178,14 @@ pub extern "C" fn register() {
      if !mhgu_sdk::combat::damage::observe_hunter_damage(damage) {
          forge::log::prelude::warn!("No.55 hunter damage observer unavailable");
      }
@@ -155,7 +158,7 @@ index d4a0dc44a85203182a72eada09bd99f740fe25d2..f0d14327cd445bd3de3784db727de0c8
      }
      if !mhgu_sdk::sound::bgm::register(port::SPECIES, c"sound\\bgm\\em\\bgm_em114_00", battle_music)
      {
-@@ -188,7 +195,7 @@ pub extern "C" fn register() {
+@@ -194,7 +201,7 @@ pub extern "C" fn register() {
  
  // The three quests spawn a single em114. Avoid attribution on mixed spawns.
  extern "C" fn damage(hit: &mhgu_sdk::combat::damage::HunterDamage) {

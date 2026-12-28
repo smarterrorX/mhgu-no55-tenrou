@@ -14,8 +14,9 @@ from quest import LOCALES, TENROU_MAP, titles
 from gear.catalogue import SKINS, KINDS, verify as verify_gear
 from package_release import DUREMUDIRA, FRONTIER_MAPS
 
-VERSION = "11.9.9"
-DATA_REVISION = "R13"
+VERSION = "12.0.0"
+DATA_REVISION = "R14"
+DISTRICT = "em115-duremudira-district2"
 MOD = "22-em114-duremudira"
 INDEX = "romfs/nativeNX/plugins/quest_index.nro"
 INDEX_SHA256 = "c5b7c379862aa26b76eb991719c80aecc10f0b663dceb96cc109a00c9be1789b"
@@ -93,7 +94,8 @@ def collect(trees):
                     or b"forge_onImGuiRender" in data or not optional_skill_services(data)):
                 raise ValueError(f"Rebuild {plugin}")
             if (b"[em114-rewards] quest=" not in data or b"mhgu::WeaponTradeV5" in data
-                    or b"tenrou::EncountersV1\0" not in data or b"[tenrou-sdk] TWR1 ready" not in data):
+                    or b"tenrou::EncountersV1\0" not in data or b"[tenrou-sdk] TWR1 ready" not in data
+                    or b"tenrou::ExposureV2\0" not in data or b"tenrou::ExposureV1\0" in data):
                 raise ValueError("Rebuild the guardian and its SDK against the standard runtime")
             check_motion_clock(data, overlay["arc/enemy/em114_00.arc"])
             verify_gear(native)
@@ -120,10 +122,57 @@ def collect(trees):
     return files
 
 
-def package(output, trees=DIST, *, quest_index=None):
+def district_files(tree):
+    """Keep the sister species independent at build time, never ship a second SDK."""
+    root = tree.resolve() / BASE
+    stem = "em115_00"
+    plugin = "plugins/" + DISTRICT.replace("-", "_") + ".nro"
+    quest = 11010018
+    arc = f"loc/arc/quest/q{quest}.arc"
+    ext = f"loc/quest/questData/questData_{quest}.ext"
+    qdl = f"loc/quest/questLink/questLink_{quest}.qdl"
+    table = "table/quest/duremudira_district2.json"
+    items = "table/item/duremudira_district2.json"
+    expected = {
+        plugin, arc, ext, qdl, table, items, f"GUI/frontier/species/{stem}.tex",
+        f"arc/enemy/{stem}.arc", f"enemy/{stem}/main.emc",
+        *(f"{lang}/quest/questData/questData_{quest}_{lang}.gmd" for lang in LOCALES),
+    }
+    files = {p.relative_to(root).as_posix(): p for p in root.rglob("*") if p.is_file()}
+    if set(files) != expected or any(p.resolve() != p for p in files.values()):
+        raise ValueError(f"Unexpected District II overlay: {sorted(set(files) ^ expected)}")
+    data = files[plugin].read_bytes()
+    if (data[16:20] != b"NRO0" or b"mode=district2 build=" + VERSION.encode() not in data
+            or b"tenrou::ExposureV2\0" not in data or b"tenrou::ExposureV1\0" in data
+            or any(bad in data for bad in (b"[lab-", b"[qa-", b"forge_onImGuiRender"))):
+        raise ValueError("Rebuild the District II guardian")
+    [record] = json.loads(files[table].read_bytes())
+    if (record["quest_id"], record["required_species"], record["required_map"], record["icons"]) != (
+            quest, [115, 114], TENROU_MAP, [10145]):
+        raise ValueError("Missing guardian, host, stage or icon dependency")
+    materials = json.loads(files[items].read_bytes())["items"]
+    if sorted(x["id"] for x in materials) != [30728, 30729]:
+        raise ValueError("Unreviewed item registration")
+    params = files[ext].read_bytes()
+    if len(params) != 369 or params[20] != TENROU_MAP or params[22:24] != bytes((50, 5)) or params[105:109] != bytes((30, 120, 127, 0)):
+        raise ValueError("Rebuild District II parameters")
+    archive = {k.replace("\\","/"): load for k, _, _, _, load in members(files[arc].read_bytes())}
+    for name in (ext, qdl, *(k for k in files if k.endswith(".gmd"))):
+        if archive[name.rsplit(".",1)[0]]() != files[name].read_bytes():
+            raise ValueError(f"Stale District II quest file: {name}")
+    return {BASE + key: path for key, path in files.items()}
+
+
+def package(output, trees=DIST, *, quest_index=None, district=None):
     files = collect(trees)
+    if district is None:
+        district = ROOT.parent / DISTRICT / "dist" / DISTRICT
+    extra = district_files(district)
+    if set(k.casefold() for k in files) & set(k.casefold() for k in extra):
+        raise ValueError("Shared resource path between guardian plugins")
+    files.update(extra)
     if quest_index is not None:
-        # This is a third NRO in the same RomFS. Never scan an installed mods tree.
+        # The fourth NRO uses the same RomFS. Never scan an installed mods tree.
         if sha256(quest_index.read_bytes()).hexdigest() != INDEX_SHA256:
             raise ValueError("Review the quest index build before updating the release hash")
         if INDEX.casefold() in {key.casefold() for key in files}:
@@ -159,5 +208,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--quest-index", type=Path, help="Include the reviewed quest index in the same mod folder")
+    parser.add_argument("--district", type=Path, help="Use an independently built em115 overlay")
     args = parser.parse_args()
-    print(package(args.output, quest_index=args.quest_index))
+    print(package(args.output, quest_index=args.quest_index, district=args.district))

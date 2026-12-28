@@ -89,3 +89,9 @@ python tests/verify_access.py "$NATIVE" "$SDK" "$M74" --standalone --former "$M7
 - `cargo test --manifest-path crates/tenrou-sdk/Cargo.toml` 检查区域、物种、通关和累计余数。使用 [任务入口回放](../tests/verify_access.py) 检查缺通用 SDK、同名服务被占、颠倒加载顺序、缺图、大森林与天廊共存。解析目标的服务不能替代原生解锁检查。
 - [持续毒伤回放](../tests/verify_venom_ticks.py) 用 GU 实际毒时钟，跟踪每一次请求和最终 HP。对照同一猎人的直接受击、雷异常和毒状态持续长度，另查同源耐毒降级、原怪对照、几类保护和不同来源。保护期间有扣血请求不等于已扣血。
 - 旧版 `verify_toxin.py` 的 300 帧首次坏毒扣血与每 16 帧时钟继续独立验收。武器对怪物造成的毒与猎人受击方向分别统计。详细判据见[剧毒数据与结算](status.md)。
+
+## 12.0.0 双番人
+
+1. 正常合包共 136 个路径，4 份 NRO。以 R13 为准核对 120 个既有路径，除雷番宿主及玩家说明外应逐字节相同。另 16 个属于[第二区](../../em115-duremudira-district2/README.md)。两套物种、表、七语任务和两张图标都要从实际合并目录读取。公用图只注册一次。
+2. 分别在 SDK 先到、内容先到和缺任一依赖的情形复测。原三档使用原目标、掉落、药剂和剧毒减伤。第二区使用自己的目标、五剂补给与原生报酬表。交叉替换两张 G 位任务的怪物、死亡对象、任务号和区域时不得提前结算或发药。
+3. 用第二区成品执行 `tests/verify_d2_access.py`、`tests/verify_d2_carve.py` 与 `tests/verify_d2_combat.py`，再在同一目录重放雷番的 `tests/verify_encounter.py` 和 `tests/verify_venom_ticks.py`。逐一记录两个运行库与各自成品的摘要。使用真实 R13 主插件作为错版对照时，原三档可以解锁，第二区必须保持关闭。多人另须核实真实出发、各端受击、换主、领取与回城。

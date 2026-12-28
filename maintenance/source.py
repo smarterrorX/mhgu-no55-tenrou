@@ -13,6 +13,7 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 MONSTER = "plugins/em114-duremudira/"
+DISTRICT = "plugins/em115-duremudira-district2/"
 QUEST = "separate/quest-index/"
 GIT_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 GIT_ENV.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
@@ -60,6 +61,10 @@ def check_selector(added):
     require(b"use crate::port::SELECTOR;" in added[AI] and
             b"[selector(source, 435)?, selector(source, 436)?]" in added[ASSETS],
             "Review the build-time EMD selector")
+    if DISTRICT + "Cargo.toml" in added:
+        require(b"port::SELECTOR[" in added[DISTRICT + "src/brain.rs"] and
+                b"pub const SELECTOR: [[[u8; 32]; 5]; 8] = {bands:?}" in added[DISTRICT + "assets/src/behavior.rs"],
+                "Review the District II build-time EMD selector")
     for path, content in added.items():
         require(not path.endswith("/bindings.rs") and not re.search(
                 rb"const SELECTOR:[^=]+=[\s]*\[", content), f"Unexpected generated table: {path}")
@@ -125,6 +130,15 @@ def put(folder, rel, data):
         target.write_bytes(data)
 
 
+def scaffold(spec):
+    """Expand both plugins from the same verified upstream scaffold."""
+    if DISTRICT + "Cargo.toml" in spec["added"]:
+        folders = (MONSTER, DISTRICT)
+    else:
+        folders = (MONSTER,)
+    return {root + name: name for root in folders for name in spec["reuse"]}
+
+
 def scope():
     spec = json.loads(load(ROOT, "scope.json"))
     groups = ["added", "modified", "quest", "reuse", "quest_templates", "player_added", "player_modified"]
@@ -133,7 +147,7 @@ def scope():
                 and not set(rel.lower().split("/")) & {"", ".", "..", ".git", "target", "dist"}
                 and (rel in (spec["template"], MONSTER + ".gitattributes") or rel.endswith((".toml", ".py", ".rs",
                      ".json", ".md", ".ld", ".gitignore", "Cargo.lock"))), f"Unsafe path: {rel}")
-    names = spec["added"] + spec["modified"] + [MONSTER + n for n in spec["reuse"]]
+    names = spec["added"] + spec["modified"] + list(scaffold(spec))
     require(len(set(names)) == len(names) and all(n.startswith(("crates/", "plugins/", "tools/", "docs/"))
             for n in names), "Invalid patch scope")
     require(len(names) == len({n.casefold() for n in names}), "Case collision in patch scope")
@@ -239,7 +253,7 @@ def replay(work, upstream, spec, refresh):
     put(work, ".git/objects/info/alternates", (objects.as_posix() + "\n").encode())
     git(work, "read-tree", base)
     tracked = set(read(work, "ls-tree", "-r", "--name-only", base).splitlines())
-    paths = set(spec["added"]) | {MONSTER + k for k in spec["reuse"]}
+    paths = set(spec["added"]) | set(scaffold(spec))
     require(paths.isdisjoint(tracked) and set(spec["modified"]) <= tracked, "Upstream path ownership changed")
     source = upstream if refresh else ROOT
     added = {k: load(source, k) for k in spec["added"]}
@@ -258,8 +272,8 @@ def replay(work, upstream, spec, refresh):
                            "--name-only", base, "HEAD").splitlines())
         differing = changed ^ selected
         require(not differing, f"Reconcile these paths with scope.json: {sorted(differing)}")
-        for name, data in templates.items():
-            require(load(upstream, MONSTER + name) == data, f"Upstream scaffold changed: {name}")
+        for path, name in scaffold(spec).items():
+            require(load(upstream, path) == templates[name], f"Upstream scaffold changed: {path}")
         stage(work, {k: load(upstream, k) for k in spec["modified"]})
         shared = git(work, *diff)
     else:
@@ -268,7 +282,7 @@ def replay(work, upstream, spec, refresh):
     actual = read(work, "diff", "--cached", "--name-only", "--diff-filter=M", base).splitlines()
     require(sorted(actual) == sorted(spec["modified"]) and git(work, *diff) == shared,
             "Unexpected shared change or noncanonical diff")
-    stage(work, {**added, **{MONSTER + name: data for name, data in templates.items()}})
+    stage(work, {**added, **{path: templates[name] for path, name in scaffold(spec).items()}})
     git(work, "diff", "--cached", "--check", base)
     patch = git(work, *diff)
     tree = read(work, "write-tree")
@@ -314,7 +328,7 @@ def trial(work, spec, candidate, meta, patch, review, delta):
     require(read(work, "merge-base", base, candidate) == base, "Upstream history diverged")
     changed = set(read(work, "diff", "--no-renames", "--name-only", base, candidate).splitlines())
     templates = {f"{spec['template']}/{name}" for name in spec["reuse"] + spec["quest_templates"]}
-    owned = set(spec["added"]) | {MONSTER + name for name in spec["reuse"]}
+    owned = set(spec["added"]) | set(scaffold(spec))
     conflicts = changed & (templates | owned)
     require(not conflicts, f"Review changed templates or occupied paths: {sorted(conflicts)}")
 

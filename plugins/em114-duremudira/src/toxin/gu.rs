@@ -2,12 +2,14 @@
 //! GU owns contact, thunder, HP, cart and replication of the hunter's health.
 use super::{Clock, Plume, carries, venom};
 use mhgu_sdk::{hunter::Hunter, monster::hit::HunterHit, sync::Shared};
+use tenrou_sdk::exposure;
 
 #[derive(Default)]
 struct Toxin {
     hunter: u32,
     clock: Clock,
     plume: Plume,
+    district: bool,
     armor: u32,
     defense: i16,
 }
@@ -46,9 +48,16 @@ pub(super) fn active(actor: u32) -> bool {
 
 pub fn reset() {
     crate::zenith::reset();
+    super::restraint::clear();
     venom::clear();
     CONTACT.with(|p| *p = None);
-    ACTIVE.with(|s| *s = None);
+    let old = ACTIVE.with(Option::take);
+    if let Some(api) = unsafe { exposure::current() } {
+        (api.reset)();
+        if let Some(t) = old.filter(|t| t.district) {
+            (api.plume)(t.hunter, false);
+        }
+    }
     crate::units::stop_plume();
 }
 
@@ -171,6 +180,11 @@ impl Toxin {
 // or pause an existing toxin for a shield, GP, or successful style guard.
 pub(crate) unsafe extern "C" fn guarded(actor: u32) {
     crate::zenith::guarded(actor);
+    if crate::encounter::district_fighting(actor)
+        && let Some(api) = unsafe { exposure::current() }
+    {
+        (api.blocked)(actor);
+    }
     CONTACT.with(|p| {
         p.take_if(|ticket| ticket.actor == actor);
     });
@@ -217,17 +231,26 @@ unsafe fn settle(actor: u32) {
     let start = CONTACT
         .with(|p| p.take_if(|t| t.actor == actor))
         .filter(|t| t.effect == Effect::Corrosion && t.current(actor) && !evasive(actor));
-    if start.is_some() {
+    let incoming = district_contact(actor);
+    if let Some(hit) = incoming.filter(|hit| hit.freeze) {
+        unsafe { super::restraint::propose(actor, hit.serial) };
+    }
+    let district = incoming.is_some();
+    let serial = start
+        .map(|t| t.serial)
+        .or_else(|| incoming.filter(|hit| hit.corrosion).map(|hit| hit.serial));
+    if serial.is_some() {
         venom::clear();
     }
     ACTIVE.with(|state| {
-        if let Some(ticket) = start
+        if let Some(serial) = serial
             && state.is_none()
         {
             *state = Some(Toxin {
                 hunter: actor,
+                district,
                 plume: Plume {
-                    seed: ticket.serial,
+                    seed: serial,
                     next: 0,
                 },
                 ..Default::default()
@@ -238,6 +261,33 @@ unsafe fn settle(actor: u32) {
             unsafe { t.protect(actor) };
         }
     });
+}
+
+// District II proposes the source, while the existing GU settlement hook
+// confirms protection, identity and the contact serial. A stale or blocked
+// hit must never arm an effect on the next unrelated damage.
+fn district_contact(actor: u32) -> Option<exposure::Contact> {
+    if unsafe { mhgu_sdk::hunter::local() } != Some(actor)
+        || !crate::encounter::district_fighting(actor)
+    {
+        return None;
+    }
+    let inbox = unsafe { exposure::current() }?;
+    let hit = exposure::Contact::decode((inbox.take)(actor))?;
+    if evasive(actor)
+        || !unsafe { crate::actor::guard::current(actor, hit.serial) }
+        || unsafe { *field::<i16>(actor, 5078) <= 0 }
+    {
+        return None;
+    }
+    forge::log::prelude::debug!(
+        "[em115-status] serial={} corrosion={} frost={} freeze={}",
+        hit.serial,
+        hit.corrosion,
+        hit.frost,
+        hit.freeze
+    );
+    Some(hit)
 }
 
 // GU 27BCA0 calls E1FE4 on equipment +4. Run *after* GU and any equipped
@@ -255,6 +305,7 @@ unsafe fn refreshed(actor: u32) -> u32 {
 
 pub fn update(hunter: Option<Hunter<'_>>, fighting: bool) -> u32 {
     venom::update(hunter);
+    super::restraint::update(hunter);
     let hunter = match hunter {
         Some(h) => h,
         None if ACTIVE.with(|s| s.is_none()) => return 0,
@@ -268,12 +319,14 @@ pub fn update(hunter: Option<Hunter<'_>>, fighting: bool) -> u32 {
         }
     };
     let actor = hunter.actor_address();
+    let mut district = false;
     let (seconds, ticks, puff) = ACTIVE.with(|state| {
         let Some(t) = state else { return (0, 0, false) };
         if t.hunter != actor {
             *state = None;
             return (0, 0, false);
         }
+        district = t.district;
         let (seconds, ticks) = if fighting && unsafe { hunter.is_alive() } {
             let ticks = t.clock.advance(hunter.character().scene_frames());
             (t.clock.seconds(), ticks)
@@ -290,7 +343,7 @@ pub fn update(hunter: Option<Hunter<'_>>, fighting: bool) -> u32 {
     });
     // Never call back into GU with the lock held. A tick may cause a cart.
     if seconds == 0 {
-        crate::units::stop_plume();
+        stop_plume(actor, district);
     }
     for _ in 0..ticks {
         unsafe { hunter.deal_environment_damage(1) };
@@ -300,12 +353,16 @@ pub fn update(hunter: Option<Hunter<'_>>, fighting: bool) -> u32 {
                     unsafe { t.release(actor) };
                 }
             });
-            crate::units::stop_plume();
+            stop_plume(actor, district);
             return 0;
         }
     }
     // 10848420 reads FSKL 20 (GU bone 4), 112247BE emits 1402:2 in world space.
-    if puff && crate::actor::has_actor() {
+    if puff && district {
+        if let Some(api) = unsafe { exposure::current() } {
+            (api.plume)(actor, true);
+        }
+    } else if puff && crate::actor::has_actor() {
         // GU may temporarily unbind the joint during an equipment swap.
         // Preserve the authored clock and sound even across that gap.
         let player = hunter.character();
@@ -331,6 +388,16 @@ pub fn update(hunter: Option<Hunter<'_>>, fighting: bool) -> u32 {
         }
     }
     seconds
+}
+
+fn stop_plume(actor: u32, district: bool) {
+    if district {
+        if let Some(api) = unsafe { exposure::current() } {
+            (api.plume)(actor, false);
+        }
+    } else {
+        crate::units::stop_plume();
+    }
 }
 
 pub fn install() {

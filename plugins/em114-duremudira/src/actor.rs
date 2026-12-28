@@ -159,7 +159,8 @@ pub extern "C" fn register() {
     }
     // The SDK is linked here. Do not register a second provider or publish
     // an encounter when the upstream species registration failed.
-    if unsafe { tenrou_sdk::runtime::publish(&crate::encounter::CATALOGUE) } {
+    let published = unsafe { tenrou_sdk::runtime::publish(&crate::encounter::CATALOGUE) };
+    if published {
         forge::log::prelude::info!("[tenrou-sdk] TWR1 ready");
     } else {
         forge::log::prelude::warn!("[tenrou-sdk] TWR1 unavailable, local routes only");
@@ -191,6 +192,11 @@ pub extern "C" fn register() {
         forge::log::prelude::warn!("No.55 battle BGM service unavailable");
     }
     forge::log::prelude::info!("No.55 Duremudira em114_00 registered");
+    if published {
+        // Only the matching host can authorize its companion. A legacy
+        // host recognizes No.55 alone and must not unlock District II.
+        unsafe { tenrou_sdk::exposure::connect() };
+    }
 }
 
 // The three quests spawn a single em114. Avoid attribution on mixed spawns.
@@ -292,7 +298,7 @@ extern "C" fn created(ctx: &mut MonsterContext<'_>) {
     } else {
         "script"
     };
-    forge::log::prelude::info!("[em114-ai] mode={mode} build=11.9.9 tempo=1.02 pose100=8");
+    forge::log::prelude::info!("[em114-ai] mode={mode} build=12.0.0 tempo=1.02 pose100=8");
     // Allocate and sort the marker lists outside the visible descent.
     // Each list is cached once, even between consecutive hunts.
     for &clip in ai::clips(ai::OPENER).iter().chain(&[7, 31]) {

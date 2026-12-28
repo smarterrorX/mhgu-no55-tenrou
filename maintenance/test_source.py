@@ -7,6 +7,16 @@ from unittest.mock import patch
 import source
 
 
+class ScaffoldTests(unittest.TestCase):
+    def test_second_guardian_reuses_the_fixed_template(self):
+        spec = {"added": [], "reuse": ["link/switch32.ld", "rust-toolchain.toml"]}
+        one = source.scaffold(spec)
+        self.assertEqual(one, {source.MONSTER + x: x for x in spec["reuse"]})
+        spec["added"] = [source.DISTRICT + "Cargo.toml"]
+        self.assertEqual(source.scaffold(spec),
+                         {**one, **{source.DISTRICT + x: x for x in spec["reuse"]}})
+
+
 class DocumentLinksTests(unittest.TestCase):
     doc = "plugins/em/docs/build.md"
     tracked = {"tools/build.py", "plugins/maps/README.md"}

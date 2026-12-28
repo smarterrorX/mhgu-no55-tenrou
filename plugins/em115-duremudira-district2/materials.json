@@ -1,0 +1,44 @@
+{
+  "items": [
+    {
+      "id": 30728,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 400,
+      "icon_type": 12,
+      "icon_color": 10,
+      "name": {
+        "jpn": "翼の化石",
+        "eng": "Wing Fossil",
+        "chT": "翼之化石",
+        "chS": "翼之化石"
+      },
+      "description": {
+        "jpn": "翼の形を残した化石。\nどのモンスターのものかは不明。",
+        "eng": "A fossil shaped like a wing.\nIts origin remains a mystery.",
+        "chT": "保留翅膀輪廓的化石。\n不知來自何種魔物。",
+        "chS": "保留翅膀轮廓的化石。\n不知来自何种怪物。"
+      }
+    },
+    {
+      "id": 30729,
+      "rarity": 5,
+      "max_carry": 99,
+      "sell_price": 500,
+      "icon_type": 14,
+      "icon_color": 10,
+      "name": {
+        "jpn": "頭の化石",
+        "eng": "Skull Fossil",
+        "chT": "頭之化石",
+        "chS": "头之化石"
+      },
+      "description": {
+        "jpn": "頭の形を残した化石。\nどのモンスターのものかは不明。",
+        "eng": "A fossil shaped like a skull.\nIts origin remains a mystery.",
+        "chT": "保留頭部輪廓的化石。\n不知來自何種魔物。",
+        "chS": "保留头部轮廓的化石。\n不知来自何种怪物。"
+      }
+    }
+  ]
+}

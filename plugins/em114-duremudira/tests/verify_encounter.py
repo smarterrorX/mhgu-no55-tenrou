@@ -3,8 +3,8 @@
 from pathlib import Path
 import struct
 
-from tenrou import PLUGIN, TIERS
-from tenrou_replay import TenrouGame, replay_parser
+from tenrou import PLUGIN, TIERS, packaged_quest
+from tenrou_replay import TenrouGame, boot, decode_boss, replay_parser
 from gu_replay import MANAGER, QUEST, SDK_NRO, STACK, arm
 from unicorn import UC_HOOK_CODE, UC_HOOK_INTR
 
@@ -138,7 +138,7 @@ def check_carts(g, number):
     print("Native 1-4 hunter five-faint budget, insurance, failure, zero zenny and paid controls passed.")
 
 
-def replay(args, number):
+def replay(args, number, *, species=114, companion=None):
     g = TenrouGame(args.elf.read_bytes())
 
     def byte(address, value):
@@ -180,7 +180,19 @@ def replay(args, number):
     assert HOOKS <= g.trampolines.keys(), g.logs
     render = exports["forge_onImGuiFreeRender"]
 
-    g.decode(args.native, number)
+    if companion is None:
+        assert species == 114 and number in QUESTS
+        g.decode(args.native, number)
+        wrong_quest = QUESTS[(QUESTS.index(number) + 1) % len(QUESTS)]
+    else:
+        # The same stage controller must distinguish the active target from
+        # the tower host. The companion is not a second boss in the quest.
+        assert species != 114 and number not in QUESTS
+        boot(g, companion, 0x5400000)
+        assert any(f"em{species:03}_00 registered" in line for _, line in g.logs)
+        decode_boss(g, packaged_quest(args.native, number), number, map_id=74, species=species,
+                    native=args.native, position=(-114., 10000., -257.))
+        wrong_quest = QUESTS[-1]
     desc = g.get(QUEST + 164)
     g.put(QUEST + 224, number)
     g.put(QUEST + 76, 4)
@@ -269,7 +281,7 @@ def replay(args, number):
     byte(scene + 73, 1)
     byte(local + 4180, 1)
     position(local)
-    for offset, wrong, correct in ((QUEST + 224, QUESTS[(QUESTS.index(number) + 1) % 3], number), (desc + 8, 10334, number),
+    for offset, wrong, correct in ((QUEST + 224, wrong_quest, number), (desc + 8, 10334, number),
                                    (desc + 16, 71, 74), (desc + 16, 72, 74), (scene + 28, 0, 5)):
         write = byte if offset == desc + 16 else g.put
         write(offset, wrong)
@@ -343,7 +355,7 @@ def replay(args, number):
     g.put(roster + 9644, 15 ^ 3)
     g.put(controller + 188, 1200)
     g.put(QUEST + 236, 0x129)
-    g.put(QUEST + 240, 114)
+    g.put(QUEST + 240, species)
 
     def wait():
         before = g.get(QUEST + 80)
@@ -352,7 +364,9 @@ def replay(args, number):
         assert g.get(controller + 188) == 1200 and g.get(controller + 4) == 0
 
     wait()
-    for state, flags, target in ((5, 0x129, 114), (3, 0x109, 114), (3, 0x169, 114), (3, 0x129, 113)):
+    wrong_species = 113 if species == 114 else 114
+    for state, flags, target in ((5, 0x129, species), (3, 0x109, species),
+                                 (3, 0x169, species), (3, 0x129, wrong_species)):
         byte(QUEST + 80, state)
         g.put(QUEST + 236, flags)
         g.put(QUEST + 240, target)
@@ -373,7 +387,7 @@ def replay(args, number):
     packet = g.alloc(52)
     g.put(packet, 12000)
     g.put(packet + 4, 0x129)
-    g.put(packet + 8, 114)
+    g.put(packet + 8, species)
     byte(packet + 40, 3)
     byte(packet + 42, 1)
     g.put(packet + 44, g.get(sender + 208))

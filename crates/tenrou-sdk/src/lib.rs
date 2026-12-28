@@ -1,6 +1,7 @@
 //! Tenrou's content layer. No new game hooks or save records are owned by this crate.
 #![no_std]
 
+pub mod exposure;
 pub mod poison;
 
 #[cfg(all(target_arch = "arm", target_endian = "little"))]
@@ -61,13 +62,58 @@ impl<const N: usize> Series<N> {
 
     /// Only call after checking the live descriptor and GU's result state.
     pub fn slay_matches(&self, flags: u32, target: u16) -> bool {
-        flags & 0x60 == 0x20 && target == self.target.get()
+        slay_matches(self.target, flags, target)
+    }
+}
+
+/// Reject non-slay objectives, the failure bit, and any other packed variant.
+pub fn slay_matches(expected: MonsterKind, flags: u32, actual: u16) -> bool {
+    expected.is_valid_large() && flags & 0x60 == 0x20 && actual == expected.get()
+}
+
+/// Stable content IDs shared by the two guardian plugins. The query describes
+/// the commission, not whether GU has loaded its map or spawned its target.
+pub mod tower {
+    use super::{MapId, MonsterKind, Series};
+
+    pub const MAP: MapId = MapId(74);
+    pub const THUNDER: Series<3> = Series::new(
+        [11_010_015, 11_010_016, 11_010_017],
+        MAP,
+        MonsterKind::new(114),
+    );
+    pub const DISTRICT_II: Series<1> = Series::new([11_010_018], MAP, MonsterKind::new(115));
+
+    pub fn resolve(active: u32, descriptor: u32, map: u8) -> Option<MonsterKind> {
+        THUNDER
+            .resolve(active, descriptor, map)
+            .or_else(|| DISTRICT_II.resolve(active, descriptor, map))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn guardians_share_the_arena_but_not_clear_credit() {
+        use super::tower::{DISTRICT_II, MAP, THUNDER, resolve};
+        let second = DISTRICT_II.numbers()[0];
+        assert_eq!(
+            resolve(second, second, MAP.get()),
+            Some(DISTRICT_II.target())
+        );
+        for &thunder in THUNDER.numbers() {
+            assert_eq!(resolve(thunder, thunder, MAP.get()), Some(THUNDER.target()));
+            assert_eq!(resolve(thunder, second, MAP.get()), None);
+            assert_eq!(resolve(second, thunder, MAP.get()), None);
+        }
+        assert_eq!(THUNDER.tier(second), None);
+        assert!(!THUNDER.slay_matches(0x20, DISTRICT_II.target().get()));
+        assert!(!DISTRICT_II.slay_matches(0x20, THUNDER.target().get()));
+        assert_eq!(resolve(second, second, 71), None);
+        assert_eq!(resolve(second + 1, second + 1, MAP.get()), None);
+    }
 
     fn sample() -> Series<3> {
         Series::new(

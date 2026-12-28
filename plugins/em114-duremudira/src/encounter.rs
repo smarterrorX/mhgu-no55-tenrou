@@ -1,4 +1,4 @@
-//! The three Tenrou hunts. GU owns area changes, kill credit, rewards and network play.
+//! Tower-wide stage changes and the three No.55 hunts. GU owns area changes, kill credit, rewards and network play.
 
 mod carve;
 mod rewards;
@@ -7,19 +7,21 @@ pub(crate) mod supply;
 use core::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 use forge::{imgui, sys::imgui::ImVec2};
 use mhgu_sdk::{hunter::Hunter, stage, weapon::style::movement};
-use tenrou_sdk::{MapId, MonsterKind, Series, runtime::EncountersV1};
+pub use tenrou_sdk::tower::THUNDER;
+use tenrou_sdk::{
+    MonsterKind,
+    runtime::EncountersV1,
+    tower::{self, DISTRICT_II},
+};
 
-pub const TENROU: u8 = 74;
-pub const LOW_QUEST: u32 = 11_010_015;
-pub const HIGH_QUEST: u32 = 11_010_016;
-pub const G_QUEST: u32 = 11_010_017;
-const QUESTS: [u32; 3] = [LOW_QUEST, HIGH_QUEST, G_QUEST];
-pub const THUNDER: Series<3> = Series::new(QUESTS, MapId(TENROU), crate::port::SPECIES);
+pub const TENROU: u8 = tower::MAP.get();
+const QUESTS: [u32; 3] = *THUNDER.numbers();
+pub const LOW_QUEST: u32 = QUESTS[0];
+pub const HIGH_QUEST: u32 = QUESTS[1];
+pub const G_QUEST: u32 = QUESTS[2];
 
 extern "C" fn resolve(active: u32, descriptor: u32, map: u8) -> u16 {
-    THUNDER
-        .resolve(active, descriptor, map)
-        .map_or(0, MonsterKind::get)
+    tower::resolve(active, descriptor, map).map_or(0, MonsterKind::get)
 }
 
 pub static CATALOGUE: EncountersV1 = EncountersV1 { resolve };
@@ -37,26 +39,35 @@ unsafe fn read<T: Copy>(base: u32, offset: u32) -> T {
 }
 
 // Check the EXT and live quest together. Stale IDs alone cannot identify this map.
-unsafe fn tenrou(quest: u32) -> Option<u32> {
+unsafe fn tower_quest(quest: u32) -> Option<(u32, MonsterKind)> {
     unsafe {
         if quest == 0 {
             return None;
         }
         let id = read::<u32>(quest, 224);
-        THUNDER.tier(id)?;
+        THUNDER.tier(id).or_else(|| DISTRICT_II.tier(id))?;
         let desc = read::<u32>(quest, 164);
-        (desc != 0).then_some(())?;
-        THUNDER.resolve(id, read(desc, 8), read(desc, 16))?;
-        Some(desc)
+        if desc == 0 {
+            return None;
+        }
+        let target = tower::resolve(id, read(desc, 8), read(desc, 16))?;
+        Some((desc, target))
     }
+}
+
+// Only No.55 may opt into the personal chest, ranked carves and two REM lanes.
+unsafe fn tenrou(quest: u32) -> Option<u32> {
+    let (desc, target) = unsafe { tower_quest(quest) }?;
+    (target == THUNDER.target()).then_some(desc)
 }
 
 // GU 3ABCF4..3ABD2C derives the faint budget from the reward. At zero
 // zenny it discards the EXT limit and 3A9934 / 3AE260 fail on the first cart.
 unsafe fn zero_pay_hunt(quest: u32) -> bool {
     unsafe {
-        tenrou(quest)
-            .is_some_and(|desc| read::<u8>(desc, 19) == FAINT_LIMIT && read::<u32>(desc, 56) == 0)
+        tower_quest(quest).is_some_and(|(desc, _)| {
+            read::<u8>(desc, 19) == FAINT_LIMIT && read::<u32>(desc, 56) == 0
+        })
     }
 }
 
@@ -95,6 +106,7 @@ unsafe fn reward(quest: u32) -> u32 {
 
 struct Hunt {
     quest: u32,
+    thunder: bool,
     area: u8,
     language: u8,
     clear: bool,
@@ -105,7 +117,8 @@ impl Hunt {
         let base = forge::mem::text_addr();
         unsafe {
             let quest = read::<u32>(base, 0x188ad90);
-            tenrou(quest)?;
+            let (_, target) = tower_quest(quest)?;
+            let thunder = target == THUNDER.target();
             let scene = read::<u32>(base, 0x188ca48);
             if scene == 0 || !matches!(read::<u32>(scene, 28), 5 | 6 | 8) {
                 return None;
@@ -114,12 +127,14 @@ impl Hunt {
             // 3A027C accepts a slay only when the main objective has 0x20, not
             // the failure bit 0x40. 3A9490 copies this record and the result,
             // but does not propagate the sender's local +81 marker to peers.
-            let clear = state == 3 && THUNDER.slay_matches(read(quest, 236), read(quest, 240));
+            let clear =
+                state == 3 && tenrou_sdk::slay_matches(target, read(quest, 236), read(quest, 240));
             if state != 2 && !clear {
                 return None;
             }
             Some(Self {
                 quest,
+                thunder,
                 area: read(scene, 73),
                 language: read(scene, 165),
                 clear,
@@ -212,17 +227,23 @@ fn in_arena(actor: u32) -> bool {
         && unsafe { read::<u8>(actor, 4180) } == 1
 }
 
+pub(crate) fn district_fighting(actor: u32) -> bool {
+    actor != 0
+        && unsafe { read::<u8>(actor, 4180) } == 1
+        && unsafe { Hunt::current() }.is_some_and(|h| !h.thunder && h.area == 1 && !h.clear)
+}
+
 pub fn fighting(actor: u32) -> bool {
     actor != 0
         && unsafe { read::<u8>(actor, 4180) } == 1
-        && unsafe { Hunt::current() }.is_some_and(|h| h.area == 1 && !h.clear)
+        && unsafe { Hunt::current() }.is_some_and(|h| h.thunder && h.area == 1 && !h.clear)
 }
 
 // A confirmed dose can outlive the kill or a walk back to the gate. Never
 // acquire a new dose through this broader check. Only fighting() may do that.
 pub(crate) fn venom_quest(actor: u32) -> Option<u32> {
     let hunt = unsafe { Hunt::current() }?;
-    if actor == 0 || hunt.area > 1 || unsafe { read::<u8>(actor, 4180) } > 1 {
+    if !hunt.thunder || actor == 0 || hunt.area > 1 || unsafe { read::<u8>(actor, 4180) } > 1 {
         return None;
     }
     Some(unsafe { read(hunt.quest, 224) })
@@ -300,7 +321,7 @@ fn cart_return(hunt: &Hunt, local: Hunter<'_>) {
 
 #[forge::hook(offset = 0x39f8b8)]
 unsafe fn update(quest: u32) -> u32 {
-    let active = unsafe { tenrou(quest).is_some() && read::<u8>(quest, 80) == 2 };
+    let active = unsafe { tower_quest(quest).is_some() && read::<u8>(quest, 80) == 2 };
     let result = original!(quest);
     #[cfg(tenrou_gear)]
     crate::gear::hunt::update(quest != 0 && unsafe { read::<u8>(quest, 80) == 2 });

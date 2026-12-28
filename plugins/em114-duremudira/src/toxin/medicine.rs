@@ -3,7 +3,8 @@
 pub const ID: u32 = 20000 + 0x29b2;
 
 pub fn eligible(actor: u32) -> bool {
-    super::gu::active(actor) && crate::encounter::fighting(actor)
+    super::gu::active(actor)
+        && (crate::encounter::fighting(actor) || crate::encounter::district_fighting(actor))
 }
 
 unsafe fn stocked(actor: u32) -> bool {

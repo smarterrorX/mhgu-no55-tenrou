@@ -1,0 +1,17 @@
+{
+  "materials_from": ["em114-duremudira"],
+  "body": {
+    "count": 4,
+    "items": [
+      {"item": 30728, "quantity": 1, "weight": 20},
+      {"item": 30729, "quantity": 1, "weight": 30},
+      {"item": 31465, "quantity": 1, "weight": 2},
+      {"item": 31466, "quantity": 1, "weight": 1},
+      {"item": 31467, "quantity": 1, "weight": 10},
+      {"item": 31468, "quantity": 1, "weight": 20},
+      {"item": 31469, "quantity": 1, "weight": 7},
+      {"item": 31661, "quantity": 1, "weight": 5},
+      {"item": 31662, "quantity": 1, "weight": 5}
+    ]
+  }
+}

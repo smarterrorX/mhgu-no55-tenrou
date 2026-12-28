@@ -8,6 +8,13 @@
 | dongshu [MHGU-Frontier-Porting-Kit](https://github.com/ds1556648768-ux/MHGU-Frontier-Porting-Kit) | [888e0f16](https://github.com/ds1556648768-ux/MHGU-Frontier-Porting-Kit/tree/888e0f16973c20093a386747de3071267e5711d3) | 作为移植流程的对照，参考分层核验、资产预算和资源生命周期的思路。贴图分档、粒子实例校验、回位派生与射手末发均在本项目实现。本轮未合入该套件代码、二进制或对方交付的怪物资源。 |
 | [Adam-MHGU-Mods](https://github.com/wxy5592/Adam-MHGU-Mods) | [a98897f9](https://github.com/wxy5592/Adam-MHGU-Mods/tree/a98897f99f505876cf506a41fd75a24040dffee9) | 核对控制器、装备差量、技能接口和 FSK1 角色配置。玩家差异层按运行时能力启用相应适配。未打包 Adam 成品、个人表或档案。|
 
+
+### 第二区的实现来源
+
+第二区从同一剑王基线的通用模板构建。按本地提供的原始场景、动作、模型、任务与音效材料核对原作表现。公开树保留转换方法、明确的 GU 适配、构建输入说明和可复查测试。所需游戏输入及生成资源由开发者在本机另行提供。任务委托人、七语文案、GU 结算和入口连接属于本次适配。
+
+已对照 dongshu 的公开 Kit 在物种声明、分阶段审核和联机证据方面的做法。该版公开树的第二区配置不足以构建完整多人插件。本工程独立实现运行模块与验证逻辑，未打包来件中的源码、资源表、插件或替代运行时。公开 Kit 及其许可只对应作者实际公开的内容。本仓库未新增统一许可。
+
 ## 剑王的许可
 
 [剑王原始声明](https://github.com/super-wzk/mhgu-mods/blob/0f76432b9c780df37a0de1ccea74eff04a1abcae/LICENSE)覆盖其原创源码及文档。复制或分发适用 MIT 的软件或实质性部分时保留版权、许可及免责声明。[玩家说明](plugins/em114-duremudira/PLAY.md#上游源码声明)保留原文。将此声明一并带入需要它的分发物。使用上游模板不代表剑王认可本项目或已接受 PR。
