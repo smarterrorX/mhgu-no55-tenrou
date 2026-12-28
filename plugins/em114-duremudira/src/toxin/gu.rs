@@ -1,6 +1,6 @@
 //! Local status only. The monster's synchronized Brain selects the policy.
 //! GU owns contact, thunder, HP, cart and replication of the hunter's health.
-use super::{Clock, Plume, carries};
+use super::{Clock, Plume, carries, venom};
 use mhgu_sdk::{hunter::Hunter, monster::hit::HunterHit, sync::Shared};
 
 #[derive(Default)]
@@ -16,11 +16,18 @@ struct Toxin {
 static ACTIVE: Shared<Option<Toxin>> = Shared::new(None);
 static CONTACT: Shared<Option<Ticket>> = Shared::new(None);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Effect {
+    Shell,
+    Corrosion,
+    Venom,
+}
+
 #[derive(Clone, Copy)]
 struct Ticket {
     actor: u32,
     serial: u16,
-    shell: bool,
+    effect: Effect,
 }
 
 impl Ticket {
@@ -39,6 +46,7 @@ pub(super) fn active(actor: u32) -> bool {
 
 pub fn reset() {
     crate::zenith::reset();
+    venom::clear();
     CONTACT.with(|p| *p = None);
     ACTIVE.with(|s| *s = None);
     crate::units::stop_plume();
@@ -66,17 +74,34 @@ pub fn contact(hit: &HunterHit<'_>, enhanced: bool) {
     // GU can still accept a charge blade GP with High Grade Earplugs
     // or Tremor Res. Keep the contact until the guard result is known.
     // Shells have GP/recoil metadata, never a Frontier SDT toxin flag.
-    let armed = enhanced
-        && (shell || (carries(hit.shape_group()) && !evasive(actor)))
-        && crate::encounter::fighting(actor);
-    crate::zenith::contact(hit, armed && shell);
+    let effect = if !crate::encounter::fighting(actor) {
+        None
+    } else if shell {
+        enhanced.then_some(Effect::Shell)
+    } else if evasive(actor) {
+        None
+    } else if enhanced && carries(hit.shape_group()) {
+        Some(Effect::Corrosion)
+    } else if hit.hit_power() > 0 && unsafe { *field::<i16>(actor, 12834) > 0 } {
+        Some(Effect::Venom)
+    } else {
+        None
+    };
+    crate::zenith::contact(hit, effect == Some(Effect::Shell));
     CONTACT.with(|p| {
-        *p = armed.then(|| Ticket {
+        *p = effect.map(|effect| Ticket {
             actor,
             serial: hit.hit_serial(),
-            shell,
+            effect,
         })
     });
+}
+
+// The grade handler must match the most recent unguarded No.55 hit.
+pub(super) fn take_venom(actor: u32) -> bool {
+    CONTACT
+        .with(|p| p.take_if(|t| t.actor == actor && t.effect == Effect::Venom))
+        .is_some_and(|t| t.current(actor) && !evasive(actor))
 }
 
 unsafe fn field<T>(actor: u32, offset: u32) -> *mut T {
@@ -160,7 +185,7 @@ unsafe fn point(actor: u32, recoil: u32, impact: u32, damage: *mut i32) -> u32 {
     let shell = actor != 0
         && impact == actor + 12820
         && unsafe { *field::<u8>(actor, 13120) & 0x20 != 0 }
-        && CONTACT.with(|c| c.is_some_and(|t| t.shell && t.current(actor)));
+        && CONTACT.with(|c| c.is_some_and(|t| t.effect == Effect::Shell && t.current(actor)));
     if !shell {
         return original!(actor, recoil, impact, damage);
     }
@@ -191,7 +216,10 @@ unsafe fn settle(actor: u32) {
     }
     let start = CONTACT
         .with(|p| p.take_if(|t| t.actor == actor))
-        .filter(|t| !t.shell && t.current(actor) && !evasive(actor));
+        .filter(|t| t.effect == Effect::Corrosion && t.current(actor) && !evasive(actor));
+    if start.is_some() {
+        venom::clear();
+    }
     ACTIVE.with(|state| {
         if let Some(ticket) = start
             && state.is_none()
@@ -226,6 +254,7 @@ unsafe fn refreshed(actor: u32) -> u32 {
 }
 
 pub fn update(hunter: Option<Hunter<'_>>, fighting: bool) -> u32 {
+    venom::update(hunter);
     let hunter = match hunter {
         Some(h) => h,
         None if ACTIVE.with(|s| s.is_none()) => return 0,
@@ -310,4 +339,5 @@ pub fn install() {
     forge::install_hook!(base, apply);
     forge::install_hook!(base, refreshed);
     super::medicine::install();
+    venom::install();
 }

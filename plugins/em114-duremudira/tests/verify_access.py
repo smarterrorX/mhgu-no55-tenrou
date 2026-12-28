@@ -5,6 +5,37 @@ from tenrou_replay import TenrouGame, boot, replay_parser
 from verify_stage import find_service
 
 
+def check_sdk_boundaries(args):
+    # No GU provider yet. The monster queues its callback, but cannot publish
+    # a live encounter or take ownership of a hunter's poison clock.
+    game = TenrouGame(args.elf.read_bytes())
+    game.prepare({0x2F4448, 0x2F4930})
+    boot(game, args.native / "plugins/em114_duremudira.nro", 0x5000000)
+    name = b"tenrou::EncountersV1\0"
+    ptr = game.alloc(len(name))
+    game.cpu.mem_write(ptr, name)
+    key = game.run(0x7CBDB4, ptr, 0xFFFFFFFF) & 0x7FFFFFFF
+    assert game.run(0x7AEF68, key) == 0
+    assert not any("em114_00 registered" in line for _, line in game.logs)
+    assert not ({0x2F4448, 0x2F4930} & game.trampolines.keys())
+
+    # Simulate another owner of the name, with an incompatible ABI. GU's real
+    # type registry must keep that owner's descriptor, not our callback.
+    foreign = game.alloc(40)
+    game.put(foreign + 32, int.from_bytes(b"TEST", "little"))
+    game.put(foreign + 36, 0)
+    game.run(0x7AEDCC, foreign, ptr, 0, 0, 0, 0, 0)
+    assert game.run(0x7AEF68, key) == foreign
+    snapshot = bytes(game.cpu.mem_read(foreign + 32, 8))
+    game.stub(0x13EFD7C, lambda dst, n, *_: game.cpu.mem_write(dst, bytes(n)))
+    boot(game, args.sdk, 0x9000000)
+    assert game.run(0x7AEF68, key) == foreign
+    assert bytes(game.cpu.mem_read(foreign + 32, 8)) == snapshot
+    assert any("TWR1 unavailable" in line for _, line in game.logs), game.logs[-5:]
+    assert any("em114_00 registered" in line for _, line in game.logs), game.logs[-5:]
+    print("SDK missing: no active provider. Occupied service: unchanged, local registration retained.")
+
+
 def check(args, maps, present, content_first, *, companion=None):
     game = TenrouGame(args.elf.read_bytes())
     game.prepare({0x3D7E90})
@@ -29,6 +60,14 @@ def check(args, maps, present, content_first, *, companion=None):
         boot(game, file, base)
         game.io_mount = False
     assert any("em114_00 registered" in line for _, line in game.logs), game.logs
+    resolve = game.get(find_service(game, b"tenrou::EncountersV1", b"TWR1"))
+    for tier in TIERS:
+        number = tier.number
+        assert game.run(resolve, number, number, 74) == 114
+        assert not game.run(resolve, number, number, 71)
+        assert not game.run(resolve, number, number + 1, 74)
+        assert not game.run(resolve, number, number, 174)
+    assert not game.run(resolve, 10334, 10334, 74)
     registered = game.get(find_service(game, b"mhgu::Stage", b"STG2") + 4)
     actual = {n for n in (70, 71, 74) if game.run(registered, n)}
     assert actual == present, (actual, present, content_first, game.logs[-4:])
@@ -54,6 +93,7 @@ if __name__ == "__main__":
     cli.add_argument("--standalone", action="store_true", help="the maps argument is the m74-only build")
     cli.add_argument("--forest", type=Path, help="optional Great Forest m71 coexistence check")
     args = cli.parse_args()
+    check_sdk_boundaries(args)
     for first in (False, True):
         check(args, None, set(), first)
         if args.former:

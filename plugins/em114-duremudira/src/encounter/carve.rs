@@ -1,7 +1,7 @@
 //! GU 31B37C sums byte weights in u16. Keep one draw per successful carve.
 //! The packed PSB uses 100 tickets. Enhanced transfers 10% of the original
 //! blue weight from yellow to blue using the equivalent 500-ticket table.
-use super::{QUESTS, read, tenrou};
+use super::{THUNDER, read, tenrou};
 
 const fn body(rank: usize, enhanced: bool) -> [u32; 10] {
     let items = [
@@ -50,7 +50,7 @@ unsafe fn enhanced_body(rows: u32) -> Option<usize> {
     let quest = unsafe { read(forge::mem::text_addr() as u32, 0x188ad90) };
     unsafe { tenrou(quest) }?;
     let number = unsafe { read::<u32>(quest, 224) };
-    let rank = QUESTS.iter().position(|&id| id == number)?;
+    let rank = THUNDER.tier(number)?;
     BODY[rank]
         .iter()
         .enumerate()

@@ -1,7 +1,7 @@
 //! The two No.55 REM lanes, selected by GU on successful quest results.
 //! Freeze row indices once per departure. GU still writes the result slots,
 //! owns the reward screen, transfers to the item box and saves the character.
-use super::{QUESTS, read, tenrou};
+use super::{QUESTS, THUNDER, read, tenrou};
 use mhgu_sdk::{service::on_game_thread, sync::Shared};
 
 const EXTRA: [[u32; 4]; 3] = [[40, 52, 6, 2], [25, 55, 15, 5], [10, 50, 30, 10]];
@@ -100,13 +100,12 @@ unsafe fn context(rows: u32) -> Option<(usize, usize, u32)> {
         // slay objective: never reinterpret a failure or a different target.
         if !matches!(read::<u8>(quest, 80), 3 | 4 | 8 | 9)
             || read::<u8>(quest, 90) != 0
-            || read::<u32>(quest, 236) & 0x60 != 0x20
-            || read::<u16>(quest, 240) != 114
+            || !THUNDER.slay_matches(read(quest, 236), read(quest, 240))
         {
             return None;
         }
         let id = read::<u32>(quest, 224);
-        let rank = QUESTS.iter().position(|&n| n == id)?;
+        let rank = THUNDER.tier(id)?;
         let links = read::<u32>(quest, 172);
         let scene = read::<u32>(base, 0x188ca48);
         if links == 0 || scene == 0 {

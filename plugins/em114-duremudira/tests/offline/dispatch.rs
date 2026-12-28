@@ -50,6 +50,9 @@ impl Angle {
     fn offset(self, delta: i32) -> Self {
         Self(self.0.wrapping_add(delta as u16))
     }
+    fn sin_cos(self) -> (f32, f32) {
+        (f32::from(self.0) * (std::f32::consts::TAU / 65536.)).sin_cos()
+    }
 }
 struct MonsterContext<'a>(&'a RefCell<Vec<Call>>, &'a RefCell<State>);
 impl MonsterContext<'_> {
@@ -182,7 +185,7 @@ fn floor(_: &MonsterContext, p: Point) -> Option<Point> {
     Some([p[0], 30., p[2]])
 }
 fn world_offset(p: Point, yaw: Angle, [x, y, z]: Point) -> Point {
-    let (s, c) = (f32::from(yaw.units()) * std::f32::consts::TAU / 65536.).sin_cos();
+    let (s, c) = yaw.sin_cos();
     [p[0] + x * c + z * s, p[1] + y, p[2] + z * c - x * s]
 }
 fn beam(ctx: &MonsterContext, _: u16, _: u32, kind: u8, _: u32) {

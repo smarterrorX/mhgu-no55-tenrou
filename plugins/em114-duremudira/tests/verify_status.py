@@ -2,10 +2,12 @@
 
 import csv
 from struct import unpack_from
+from types import SimpleNamespace
 
 from tenrou import attack_rate, difficulty_table, read_member, strikes, tag, u16, u32
 from tenrou_replay import TenrouGame, contact_parser
 from verify_senses import receiver
+from verify_toxin import VENOM_HOOKS, load
 from monster_network import MonsterLink, advance_ailment
 from verify_identity import initialize_ailments, observe_monster_audio
 from verify_monster_emc import directories
@@ -211,8 +213,12 @@ def verify(romfs, native, elf, plugin, output, sdk=None):
 
     def replay(folder, species, scale, callback=None):
         rows = strikes(folder, species)
-        receive = receiver(game, callback, species=species)
-        g, hunter = receive.game, receive.actor
+        if callback:
+            args = SimpleNamespace(elf=elf, native=native, sdk=callback[0], plugin=callback[1])
+            receive, g, hunter, _ = load(args, 2, number=11010015, extra_hooks=VENOM_HOOKS)
+        else:
+            receive = receiver(game, species=species)
+            g, hunter = receive.game, receive.actor
 
         def check(i, *, skill=None, thunder=0, defence=1000):
             row = rows[i]
@@ -232,7 +238,10 @@ def verify(romfs, native, elf, plugin, output, sdk=None):
                 # parameter bank, so don't infer the real interval from it.
                 g.put(hunter + 28, 0x3F800000)
                 g.put(hunter + 10388, 0x3F800000)
-                expected = max(0, hp - (2 if flags else 1))
+                # A fresh No.55 dose starts at 0.6 HP rounded to one, even
+                # when poison resistance downgraded this same contact.
+                loss = 1 if callback else (2 if flags else 1)
+                expected = max(0, hp - loss)
                 g.run(0x2A49C0, hunter, until=0x2A4B48 if expected else 0x2A5974)
                 after_tick = g.half(hunter + 5078)
                 assert after_tick == expected, (species, i, hp, after_tick)

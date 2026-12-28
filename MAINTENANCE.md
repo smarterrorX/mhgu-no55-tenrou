@@ -36,6 +36,12 @@ if ($LASTEXITCODE -ne 0) { throw "预演失败，请检查提示中的路径和�
 
 成功时记录 `candidate`、`review_tree` 和 `player_tree`。逐项检查 `shared` 中共同改动的文件。目标的 SDK、工具链、资源、编号、授权和运行时行为仍需另外审查。预演不执行目标仓库的程序，不替代编译和联机测试。已通过的一个例子见[兼容记录](VALIDATION.md#剑王上游更新预演)。
 
+## 11.9.9 番人 SDK 与发行
+
+[番人 SDK](crates/tenrou-sdk/README.md) 为本项目内容库，运行端复用已注册的剑王服务。先在重建树运行 `cargo test --manifest-path crates/tenrou-sdk/Cargo.toml`，再按[插件首页](plugins/em114-duremudira/README.md#个人发行包)组装独立包。标准包的三个 NRO 位于同一个 `romfs/nativeNX/plugins` 下。用前一独立版核对暴露路径和摘要，不沿用三目录覆盖方式。任务索引仍可作为独立工程编译。
+
+用旧版 NRO 作为 `verify_venom_ticks.py --reference` 的参数，分别核对三档、原表、经典、加强、技能、反例和实际 HP 变化。玩家差异中的兼容回调不应进入上游审查树。
+
 ## 11.9.8 玩家与审查路径
 
 工房继续使用通用交易入口。构建时启用 `DUREMUDIRA_GEAR=1` 并传入配套资源，按[工房文档](plugins/em114-duremudira/docs/weapons.md)核对 17 张武器表。单独运行 [verify_quest.py](plugins/em114-duremudira/tests/verify_quest.py) 检查两栏报酬，再在每一套 SDK 上用同一成品运行 [verify_carve.py](plugins/em114-duremudira/tests/verify_carve.py)、[verify_forge.py](plugins/em114-duremudira/tests/verify_forge.py) 和 [verify_legacy.py](plugins/em114-duremudira/tests/verify_legacy.py)。实际联机另看各端报酬选择、领取记录、回城重读和真实库存变化。

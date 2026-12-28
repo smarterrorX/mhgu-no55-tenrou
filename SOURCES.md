@@ -12,9 +12,13 @@
 
 [剑王原始声明](https://github.com/super-wzk/mhgu-mods/blob/0f76432b9c780df37a0de1ccea74eff04a1abcae/LICENSE)覆盖其原创源码及文档。复制或分发适用 MIT 的软件或实质性部分时保留版权、许可及免责声明。[玩家说明](plugins/em114-duremudira/PLAY.md#上游源码声明)保留原文。将此声明一并带入需要它的分发物。使用上游模板不代表剑王认可本项目或已接受 PR。
 
+## 番人 SDK
+
+`crates/tenrou-sdk` 是本项目在剑王原生 API 之上的内容库。玩家继续使用自己的配套运行时。两份来源均须按各自文件与授权范围处理。未将冻树私有样品或其私有依赖加入公开重建树。
+
 ## 如需使用 dongshu 的实现
 
-1. 先固定仓库、提交、文件路径和实际作者。[当前项目说明](https://github.com/ds1556648768-ux/MHGU-Frontier-Porting-Kit/blob/554339953609226bfccfb117246cab80e040e248/README.md)对权利人有权许可的原创代码、配置和文档采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.zh-hans)。在许可覆盖范围内遵守条件即可使用，通常无需逐次申请。免费提供下载不自动证明用途符合非商业条件。
+1. 先固定仓库、提交、文件路径和实际作者。[当前项目说明](https://github.com/ds1556648768-ux/MHGU-Frontier-Porting-Kit/blob/888e0f16973c20093a386747de3071267e5711d3/README.md)对权利人有权许可的原创代码、配置和文档采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.zh-hans)。在许可覆盖范围内遵守条件即可使用，通常无需逐次申请。免费提供下载不自动证明用途符合非商业条件。
 2. 对外分享受许可内容时，按要求保留作者、项目和来源链接、许可链接、版权及免责信息，标明改动并保留先前修改说明。分享受约束的改编内容须使用相同或许可认可的兼容协议。不得附加限制下游行使许可权利的条款或技术限制。可查阅 [中文摘要](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans) 和 [第三方声明](https://github.com/ds1556648768-ux/MHGU-Frontier-Porting-Kit/blob/554339953609226bfccfb117246cab80e040e248/THIRD_PARTY_NOTICES.md)。
 3. 若要把这部分改编代码按 MIT 提交剑王，单靠署名不足。请取得所有相关权利人对具体文件的 MIT 双重授权，或将这部分留在独立项目。无法确认第三方权利的内容先不引入。也可逐文件核对 [历史 MIT 版本](https://github.com/ds1556648768-ux/MHGU-Frontier-Porting-Kit/tree/1db92cfcd0087c7c4df0e2451c838de897632161) 和 [历史声明](https://github.com/ds1556648768-ux/MHGU-Frontier-Porting-Kit/blob/554339953609226bfccfb117246cab80e040e248/LICENSE-MIT-PRIOR.md)。保留确实适用历史许可的版本、差异、作者和声明，后续新增部分单独核对。
 4. 没有明确授权的私下交付物、其他模组、游戏素材、解包及反编译输出，不能因为某一个仓库有许可就一并发布。此处不为本库新增统一许可。对外分发前继续按[公开检查](PUBLISHING.md)核对范围。

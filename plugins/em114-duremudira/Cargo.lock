@@ -10,6 +10,7 @@ dependencies = [
  "mhfz-sdk",
  "mhgu-forge",
  "mhgu-sdk",
+ "tenrou-sdk",
 ]
 
 [[package]]
@@ -175,6 +176,14 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "tenrou-sdk"
+version = "1.0.0"
+dependencies = [
+ "mhfz-sdk",
+ "mhgu-sdk",
 ]
 
 [[package]]

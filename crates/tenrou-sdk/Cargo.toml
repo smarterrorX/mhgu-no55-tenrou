@@ -1,0 +1,12 @@
+[package]
+name = "tenrou-sdk"
+version = "1.0.0"
+edition = "2024"
+publish = false
+description = "Sky Corridor encounter routing and status damage for MHGU 1.4"
+
+[dependencies]
+mhgu-sdk = { path = "../mhgu-sdk" }
+
+[target.'cfg(all(target_arch = "arm", target_endian = "little"))'.dependencies]
+mhfz-sdk = { path = "../mhfz-sdk" }

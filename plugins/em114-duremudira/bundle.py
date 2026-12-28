@@ -1,4 +1,4 @@
-"""Build the upstream two overlays or a game-root ZIP with the separate quest index."""
+"""Build a single, removable player mod from the monster and standalone map outputs."""
 import argparse
 from hashlib import sha256
 import json
@@ -12,11 +12,12 @@ sys.path.insert(0, str(ROOT.parents[1] / "tools"))
 from frontier_quest import members, quest_messages
 from quest import LOCALES, TENROU_MAP, titles
 from gear.catalogue import SKINS, KINDS, verify as verify_gear
-from package_release import DUREMUDIRA, FRONTIER_MAPS, MAPS_FOLDER, MONSTERS_FOLDER
+from package_release import DUREMUDIRA, FRONTIER_MAPS
 
-VERSION = "11.9.8"
-DATA_REVISION = "R12"
-INDEX = "No55-QuestIndex/romfs/nativeNX/plugins/quest_index.nro"
+VERSION = "11.9.9"
+DATA_REVISION = "R13"
+MOD = "22-em114-duremudira"
+INDEX = "romfs/nativeNX/plugins/quest_index.nro"
 INDEX_SHA256 = "c5b7c379862aa26b76eb991719c80aecc10f0b663dceb96cc109a00c9be1789b"
 BASE = "romfs/nativeNX/"
 TENROU = "frontier-tenrou"
@@ -72,10 +73,10 @@ def optional_skill_services(data):
 
 
 def collect(trees):
-    files = {f"{MONSTERS_FOLDER}/No55.md": ROOT / "PLAY.md"}
+    files = {"No55.md": ROOT / "PLAY.md"}
     paths = set()
-    for folder, tree, plugin, count in zip(
-        (MONSTERS_FOLDER, MAPS_FOLDER), trees, (DUREMUDIRA, TENROU), (39 + len(SKINS) + len(KINDS), 28), strict=True
+    for tree, plugin, count in zip(
+        trees, (DUREMUDIRA, TENROU), (39 + len(SKINS) + len(KINDS), 28), strict=True
     ):
         native = tree.resolve() / BASE
         overlay = {p.relative_to(native).as_posix(): p for p in native.rglob("*") if p.is_file()}
@@ -91,8 +92,9 @@ def collect(trees):
             if (b"[em114-menu] GU options" not in data or "极傲皇冰龙模式".encode() not in data
                     or b"forge_onImGuiRender" in data or not optional_skill_services(data)):
                 raise ValueError(f"Rebuild {plugin}")
-            if b"[em114-rewards] quest=" not in data or b"mhgu::WeaponTradeV5" in data:
-                raise ValueError("Rebuild the R12 content for the standard SDK")
+            if (b"[em114-rewards] quest=" not in data or b"mhgu::WeaponTradeV5" in data
+                    or b"tenrou::EncountersV1\0" not in data or b"[tenrou-sdk] TWR1 ready" not in data):
+                raise ValueError("Rebuild the guardian and its SDK against the standard runtime")
             check_motion_clock(data, overlay["arc/enemy/em114_00.arc"])
             verify_gear(native)
             if b"[em114-gear] trial profiles" not in data or b"[em114-supply] expired" not in data:
@@ -108,27 +110,29 @@ def collect(trees):
             raise ValueError("Build the m74 add-on with frontier-maps/package.py --tenrou-only")
         for key, path in overlay.items():
             stage = "/stage/" in key or key.startswith("sound/bgm/map/")
-            if (key != nro and stage != (folder == MAPS_FOLDER) or path.resolve() != path
+            if (key != nro and stage != (plugin == TENROU) or path.resolve() != path
                     or key.casefold() in paths or path.suffix not in {
                         ".arc", ".nro", ".stqr", ".opus", ".emc", ".tex", ".json", ".qdl", ".gmd", ".ext"
                     }):
                 raise ValueError(f"Misplaced or duplicate asset: {key}")
             paths.add(key.casefold())
-            files[f"{folder}/{BASE}{key}"] = path
+            files[BASE + key] = path
     return files
 
 
 def package(output, trees=DIST, *, quest_index=None):
     files = collect(trees)
     if quest_index is not None:
-        # Keep both hooks at their old path. Never merge entire mods trees.
+        # This is a third NRO in the same RomFS. Never scan an installed mods tree.
         if sha256(quest_index.read_bytes()).hexdigest() != INDEX_SHA256:
             raise ValueError("Review the quest index build before updating the release hash")
+        if INDEX.casefold() in {key.casefold() for key in files}:
+            raise ValueError("Quest index already present in a build input")
         files[INDEX] = quest_index
-        files = {f"mods/{name}": path for name, path in files.items()}
+    files = {f"mods/{MOD}/{name}": path for name, path in files.items()}
     output.mkdir(parents=True, exist_ok=True)
-    prefix = "" if quest_index is not None else "v"
-    target = output / f"No55-Tenrou-{prefix}{VERSION}-{DATA_REVISION}.zip"
+    suffix = "" if quest_index is not None else "-NoIndex"
+    target = output / f"No55-Tenrou-{VERSION}-{DATA_REVISION}{suffix}.zip"
     tmp = target.with_suffix(".zip.tmp")
     with ZipFile(tmp, "w") as z:
         for name, path in sorted(files.items()):
@@ -154,6 +158,6 @@ def package(output, trees=DIST, *, quest_index=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--quest-index", type=Path, help="Use the reviewed index to build a game-root ZIP")
+    parser.add_argument("--quest-index", type=Path, help="Include the reviewed quest index in the same mod folder")
     args = parser.parse_args()
     print(package(args.output, quest_index=args.quest_index))

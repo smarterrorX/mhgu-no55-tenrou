@@ -31,7 +31,7 @@ def check_frontier(sdt):
     print("Verified all 69 em167 reactions and the three common SDT 154 rows.")
 
 
-def receiver(elf, modules=None, *, species=114):
+def receiver(elf, modules=None, *, species=114, extra_hooks=()):
     # Run 168BE8 (HDE to hit), 178B00 (contact) and 2EE508 (grounded
     # hunter). Supply an unbuffed hunter and intercept the action request.
     if modules:
@@ -43,6 +43,7 @@ def receiver(elf, modules=None, *, species=114):
         # Both SDK families install the guard detour. Register its retail
         # trampoline before the SDK so the second hook cannot recurse.
         hooks.add(0x2F0670)
+        hooks.update(extra_hooks)
         g.prepare(hooks)
         boot(g, sdk, 0x9000000)
         # Supply and attack clock are owned by the species plugin.

@@ -94,7 +94,7 @@ extern "C" fn refresh_rates(ctx: &MonsterContext<'_>) -> f32 {
             (crate::encounter::HIGH_QUEST, Some(QuestRank::High)) => {
                 ctx.retune_defense(116, 0.70, 0.52)
             }
-            (11_010_017, Some(QuestRank::G)) => ctx.retune_defense(126, 0.40, 0.40),
+            (crate::encounter::G_QUEST, Some(QuestRank::G)) => ctx.retune_defense(126, 0.40, 0.40),
             _ => {}
         }
     }
@@ -153,9 +153,16 @@ pub extern "C" fn register() {
         forge::log::prelude::error!("No.55 rejected by SessionEventsV1");
         return;
     }
-    if let Err(e) = mhfz_sdk::monster::register_port(&DEF) {
+    if let Err(e) = tenrou_sdk::runtime::register(&crate::encounter::THUNDER, &DEF) {
         forge::log::prelude::error!("No.55 species error {e:?}");
         return;
+    }
+    // The SDK is linked here. Do not register a second provider or publish
+    // an encounter when the upstream species registration failed.
+    if unsafe { tenrou_sdk::runtime::publish(&crate::encounter::CATALOGUE) } {
+        forge::log::prelude::info!("[tenrou-sdk] TWR1 ready");
+    } else {
+        forge::log::prelude::warn!("[tenrou-sdk] TWR1 unavailable, local routes only");
     }
     crate::units::model::register();
     arrival::register();
@@ -285,7 +292,7 @@ extern "C" fn created(ctx: &mut MonsterContext<'_>) {
     } else {
         "script"
     };
-    forge::log::prelude::info!("[em114-ai] mode={mode} build=11.9.8 tempo=1.02 pose100=8");
+    forge::log::prelude::info!("[em114-ai] mode={mode} build=11.9.9 tempo=1.02 pose100=8");
     // Allocate and sort the marker lists outside the visible descent.
     // Each list is cached once, even between consecutive hunts.
     for &clip in ai::clips(ai::OPENER).iter().chain(&[7, 31]) {

@@ -12,4 +12,5 @@ doctest = false
 libm = "0.2"
 mhgu-sdk = { path = "../../crates/mhgu-sdk" }
 mhfz-sdk = { path = "../../crates/mhfz-sdk" }
+tenrou-sdk = { path = "../../crates/tenrou-sdk" }
 mhgu-forge = { version = "1.5.0", features = ["imgui"] }

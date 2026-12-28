@@ -57,6 +57,8 @@ pub(crate) mod gu;
 #[cfg(not(test))]
 pub mod medicine;
 #[cfg(not(test))]
+mod venom;
+#[cfg(not(test))]
 pub use gu::{contact, install, reset, update};
 
 #[cfg(test)]

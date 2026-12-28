@@ -1,5 +1,7 @@
 # 极傲皇冰龙 No.55
 
+11.9.9-R13 接入[番人 SDK](../../crates/tenrou-sdk/README.md)。三档由雷番施加的紫毒姬剧毒及其耐毒降级只保留原持续伤害的 30%。[来源与异常](docs/status.md)说明保留的原生条件和其他来源回退。番人自己的接口随怪物插件提供，继续使用剑王通用 SDK，无须替换运行时。
+
 11.9.8-R12 更新[工房材料](docs/weapons.md)与[结算和剥取](docs/quest.md)。34 把新造和 17 把保留武器共用 136 条四槽配方，沿用通用 SDK 的装备与道具注册。包内不替换 SDK。需要先完成任务的顺序资格与铳枪 7–9 级仍在单独验证，当前按所持材料与武器等级交易。
 
 11.9.7-R11 的 LTS1 发行版更新了[三档任务的名称、委托人和描述](docs/quest.md#任务文本与房主体力)。编号、解锁进度、接取条件和任务数值均不变。
@@ -51,7 +53,21 @@ python3 plugins/em114-duremudira/tests/verify_access.py "$nx" \
 python3 plugins/frontier-maps/tests/verify_tenrou.py --replay
 ```
 
-上面是合并地图的构建方式。如与已安装的古迹等地图共存，发行包使用独立天廊。构建时给 `plugins/frontier-maps/package.py` 增加 `--tenrou-only`，取 `dist/frontier-tenrou` 的 `frontier_tenrou.nro` 和对应资源。旧 `frontier_maps.nro` 若已经注册天廊，则先恢复只含原有地图的版本，不能同时注册两次。
+### 个人发行包
+
+独立发行使用 `bundle.py`，将怪物、单独构建的 m74 和可选任务索引收进 `mods/22-em114-duremudira/`。插件名、资源在 `romfs/nativeNX/` 下的相对路径和 SDK 保持不变。标准玩家包共 120 项，只提供这一个模组目录。手写启用名单需要添加目录名。旧版迁移见[安装说明](PLAY.md#第一次从共享目录换到独立目录)。
+
+```sh
+python3 plugins/frontier-maps/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT" --tenrou-only
+DUREMUDIRA_GEAR=1 python3 plugins/em114-duremudira/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT"
+python3 plugins/em114-duremudira/bundle.py dist/no55 --quest-index "$NO55_QUEST_INDEX"
+```
+
+`NO55_QUEST_INDEX` 指向已审查的 `quest_index.nro`，省略该参数只生成带 `-NoIndex` 后缀的开发包。发行时只从独立构建产物收集文件，不从现有游戏目录打包。
+
+### 上游整合构建
+
+仓库通用构建另有合并地图的方式。如与已安装的古迹等地图共存，发行包使用独立天廊。构建时给 `plugins/frontier-maps/package.py` 增加 `--tenrou-only`，取 `dist/frontier-tenrou` 的 `frontier_tenrou.nro` 和对应资源。旧 `frontier_maps.nro` 若已经注册天廊，则先恢复只含原有地图的版本，不能同时注册两次。
 
 单独测试启用 Forge、SDK、`plugins/frontier-maps/dist/frontier-maps` 和 `plugins/em114-duremudira/dist/em114-duremudira`。更新怪物可只传 `--include-duremudira`。未安装地图或只有古迹时，任务保持锁定。新装时建议同时附带地图，打包器与验收脚本使用相同参数。
 

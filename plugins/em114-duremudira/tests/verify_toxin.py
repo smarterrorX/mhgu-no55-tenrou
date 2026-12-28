@@ -12,6 +12,7 @@ from verify_timing import COMMON, SDT
 from gu_replay import QUEST, SDK_NRO
 
 START, UPDATE, STATS = 0x3ABC00, 0x39F8B8, 0x27B9C8
+VENOM_HOOKS = (0x2F4448, 0x2F4930)
 
 
 def masks(data):
@@ -25,12 +26,12 @@ def masks(data):
     return [u32(data, tables[family] + row * 40 + 20) for family, row in SDT] + [0] * len(COMMON)
 
 
-def load(args, enhanced=True):
+def load(args, enhanced=True, *, number=11010017, extra_hooks=(), species=114):
     plugin = args.plugin or args.native / "plugins/em114_duremudira.nro"
-    receive = receiver(args.elf.read_bytes(), (args.sdk, plugin))
+    receive = receiver(args.elf.read_bytes(), (args.sdk, plugin), species=species, extra_hooks=extra_hooks)
     g, h = receive.game, receive.actor
-    g.decode(args.native, 11010017)
-    g.put(QUEST + 224, 11010017)
+    g.decode(args.native, number)
+    g.put(QUEST + 224, number)
     g.put(QUEST + 80, 2)
     g.put(QUEST + 76, 4)
     scene = g.alloc(300)
@@ -284,7 +285,8 @@ def shield(args, rows):
 
 
 def timer(args, rows):
-    receive, g, h, armor = load(args)
+    # The custom clock calls GU's environment function via a different caller.
+    receive, g, h, armor = load(args, extra_hooks=VENOM_HOOKS)
     def advance(frames=1.):
         g.write(h + 28, "f", frames)
         g.run(UPDATE, QUEST)
