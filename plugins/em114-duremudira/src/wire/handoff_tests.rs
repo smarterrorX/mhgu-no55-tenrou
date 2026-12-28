@@ -1726,3 +1726,45 @@ fn late_volley_rejects_stale_or_unrelated_new_owner_credits() {
         assert!(rx.late_owner(0, 13, 15).is_none());
     }
 }
+
+#[test]
+fn a_new_spawn_drops_unpaid_shots_and_old_checkpoint_even_when_body_matches() {
+    for next in [(7, 3), (8, 3), (7, 4)] {
+        let mut r = PartStream::default();
+        assert!(!r.bind_spawn(7, 3));
+        assert_eq!(r.scope(), Some((7, 3, 30000)));
+        for msg in packets(&mut PartStream::default(), INITIAL) {
+            r.receive(1, msg);
+        }
+        assert_eq!(r.inherit((Some(1), false), INITIAL, 1.), None);
+        r.local_hit(0, 15, 5, 2, PartEffect::NORMAL);
+        r.transfer((Some(0), true), 13, INITIAL, 1.);
+        let replaced = next != (7, 3);
+        assert_eq!(r.bind_spawn(next.0, next.1), replaced);
+        assert_eq!(r.scope(), Some((next.0, next.1, 30000)));
+        if replaced {
+            assert!(r.diagnostic().is_none());
+            assert!(r.bind_spawn(7, 3));
+        } else {
+            assert_eq!(
+                r.take_hits(),
+                Some((0, INITIAL, [0, 0, 0, 0, 0, 2, 0], PartEffect::NORMAL))
+            );
+        }
+        assert!(r.take_hits().is_none());
+    }
+}
+
+#[test]
+fn a_pair_cannot_span_a_revision_change() {
+    let mut r = PartStream::default();
+    let mut tx = PartStream::default();
+    r.bind_spawn(7, 3);
+    let [header, seal] = packets(&mut tx, VOLLEY);
+    r.receive(1, header);
+    assert!(r.bind_spawn(7, 4));
+    r.receive(1, seal);
+    assert!(r.diagnostic().is_none());
+    r.set_maximum(33000);
+    assert_eq!(r.scope(), Some((7, 4, 33000)));
+}

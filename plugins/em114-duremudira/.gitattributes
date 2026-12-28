@@ -1,3 +1,4 @@
 # These files are copied as-is to the verified overlay.
 weapon/*.json text eol=lf
 PLAY.md text eol=lf
+materials.json text eol=lf

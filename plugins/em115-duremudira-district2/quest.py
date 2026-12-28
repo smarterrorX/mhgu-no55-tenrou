@@ -9,7 +9,7 @@ from frontier_quest import EXT, LINK, MESSAGE, SUPPLY, archive, emit, quest_mess
 
 QUEST = 11010018
 SPECIES = 115
-MAP = 74
+MAP = 87
 SPAWN = (-114., 10000., -257.)
 
 
@@ -124,7 +124,25 @@ def prepare_quests(native, quests):
     first = f"rem_7{QUEST % 100000:05d}".encode("ascii").ljust(16, b"\0")
     seen = set()
 
+    # The second guaranteed row uses the tower host's existing iron ID.
+    # Resolve both manifests, but never register the common items twice.
+    root = Path(__file__).resolve().parent
+    materials = {x["id"] for owner in (root, root.parent / "em114-duremudira")
+                 for x in json.loads((owner / "materials.json").read_bytes())["items"]
+                 if not x.get("supply")}
+    district = reward_table([
+        {"item": 34893, "quantity": 15, "weight": 2},
+        {"item": 30728, "quantity": 1, "weight": 46},
+        {"item": 31466, "quantity": 1, "weight": 1},
+        {"item": 30729, "quantity": 1, "weight": 51},
+    ], materials)
+
     def patch(name, kind, unpack):
+        if kind == 0x5B3C302D and name == rf"quest\rem\rem_8{QUEST % 100000:05d}":
+            if unpack() != empty or "district" in seen:
+                raise ValueError("unexpected District II material lane")
+            seen.add("district")
+            return name, district
         if kind == 0x5B3C302D and name == r"quest\rem\rem_530034":
             # The G-rank template has an extra Shagaru reward. Never emit a
             # modified copy under the original shared name.
@@ -153,7 +171,7 @@ def prepare_quests(native, quests):
                 raise ValueError("unexpected G-rank template fields")
             data[23] = 5
             data[53:85] = bytes(32)
-            data[105:109] = bytes((30, 120, 127, 0))
+            data[105:109] = bytes((30, 139, 126, 0))
             pack_into("<HB", data, 109, 100, 0)
             seen.add("quest")
         elif kind == LINK:
@@ -179,7 +197,7 @@ def prepare_quests(native, quests):
         return name, data
 
     result = archive(source, patch)
-    if seen != {"quest", "links", "bonus", "supplies", *CARDS}:
+    if seen != {"quest", "links", "bonus", "district", "supplies", *CARDS}:
         raise ValueError(f"incomplete District II resources {sorted(seen)}")
     emit(native, source.relative_to(native), result)
     for path, data in loose.items():

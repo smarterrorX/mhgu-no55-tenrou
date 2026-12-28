@@ -106,7 +106,7 @@ def coefficient(nan, row, column=0):
 
 
 def check_rates(ext, tier, nan, base_hp):
-    assert (u32(ext, 12), ext[20], ext[22], u16(ext, 100)) == (tier.number, 74, 50, 114)
+    assert (u32(ext, 12), ext[20], ext[22], u16(ext, 100)) == (tier.number, 87, 50, 114)
     assert ext[105:109] == bytes((*tier.ranks, 0))
     hp, attack, defense = (coefficient(nan, row, i) for i, row in enumerate(tier.ranks))
     assert int(base_hp * hp) == 30000 and hp == 1.0

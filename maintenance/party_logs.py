@@ -348,6 +348,9 @@ def compare(paths, index=-1, *, ledger=False):
         emissions = REPORT.findall(fight)
         sent.update((seat, int(seq), int(d)) for _, seq, d in emissions)
         incoming = APPLY.findall(fight)
+        # Use this receiver's own line order. Other machines' clocks may differ.
+        # A report accepted here can still be too late to reduce any HP.
+        late = APPLY.findall(fight, death) if death is not None else []
         applied.update((int(p), int(seq), int(d)) for seq, p, d in incoming)
         # Ownership may move from the quest poster to the first entrant before
         # combat. Start with the last sample before the first hit or HP change.
@@ -376,6 +379,7 @@ def compare(paths, index=-1, *, ledger=False):
                           final_parts=seven(parts), stagger=seven(stagger), mask=int(mask),
                           hits=len(local), direct=sum(by_part), by_part=by_part, sent=len(emissions),
                           reported=sum(int(d) for _, _, d in emissions), received=len(incoming),
+                          after_zero=len(late), after_zero_amount=sum(int(row[2]) for row in late),
                           controllers=sorted(active),
                           recovery=resumed, **diagnostics(fight),
                           shots=sum(kind == "shot" for kind, *_ in emissions),
@@ -460,6 +464,8 @@ def compare(paths, index=-1, *, ledger=False):
             reasons.append(label)
     result = dict(mode=spec[0], build=spec[1], quest=spec[2], ending_roster=mask, room=room, clients=seats,
                 sent=sent.total(), applied=applied.total(), direct_hp=hp_from_contacts,
+                after_zero=sum(s["after_zero"] for s in seats),
+                after_zero_amount=sum(s["after_zero_amount"] for s in seats),
                 release_spread_ms=spread,
                 queued=sum(sum(r["queued"]) for s in seats for r in s["recovery"]),
                 unmatched_damage=sum(v for _, _, v in (sent-applied).elements()),

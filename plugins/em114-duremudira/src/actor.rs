@@ -298,7 +298,7 @@ extern "C" fn created(ctx: &mut MonsterContext<'_>) {
     } else {
         "script"
     };
-    forge::log::prelude::info!("[em114-ai] mode={mode} build=12.0.0 tempo=1.02 pose100=8");
+    forge::log::prelude::info!("[em114-ai] mode={mode} build=12.1.0 tempo=1.02 pose100=8");
     // Allocate and sort the marker lists outside the visible descent.
     // Each list is cached once, even between consecutive hunts.
     for &clip in ai::clips(ai::OPENER).iter().chain(&[7, 31]) {
@@ -343,7 +343,7 @@ fn contain(ctx: &mut MonsterContext<'_>) {
     let floor = if ctx.in_active_area() {
         ctx.character().floor_at([x, 500., z]).unwrap_or(0.)
     } else {
-        0. // m74 arena, never the local hunter's camp
+        0. // m87 arena, never the local hunter's camp
     };
     ctx.set_motion_position([x, y.max(floor), z]);
 }

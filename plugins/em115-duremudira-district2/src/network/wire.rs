@@ -94,6 +94,7 @@ pub(super) struct Pose {
 
 pub(super) fn paired(slot: u8) -> bool {
     (brain::IDLE..=brain::AWAKEN).contains(&slot)
+        || (brain::capture::FIRST..=brain::capture::MISS).contains(&slot)
         || brain::airborne(slot)
         || matches!(slot, brain::AIR_WAIT | brain::AIR_FINISH | brain::ICE_LAND)
 }
@@ -166,7 +167,8 @@ impl Sender {
             return None;
         }
         let position = match pose {
-            Some(p) => Some(p.encode()?),
+            Some(p) if brain::capture::valid_time(frame.slot, p.elapsed) => Some(p.encode()?),
+            Some(_) => return None,
             None => None,
         };
         if entry {
@@ -266,7 +268,11 @@ impl Receiver {
             return None;
         }
         let half = if kind == POSE {
-            Half::Pose(Pose::decode(words)?)
+            let p = Pose::decode(words)?;
+            if !brain::capture::valid_time(slot, p.elapsed) {
+                return None;
+            }
+            Half::Pose(p)
         } else {
             let state = h.frame(words);
             if !valid(state) {

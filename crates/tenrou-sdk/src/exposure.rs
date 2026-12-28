@@ -5,9 +5,9 @@
 use mhgu_sdk::service;
 
 #[cfg(all(target_arch = "arm", target_endian = "little"))]
-const NAME: &core::ffi::CStr = c"tenrou::ExposureV2";
+const NAME: &core::ffi::CStr = c"tenrou::ExposureV3";
 #[cfg(all(target_arch = "arm", target_endian = "little"))]
-const ABI: u32 = u32::from_le_bytes(*b"TEX2");
+const ABI: u32 = u32::from_le_bytes(*b"TEX3");
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Contact {
@@ -48,6 +48,9 @@ pub struct Provider {
     pub plume: extern "C" fn(hunter: u32, emit: bool),
     // Invoked after both services are published, in either load order.
     pub attach: extern "C" fn(),
+    // TEX3 binds this pairing to the exact daytime field. The older
+    // five-pointer TEX2 producer may belong to a different map overlay.
+    pub arena: u32,
 }
 
 /// # Safety
@@ -61,7 +64,8 @@ pub unsafe fn publish(provider: &'static Provider) -> bool {
 /// Use only from GU's game thread while the registry and provider are live.
 #[cfg(all(target_arch = "arm", target_endian = "little"))]
 pub unsafe fn current() -> Option<&'static Provider> {
-    unsafe { service::find_on_game_thread(NAME, ABI) }
+    let provider: &Provider = unsafe { service::find_on_game_thread(NAME, ABI) }?;
+    (provider.arena == u32::from(crate::tower::MAP.get())).then_some(provider)
 }
 
 /// Notify the producer only if the actual tower host recognizes this quest.

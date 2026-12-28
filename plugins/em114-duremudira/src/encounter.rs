@@ -152,7 +152,7 @@ impl Hunt {
 }
 
 fn stairs([x, y, z]: [f32; 3]) -> bool {
-    // The exit cylinder from the 23649 room link, translated into m74 area 1.
+    // The exit cylinder from the 23649 room link, translated into m87 area 1.
     let dx = x - 6952.;
     let dz = z + 508.;
     (-60. ..=1550.).contains(&y) && dx * dx + dz * dz <= 708. * 708.
@@ -336,6 +336,17 @@ unsafe fn update(quest: u32) -> u32 {
         .and_then(|_| unsafe { Hunter::local() })
         .filter(|h| h.is_quest());
     if let (Some(hunt), Some(local)) = (&hunt, local) {
+        let expected = unsafe { read::<u8>(quest, 5736) };
+        if hunt.clear && expected > 2 {
+            stairs::after_slay(expected, crate::actor::members());
+        } else if !hunt.thunder && !hunt.clear && expected > 1 {
+            let live = crate::actor::members();
+            stairs::district(expected, live, || {
+                unsafe { stair_party(quest) }.is_some_and(|party| {
+                    party.expected == expected && party.live == live && party.present == live
+                })
+            });
+        }
         cart_return(hunt, local);
     }
     let seconds = crate::toxin::update(

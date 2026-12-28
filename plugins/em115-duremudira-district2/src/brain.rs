@@ -6,6 +6,12 @@ pub use motion::*;
 
 use crate::port;
 
+/// Only these three turns consult rear cover. No terrain query while
+/// handing a timed airborne sequence directly to its landing animation.
+pub fn needs_rear_probe(slot: u8, distance: f32) -> bool {
+    (0.0..=port::REAR_CHECK).contains(&distance) && matches!(pending(slot), Some(25 | 31 | 32))
+}
+
 /// Distance is horizontal. Yaw is (target - current) in signed GU units.
 /// The native selector tests rear cover, not a generic line-of-sight bit.
 #[derive(Clone, Copy)]
@@ -16,6 +22,7 @@ pub struct Input {
     pub distance: f32,
     pub yaw: i16,
     pub rear_blocked: bool,
+    pub ranged: bool,
     pub target: bool,
 }
 
@@ -126,6 +133,10 @@ impl Brain {
         if !continuation(slot) {
             self.seed = advance(self.seed);
         }
+        // Each attempt bundles one turn request and one attack request.
+        if capture::attempt(slot) {
+            self.seed = advance(self.seed);
+        }
         match slot {
             FIRST_ROAR => self.stage = 1,
             COLLAPSE => {
@@ -176,7 +187,7 @@ impl Brain {
     /// The three phases share an EMD selector family, not a GU rage toggle.
     /// Reject a failed 0x14 or callback 2 by incrementing the original column
     /// (HD 108696D0 opcode 84). A full sweep is sufficient for a 32-entry band.
-    fn pick(&self, distance: f32, yaw: i16) -> Option<u8> {
+    fn pick(&self, distance: f32, yaw: i16, ranged: bool) -> Option<u8> {
         let table = match self.stage {
             0 => 0,
             1 => 1,
@@ -185,6 +196,17 @@ impl Brain {
         };
         let band = port::DISTANCES.partition_point(|&limit| distance > limit);
         let row = &port::SELECTOR[2 * table + usize::from(self.bonus > 0)][band];
+        // One in eight ordinary far-range gunner decisions can prefer a
+        // ranged response already in this phase's PC table. No extra RNG,
+        // no retarget, no change to HP interrupts or committed sequences.
+        if ranged && band >= 3 && (self.seed >> 5) & 7 == 1 {
+            for offset in 0..row.len() {
+                let id = row[(usize::from(self.seed) + offset) & 31];
+                if matches!(id, 7 | 10 | 23) {
+                    return Some(id);
+                }
+            }
+        }
         let angle = yaw.unsigned_abs();
         for attempt in 0..row.len() {
             let id = row[(usize::from(self.seed) + attempt) & 31];
@@ -281,6 +303,10 @@ impl Brain {
             return COLLAPSE;
         }
 
+        // The last miss always recovers, even if the target just carted.
+        if matches!(slot, 251 | 252) {
+            return capture::MISS;
+        }
         if !tracked {
             return match slot {
                 HOME_FACE..=HOME_SIDE => HOME_JUMP,
@@ -288,6 +314,14 @@ impl Brain {
                 _ if self.away => HOME_FACE + facing(yaw),
                 _ => IDLE,
             };
+        }
+        // Only macro 14 invokes descriptor +4[0]. No selector weight or
+        // free-standing occurrence of MOT 93 can launch this pursuit.
+        if matches!(slot, RESTORE | FINAL_RESTORE | DISCHARGE) {
+            return capture::FIRST + facing(yaw);
+        }
+        if let Some(next) = capture::retry(slot, self.stage, yaw) {
+            return next;
         }
         let force_ice = self.stage == 1 && !self.ice_used && self.bonus == 0 && hp <= port::ICE_HP;
         let face = facing(yaw);
@@ -313,7 +347,7 @@ impl Brain {
         if self.counted >= port::BONUS_EVERY {
             return CHARGE_FACE + face;
         }
-        match self.pick(distance, yaw) {
+        match self.pick(distance, yaw, input.ranged) {
             None => IDLE,
             Some(4) => ICE_FACE + face,
             Some(id) if needs_turn(id) => turn(id, face),
@@ -338,6 +372,14 @@ impl Brain {
             COLLAPSE..=ASCENT => self.stage == 1,
             DESCENT => self.stage == if entry { 1 } else { 2 },
             LAND | AWAKEN => self.stage == 2,
+            capture::FIRST..=capture::MISS => {
+                let initial = entry && slot <= 246;
+                let cost = u8::from(!initial);
+                (targeted || slot == capture::MISS)
+                    && (!matches!(slot, 249 | 250) || self.stage > 0)
+                    && self.counted == cost
+                    && self.bonus == port::BONUS_COUNT - cost
+            }
             DISCHARGE if entry => {
                 targeted && self.charged() && self.counted == port::BONUS_EVERY && self.bonus == 0
             }

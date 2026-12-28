@@ -1,6 +1,8 @@
 //! Native GU status and flinch handling for em145. Do not infer a death from
 //! MOT 68: the scripted collapse reuses that animation on a living actor.
-use crate::{brain, phase, playback, port, with_state};
+mod flinch;
+
+use crate::{brain, playback, port, with_state};
 use mhgu_sdk::{
     monster::{
         ActionDecision, ActionId, BehaviorEvent, TransitionMode, ailments::HitAilment,
@@ -15,10 +17,8 @@ const FLINCH: ActionId = ActionId::new(10, 7);
 
 #[derive(Default)]
 pub struct Reaction {
-    pending: Option<ActionId>,
-    permit: bool,
+    flinch: flinch::Queue,
     action: Option<ActionId>,
-    elapsed: f32,
     recovering: bool,
     recovered: bool,
     previous_ko: f32,
@@ -42,15 +42,10 @@ pub extern "C" fn rates(ctx: &MonsterContext<'_>) -> f32 {
     {
         return 0.;
     }
-    // 10E57C70. Keep GU's unrelated rate modifiers and the live weapon bonus.
-    // C0528 recomputes both base values before the registered callback.
-    let (attack, defense) = match phase(ctx) {
-        0 => (12., 0.20),
-        1 => (12. * port::RAGE_ATTACK, 0.12),
-        _ => (port::FINAL_ATTACK, port::FINAL_DEFENSE),
-    };
-    ctx.retune_defense(127, 0.35, defense);
-    ctx.attack_rate() * (attack / 12. - 1.)
+    // Same G4 NAN selection as No.55. C0528 already owns the attack
+    // multiplier, rage adjustment and any external additive effects.
+    ctx.retune_defense(126, 0.40, 0.40);
+    0.
 }
 
 pub fn rage(ctx: &mut MonsterContext<'_>, form: u8) {
@@ -84,30 +79,25 @@ pub fn rage(ctx: &mut MonsterContext<'_>, form: u8) {
 }
 
 pub fn parts(ctx: &mut MonsterContext<'_>) {
-    let mut mask = 0u16;
-    for (part, count, bit) in port::BREAKS {
-        if ctx.part_break_state(part) >= count {
-            mask |= 1 << bit;
-        }
-    }
+    let mask = flinch::mask(&port::BREAKS, |part| ctx.part_break_state(part));
     if mask != 0 {
         ctx.mark_broken_parts(mask);
     }
 }
 
-fn available(ctx: &MonsterContext<'_>) -> bool {
+fn origin(ctx: &MonsterContext<'_>) -> Option<flinch::Origin> {
     let id = ctx.current_action();
-    id.group == 3
-        && !ctx.entering_action()
-        && !brain::protected(id.slot)
-        && ctx.health().0 != 0
-        && with_state(ctx, |s| s.opened)
+    if id.group != 3 || !ctx.locally_owned() || ctx.entering_action() {
+        return None;
+    }
+    let phase = with_state(ctx, |s| s.opened.then_some(s.brain.phase()))?;
+    flinch::origin(id.slot, ctx.action_seed(), phase, ctx.health())
 }
 
 // The eight native counters are still owned by GU. Correct its per-quest
 // stagger multiplier only at initialization or a real reset (EMD ID 53 = 1).
 fn base_stagger(ctx: &MonsterContext<'_>, part: u8, initial: bool) {
-    if part >= 7 {
+    if part >= flinch::PARTS {
         return;
     }
     unsafe {
@@ -137,33 +127,24 @@ fn base_stagger(ctx: &MonsterContext<'_>, part: u8, initial: bool) {
 pub unsafe extern "C" fn event(ctx: &mut MonsterContext<'_>, event: BehaviorEvent) {
     match event {
         BehaviorEvent::Spawned => {
-            for part in 0..7 {
+            for part in 0..flinch::PARTS {
                 base_stagger(ctx, part, true);
             }
         }
-        BehaviorEvent::PartThresholdCrossed { part } if part < 7 && ctx.locally_owned() => {
+        BehaviorEvent::PartThresholdCrossed { part } if ctx.locally_owned() => {
             base_stagger(ctx, part, false);
-            let broken = port::BREAKS.iter().any(|&(p, required, bit)| {
-                p == part
-                    && ctx.part_break_state(p) == required
-                    && ctx.broken_parts_mask() & (1 << bit) == 0
-            });
-            if broken && available(ctx) {
-                let current = ctx.current_action();
-                with_state(ctx, |s| s.reaction.pending = Some(current));
-            }
+            // HD 10842A20 tests the threshold crossing independently of
+            // 1084E560, which records the second-count break on parts 0..2.
+            let current = origin(ctx);
+            with_state(ctx, |s| s.reaction.flinch.crossed(part, current));
         }
         _ => {}
     }
 }
 
 pub unsafe extern "C" fn think(ctx: &mut MonsterContext<'_>) -> ActionDecision {
-    let previous = with_state(ctx, |s| {
-        s.reaction.permit = false;
-        s.reaction.pending.take()
-    });
-    if previous == Some(ctx.current_action()) && available(ctx) {
-        with_state(ctx, |s| s.reaction.permit = true);
+    let current = origin(ctx);
+    if with_state(ctx, |s| s.reaction.flinch.offer(current)) {
         return ActionDecision::Replace {
             action: FLINCH,
             mode: TransitionMode::Interrupt,
@@ -195,7 +176,8 @@ pub unsafe extern "C" fn request(
         }
         return ActionDecision::Native;
     }
-    if id == FLINCH && with_state(ctx, |s| core::mem::take(&mut s.reaction.permit)) {
+    let current = origin(ctx);
+    if id == FLINCH && with_state(ctx, |s| s.reaction.flinch.take(current)) {
         ActionDecision::Native
     } else {
         ActionDecision::Block
@@ -205,7 +187,7 @@ pub unsafe extern "C" fn request(
 pub extern "C" fn enter(ctx: &mut MonsterContext<'_>, id: ActionId) {
     let prior = with_state(ctx, |s| {
         let r = &mut s.reaction;
-        r.pending = None;
+        r.flinch = flinch::Queue::default();
         if id == STUN && r.action == Some(id) && !r.recovering && r.previous_ko > 0. {
             Some(r.previous_ko)
         } else {
@@ -219,45 +201,60 @@ pub extern "C" fn enter(ctx: &mut MonsterContext<'_>, id: ActionId) {
     }
 }
 
-pub fn tick(ctx: &mut MonsterContext<'_>, id: ActionId, dt: f32) -> bool {
+pub fn tick(ctx: &mut MonsterContext<'_>, id: ActionId) -> bool {
     if id != STUN && id != FLINCH {
-        with_state(ctx, |s| s.reaction.action = None);
+        let owner = ctx.locally_owned();
+        with_state(ctx, |s| {
+            s.reaction.action = None;
+            if !owner {
+                s.reaction.flinch = flinch::Queue::default();
+            }
+        });
         return false;
     }
+    let Some(life) = crate::Instance::of(ctx) else {
+        return true;
+    };
     let left = ctx.ailment_frames();
-    let (first, elapsed) = with_state(ctx, |s| {
+    let first = with_state(ctx, |s| {
         let r = &mut s.reaction;
         let first = r.action.replace(id) != Some(id) || (id == STUN && left > 0. && r.recovering);
         if first {
             r.recovering = false;
             r.recovered = false;
-            r.elapsed = 0.;
         }
         r.previous_ko = left;
-        r.elapsed += dt;
-        (first, r.elapsed)
+        first
     });
     if first {
         crate::movement::ground(ctx);
+        if !life.current() {
+            return true;
+        }
         ctx.restart_motion_sequence();
     }
     if id == STUN && left > 0. {
         playback::reaction(ctx, 102, true);
-    } else if id == STUN {
-        if with_state(ctx, |s| {
+        return true;
+    }
+    if id == STUN
+        && with_state(ctx, |s| {
             !core::mem::replace(&mut s.reaction.recovering, true)
-        }) {
-            ctx.finish_timed_ailment();
-            ctx.restart_motion_sequence();
+        })
+    {
+        ctx.finish_timed_ailment();
+        if !life.current() {
+            return true;
         }
-        if with_state(ctx, |s| s.reaction.recovered) || playback::reaction(ctx, 103, false) {
-            with_state(ctx, |s| s.reaction.recovered = true);
-            ctx.resume_emc_at_state(0);
-        }
-    } else if elapsed >= 8. {
+        ctx.restart_motion_sequence();
+    }
+    // 10E57510 case 12 defaults to 4:2. Its ground branch (10DD4A90)
+    // terminates at motion end. A late owner may resume, never replay.
+    let clip = if id == STUN { 103 } else { flinch::GROUND };
+    let done = with_state(ctx, |s| s.reaction.recovered) || playback::reaction(ctx, clip, false);
+    if done && life.current() && ctx.current_action() == id && ctx.health().0 > 0 {
+        with_state(ctx, |s| s.reaction.recovered = true);
         ctx.resume_emc_at_state(0);
-    } else {
-        playback::reaction(ctx, 62, false);
     }
     true
 }

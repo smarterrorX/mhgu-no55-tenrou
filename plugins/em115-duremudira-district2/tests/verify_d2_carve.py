@@ -4,7 +4,7 @@ from pathlib import Path
 import struct
 import sys
 
-from verify_d2_quest import BODY, REWARDS, NUMBER
+from verify_d2_quest import BODY, DISTRICT, REWARDS, NUMBER
 from verify_d2_access import MODULES
 from tenrou import packaged_quest
 from tenrou_replay import TenrouGame, boot, decode_boss, replay_parser
@@ -56,21 +56,23 @@ def main_rewards(game, quest, depart, rolls):
     game.replace(0x381FEC, lambda *_: 2)
     # Exercise the real GU selection over an entire uniform cycle, while
     # varying the host's policy. Neither frozen No.55 lane may run here.
-    expected = [(item, qty) for item, qty, chance in REWARDS for _ in range(chance)]
-    assert len(expected) == 100 and expected[0] == (417, 5) and expected[-1] == (30729, 1)
+    expected = [[(item, qty) for item, qty, chance in table for _ in range(chance)]
+                for table in (REWARDS, DISTRICT)]
+    assert all(len(rows) == 100 for rows in expected)
     for mode in (0, 1, 2):
         game.put(QUEST + 80, 2)
         depart(mode)
         game.put(QUEST + 80, 4)
         assert game.run(0x3A5ED0, QUEST, 2, 1) == 1
-        for ticket, pair in enumerate(expected):
-            rolls[0] = ticket
-            cpu.mem_write(entries, bytes(32))
-            game.run(0x381D30, owner, 0, out, 2)
-            assert struct.unpack("<4H", cpu.mem_read(entries, 8)) == (*expected[0], *pair)
-            assert not any(cpu.mem_read(entries + 8, 24)) and game.get(entries + 32) == 0xB00BFACE
+        for lane, draws in enumerate(expected):
+            for ticket, pair in enumerate(draws):
+                rolls[0] = ticket
+                cpu.mem_write(entries, bytes(32))
+                game.run(0x381D30, owner, lane, out, 2)
+                assert struct.unpack("<4H", cpu.mem_read(entries, 8)) == (*draws[0], *pair)
+                assert not any(cpu.mem_read(entries + 8, 24)) and game.get(entries + 32) == 0xB00BFACE
     assert not any("[em114-rewards]" in line for _, line in game.logs)
-    print("GU 381D30: 3 x 100 primary draw tickets. No.55 reward hook not applied.", flush=True)
+    print("GU 381D30: 3 x 2 x 100 draw tickets. No.55 reward hook not applied.", flush=True)
 
     # Verify the actual first and second reward screens, not just the sampler.
     screen, rows = game.alloc(512), game.alloc(68)
@@ -87,7 +89,7 @@ def main_rewards(game, quest, depart, rolls):
     rolls[0] = 99
     game.run(0x3874E0, screen, until=0x387BE4)
     shown = list(struct.iter_unpack("<HH", cpu.mem_read(rows, 64)))
-    assert shown == [expected[0], expected[-1]] + [(0, 0)] * 14, shown
+    assert shown == [entry for lane in expected for entry in [lane[0], lane[-1]] + [(0, 0)] * 6], shown
     assert game.get(rows + 64) == 0xCAFEFEED
     assert not any("[em114-rewards]" in line for _, line in game.logs)
     return screen, rows
@@ -143,7 +145,7 @@ def body(game, enemy, depart, rolls):
         for ticket, number in enumerate(expected):
             rolls[0] = ticket
             assert game.run(0x319318, point, item, quantity) == 1
-            assert game.half(item) == number and cpu.mem_read(quantity, 1)[0] == 1, (mode, ticket)
+            assert game.half(item) == number and cpu.mem_read(quantity, 1)[0] == (3 if number == 34893 else 1), (mode, ticket)
         assert rolls[1] == before + 100 and game.get(point + 56) == original
     print("GU 319318: all three policies keep 100 PSB tickets and 1% blue.", flush=True)
 
@@ -178,8 +180,8 @@ def claim(game, screen, rows):
     game.write(screen + 218, "BBH", 8, 2, 0)
     for addr in (0x3F8634, 0x3F8678, 0x1943D4):
         game.replace(addr)
-    for i, pair in enumerate(((417, 5), (30729, 1))):
-        game.write(screen + 216, "BB", i, 0)
+    for i, pair in ((0, (417, 5)), (1, (444, 1)), (8, (34893, 15)), (9, (30729, 1))):
+        game.write(screen + 216, "BB", i % 8, i // 8)
         game.run(0x388EE8, screen, 0, until=0x389BD0)
         assert not game.get(rows + 4 * i)
         after = bytes(cpu.mem_read(pouch + 26, 200))
@@ -187,7 +189,7 @@ def claim(game, screen, rows):
         game.run(0x388EE8, screen, 0, until=0x389E10)
         assert bytes(cpu.mem_read(pouch + 26, 200)) == after
     assert not any(cpu.mem_read(rows, 64)) and game.get(rows + 64) == 0xCAFEFEED
-    print("GU 3874E0 + 388EE8: main rewards taken once, no secondary or duplicate payout.")
+    print("GU 3874E0 + 388EE8: both lanes claimed once, no duplicate payout.")
 
 
 def main():
@@ -202,7 +204,7 @@ def main():
     depart = attach(g, args.sdk, args.native)
     boot(g, companion, base)
     assert any("em115_00 registered" in line for _, line in g.logs)
-    decode_boss(g, packaged_quest(args.native, NUMBER), NUMBER, map_id=74, species=115,
+    decode_boss(g, packaged_quest(args.native, NUMBER), NUMBER, map_id=87, species=115,
                 native=args.native, position=(-114., 10000., -257.))
     assert g.run(0x499A0, 1) == 4
     g.put(QUEST + 224, NUMBER)

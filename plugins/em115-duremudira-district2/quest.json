@@ -1,12 +1,10 @@
 {
   "main_rewards": [
-    {"item": 417, "quantity": 5, "weight": 1},
+    {"item": 417, "quantity": 5, "weight": 2},
     {"item": 416, "quantity": 2, "weight": 35},
-    {"item": 415, "quantity": 2, "weight": 20},
-    {"item": 419, "quantity": 1, "weight": 20},
-    {"item": 444, "quantity": 1, "weight": 9},
-    {"item": 30728, "quantity": 1, "weight": 6},
-    {"item": 30729, "quantity": 1, "weight": 9}
+    {"item": 415, "quantity": 2, "weight": 25},
+    {"item": 419, "quantity": 1, "weight": 23},
+    {"item": 444, "quantity": 1, "weight": 15}
   ],
   "quests": [
     {
@@ -17,7 +15,7 @@
       "group": [0, 0, 1],
       "unlock": {"kind": "mirror", "quest_id": 11408},
       "required_species": 115,
-      "required_map": 74,
+      "required_map": 87,
       "player_start_area": 0,
       "icons": [10145]
     }

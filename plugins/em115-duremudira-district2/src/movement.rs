@@ -15,6 +15,7 @@ pub struct Flight {
     in_air: bool,
     origin: [f32; 3],
     lift: f32,
+    stride: f32,
     spun: f32,
     retreat: f32,
     heading: u16,
@@ -75,10 +76,15 @@ pub fn ground(ctx: &mut MonsterContext<'_>) {
 }
 
 pub fn wait(ctx: &mut MonsterContext<'_>, dt: f32) {
+    let Some(owner) = crate::Instance::of(ctx) else {
+        return;
+    };
     column(ctx, 10000.);
     ctx.set_yaw(Angle::from_units(GATE_YAW));
     let ended = crate::playback::sky(ctx);
-    if !dt.is_finite() || dt <= 0. {
+    // A cleared clip may have destroyed the waiting actor. A replacement
+    // at this address must start its own admission timer from zero.
+    if !owner.current() || !dt.is_finite() || dt <= 0. {
         return;
     }
     // Time in the sky includes the pre-admission period without a target.
@@ -122,6 +128,7 @@ pub fn enter(ctx: &mut MonsterContext<'_>, slot: u8) {
     let yaw = ctx.yaw();
     with_state(ctx, |s| {
         s.flight.retreat = 0.;
+        s.flight.stride = 0.;
         s.flight.heading = yaw;
     });
     if brain::arrival(slot) {
@@ -184,7 +191,21 @@ pub fn aim(ctx: &mut MonsterContext<'_>, slot: u8, dt: f32) {
     }
     let here = Angle::from_units(ctx.yaw());
     let target = Angle::from_units(aim);
-    let limit = brain::turn_step(slot, clip, sample, here.delta_to(target), dt * speed);
+    let debt = here.delta_to(target);
+    let limit = if slot == brain::AIR_WAIT && clip == 98 && dt > 0. {
+        // Preserve the type-1 command heading. The newly sampled MOT
+        // cursor can stop well before the 210-tick airborne wait ends.
+        brain::turn_interval(
+            slot,
+            clip,
+            sample,
+            ctx.character().motion_sample(),
+            debt,
+            speed,
+        )
+    } else {
+        brain::turn_step(slot, clip, sample, debt, dt * speed)
+    };
     if limit > 0 {
         ctx.set_yaw(here.step_toward(target, limit));
     }
@@ -220,6 +241,36 @@ fn side_slide(ctx: &mut MonsterContext<'_>, slot: u8, dt: f32) {
     }
 }
 
+// 10DD7530 freezes the direction at takeoff. 10DD7740 moves along
+// the new heading only after its half turn. The 127 entry may already
+// own the sample on the frame when GU consumes the end of 111/112.
+fn pursuit_step(ctx: &mut MonsterContext<'_>, slot: u8) {
+    if !matches!(slot, 247..=253) {
+        return;
+    }
+    let yaw = ctx.yaw();
+    let (distance, heading) = with_state(ctx, |s| {
+        let (clip, sample, heading) = match s.clip {
+            111 | 112 => (s.clip, s.sample, s.flight.heading),
+            127 => (111, 60., s.flight.heading),
+            113 => (113, s.sample, yaw),
+            _ => return (0., yaw),
+        };
+        let before = s.flight.stride;
+        s.flight.stride = before.max(sample);
+        let step = brain::capture::forward(clip, before, sample, s.brain.speed(slot));
+        (step, heading)
+    });
+    if distance <= 0. {
+        return;
+    }
+    let p = ctx.simulation_position();
+    let q = world_offset(p, Angle::from_units(heading), [0., 0., distance]);
+    if inside(q) && !(ctx.in_active_area() && ctx.terrain_blocks_path(p, q).unwrap_or(false)) {
+        ctx.set_motion_position(q);
+    }
+}
+
 pub fn advance(ctx: &mut MonsterContext<'_>, slot: u8, dt: f32) -> bool {
     side_slide(ctx, slot, dt);
     let (clip, sample, spin, elapsed, origin, lift) = with_state(ctx, |s| {
@@ -237,6 +288,7 @@ pub fn advance(ctx: &mut MonsterContext<'_>, slot: u8, dt: f32) -> bool {
     if spin != 0 {
         ctx.set_yaw(Angle::from_units(ctx.yaw()).offset(spin));
     }
+    pursuit_step(ctx, slot);
     if brain::arrival(slot) {
         match clip {
             11 => column(ctx, 10000.),
@@ -300,7 +352,14 @@ pub fn decide(ctx: &mut MonsterContext<'_>, slot: u8) -> u8 {
         distance: towards.distance,
         yaw: here.delta_to(towards.yaw),
         target: hunt.is_some(),
-        rear_blocked: obstructed(ctx, from, -crate::port::WALL_PROBE),
+        ranged: slot == brain::IDLE
+            && towards.distance > crate::port::DISTANCES[2]
+            && hunt.is_some_and(|(n, _)| {
+                ctx.hunter_actors_in_area()[usize::from(n)]
+                    .is_some_and(|h| matches!(h.equipped_weapon(), Some(4 | 6 | 10)))
+            }),
+        rear_blocked: brain::needs_rear_probe(slot, towards.distance)
+            && obstructed(ctx, from, -crate::port::WALL_PROBE),
     };
     let next = with_state(ctx, |s| {
         s.brain.set_home_distance(centre.distance);

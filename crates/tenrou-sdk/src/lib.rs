@@ -76,7 +76,21 @@ pub fn slay_matches(expected: MonsterKind, flags: u32, actual: u16) -> bool {
 pub mod tower {
     use super::{MapId, MonsterKind, Series};
 
-    pub const MAP: MapId = MapId(74);
+    // One definition for the standalone map and the player bundle.
+    // The old m74 is occupied by a different map in external mod packs.
+    pub const MAP: MapId = MapId(87);
+    pub const AREAS: u8 = 2;
+    pub const NAMES: [Option<&core::ffi::CStr>; mhgu_sdk::stage::LANGUAGE_SLOTS] = [
+        Some(c"天廊"),
+        Some(c"Sky Corridor"),
+        Some(c"Tour céleste"),
+        Some(c"Torre celeste"),
+        Some(c"Himmelsturm"),
+        Some(c"Torre celeste"),
+        Some(c"천랑"),
+        Some(c"天廊"),
+        Some(c"天廊"),
+    ];
     pub const THUNDER: Series<3> = Series::new(
         [11_010_015, 11_010_016, 11_010_017],
         MAP,
@@ -99,6 +113,11 @@ mod tests {
     fn guardians_share_the_arena_but_not_clear_credit() {
         use super::tower::{DISTRICT_II, MAP, THUNDER, resolve};
         let second = DISTRICT_II.numbers()[0];
+        for alien in [71, 74, 171, 174, 187] {
+            for &id in THUNDER.numbers().iter().chain(DISTRICT_II.numbers()) {
+                assert_eq!(resolve(id, id, alien), None);
+            }
+        }
         assert_eq!(
             resolve(second, second, MAP.get()),
             Some(DISTRICT_II.target())

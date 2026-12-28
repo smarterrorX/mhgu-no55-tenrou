@@ -40,7 +40,7 @@ pub fn update(ctx: &MonsterContext<'_>, visible: bool) {
         remove(actor);
         return;
     }
-    // The m74 arena is level. Probe from above its collision floor, never
+    // The m87 arena is level. Probe from above its collision floor, never
     // from a flying joint or the hunter's current elevation. Bias away from
     // the terrain to keep the translucent plane out of z fighting.
     // Reuse a confirmed static floor for at most three stationary ticks.

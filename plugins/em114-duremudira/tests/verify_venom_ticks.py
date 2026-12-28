@@ -204,8 +204,8 @@ def edges(t, rows):
         g.write(scene + 73, "B", 1)
     # New identity, mismatched descriptors and invalid maps cannot inherit.
     desc = g.get(QUEST + 164)
-    for live, packed, location in ((11010015, 11010015, 74), (11010017, 11010015, 74),
-                                   (11010017, 11010017, 71), (40416, 40416, 74)):
+    for live, packed, location in ((11010015, 11010015, 87), (11010017, 11010015, 87),
+                                   (11010017, 11010017, 71), (11010017, 11010017, 74), (40416, 40416, 87)):
         t.arrive(row)
         g.put(QUEST + 224, live)
         g.put(desc + 8, packed)
@@ -213,7 +213,7 @@ def edges(t, rows):
         t.due(2)
         g.put(QUEST + 224, t.number)
         g.put(desc + 8, t.number)
-        g.write(desc + 16, "B", 74)
+        g.write(desc + 16, "B", 87)
     t.arrive(row)
     g.put(QUEST + 80, 5)
     t.due(2, blocked=True)

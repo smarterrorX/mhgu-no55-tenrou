@@ -35,7 +35,7 @@ impl Beam {
             Self::Side => (2., 38.),
             Self::Plunge => (
                 2. * (1. + (4. * (1. / speed)) as u16 as f32),
-                2. * (104. / speed) as u16 as f32,
+                2. * ((4. * (1. / speed)) as u16 as f32 + (100. * (1. / speed)) as u16 as f32),
             ),
             Self::Breath => (2., 2. * (82. / speed) as u16 as f32),
         }
@@ -136,7 +136,7 @@ mod tests {
     #[test]
     fn only_the_expected_clocks_use_owner_speed() {
         assert_eq!(Plunge.window(1.).0, 10.);
-        assert_eq!(Plunge.window(1.05).0, 8.);
+        assert_eq!(Plunge.window(1.05), (8., 196.));
         assert_eq!(Plunge.window(0.8).0, 12.);
         for (rate, last) in [(1., 82), (1.05, 78), (1.1, 74), (1.15, 71)] {
             assert_eq!(Breath.window(rate), (2., 2. * last as f32));

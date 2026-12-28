@@ -91,6 +91,11 @@ fn start() {
 }
 
 extern "C" fn register() {
+    use tenrou_sdk::tower::MAP;
+    let id = DISTRICT_II.numbers()[0];
+    if unsafe { tenrou_sdk::runtime::lookup(id, id, MAP.get()) } != Some(DISTRICT_II.target()) {
+        return;
+    }
     // A second ready notification cannot register or install the actor twice.
     use core::sync::atomic::{AtomicBool, Ordering};
     static STARTED: AtomicBool = AtomicBool::new(false);
@@ -111,6 +116,9 @@ struct State {
     link: network::Link,
     effects: effects::Effects,
     volleys: combat::Volleys,
+    // Leaving the scene retires physical contacts, not this action clock.
+    air_clock: combat::AirClock,
+    pursuit: brain::capture::Clock,
     reaction: reactions::Reaction,
     flight: movement::Flight,
     aim: u16,
@@ -200,7 +208,7 @@ extern "C" fn created(ctx: &mut MonsterContext<'_>) {
     for &clip in brain::clips(brain::OPENER) {
         let _ = playback::segment(clip);
     }
-    forge::log::prelude::info!("[em115-ai] mode=district2 build=12.0.0");
+    forge::log::prelude::info!("[em115-ai] mode=district2 build=12.1.0");
 }
 
 fn clear_contacts(ctx: &mut MonsterContext<'_>) {
@@ -247,8 +255,12 @@ unsafe extern "C" fn tick(ctx: &mut MonsterContext<'_>, action: ActionId) {
     let exited = with_state(ctx, |s| {
         core::mem::replace(&mut s.visible, visible) && !visible
     });
-    if exited || dead || action.group == 10 {
+    if exited || dead {
         clear_contacts(ctx);
+    } else if action.group == 10 && ctx.entering_action() {
+        // A flinch or KO can cut the actor's current swing short. Shells
+        // already in the world keep their own bindings and timeouts.
+        combat::enter(ctx);
     }
     reactions::parts(ctx);
     if dead {
@@ -265,7 +277,10 @@ unsafe extern "C" fn tick(ctx: &mut MonsterContext<'_>, action: ActionId) {
         }
         return;
     }
-    if reactions::tick(ctx, action, dt) {
+    if reactions::tick(ctx, action) {
+        if life.current() && local {
+            combat::update(ctx);
+        }
         if life.current() {
             effects::update(ctx, phase(ctx), local, dt);
         }
@@ -288,6 +303,8 @@ unsafe extern "C" fn tick(ctx: &mut MonsterContext<'_>, action: ActionId) {
             s.opened = true;
             s.elapsed = 0.;
             s.sample = 0.;
+            s.air_clock = Default::default();
+            s.pursuit = brain::capture::Clock::default();
             s.brain.observe(slot, seed);
         });
         movement::enter(ctx, slot);
@@ -313,6 +330,9 @@ unsafe extern "C" fn tick(ctx: &mut MonsterContext<'_>, action: ActionId) {
         if !life.current() {
             return;
         }
+        if entering && slot == brain::FIRST_WAIT {
+            combat::first_field(ctx);
+        }
     }
     effects::update(ctx, form, local, dt);
     if !life.current() {
@@ -328,9 +348,48 @@ unsafe extern "C" fn tick(ctx: &mut MonsterContext<'_>, action: ActionId) {
     if !life.current() || ctx.current_action() != action {
         return;
     }
+    if slot == brain::AIR_WAIT {
+        combat::air_volley(ctx, elapsed, dt);
+        if !life.current() || ctx.current_action() != action {
+            return;
+        }
+    }
     let landed = movement::advance(ctx, slot, dt);
+    let (poll, expired) = if brain::capture::timed(slot) {
+        with_state(ctx, |s| {
+            (
+                s.pursuit.poll(slot, s.clip, s.sample, s.elapsed),
+                s.pursuit.expired(slot, s.elapsed),
+            )
+        })
+    } else {
+        (false, true)
+    };
+    // A settled launch, never target proximity or a bare contact. The
+    // combat callback may itself access ACTORS, so poll outside its lock.
+    let launched = poll && dt > 0. && combat::caught(ctx, slot);
+    if !life.current() || ctx.current_action() != action || ctx.health().0 == 0 {
+        return;
+    }
+    let controller = ctx.network_controller();
+    let spawn = ctx.spawn();
     network::publish(ctx, action, dt);
-    if !ctx.locally_owned() || !brain::ready(slot, done, elapsed, landed) {
+    // GU can synchronously leave the action or reuse this actor during
+    // either snapshot send. Never submit a stale launch or a second AI.
+    if !life.current()
+        || !ctx.locally_owned()
+        || ctx.spawn() != spawn
+        || ctx.network_controller() != controller
+        || ctx.current_action() != action
+        || ctx.health().0 == 0
+    {
+        return;
+    }
+    if launched {
+        request(ctx, brain::capture::HIT);
+        return;
+    }
+    if !expired || !brain::ready(slot, done, elapsed, landed) {
         return;
     }
     let next = movement::decide(ctx, slot);

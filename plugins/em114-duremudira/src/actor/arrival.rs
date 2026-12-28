@@ -111,7 +111,7 @@ fn ground(ctx: &mut MonsterContext<'_>, sample: f32) -> bool {
     let visible = ctx.in_active_area();
     if visible {
         // BF178 refreshes GU's floor cache. A cached value by itself can
-        // refer to the previous room. Never probe the local camp for m74.
+        // refer to the previous room. Never probe the local camp for m87.
         let valid = |y: f32| y.is_finite() && (y - home::POINT[1]).abs() <= 0.25;
         if !ctx.check_landing(0.) || !valid(ctx.ground_height()) {
             return false;

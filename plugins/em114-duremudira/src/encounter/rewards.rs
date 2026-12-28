@@ -10,7 +10,7 @@ const NATIVE: [[u32; 5]; 3] = [
     [10, 24, 36, 22, 8],
     [5, 15, 30, 32, 18],
 ];
-const WEIGHTS: [u32; 7] = [24, 20, 16, 14, 12, 10, 4];
+const WEIGHTS: [u32; 7] = [27, 21, 16, 12, 10, 10, 4];
 
 // Index 0 is guaranteed. Index 8 substitutes the larger iron stack, never
 // a second iron drop. All other drops come from distinct, existing REM rows.

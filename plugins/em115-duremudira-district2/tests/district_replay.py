@@ -21,7 +21,7 @@ class DistrictGame(TenrouGame):
     def decode(self, native, number, ext=None):
         assert number == 11010018
         return decode_boss(self, packaged_quest(native, number) if ext is None else ext,
-                           number, map_id=74, species=115, native=native,
+                           number, map_id=87, species=115, native=native,
                            position=(-114., 10000., -257.))
 
     def spawn(self, native, number, sdk, plugin, hooks, *, host=None):
@@ -129,7 +129,7 @@ class DistrictGame(TenrouGame):
         self.put(self.get(0x1851FE0) + 9596, resource)
         status = self.get(actor + 5160)
         ranks = bytes(self.cpu.mem_read(self.get(QUEST + 164) + 105, 3))
-        assert ranks == bytes((30, 120, 127))
+        assert ranks == bytes((30, 139, 126))
         self.cpu.mem_write(status + 924, ranks)
         self.write(status + 912, "f", 1.)
         self.run(0x9CE0C, actor)

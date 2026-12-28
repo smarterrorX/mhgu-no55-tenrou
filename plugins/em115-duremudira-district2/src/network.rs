@@ -105,12 +105,22 @@ extern "C" fn unpack(ctx: &MonsterContext<'_>, action: ActionId, words: &Words) 
     let Some(peer) = ctx.network_controller().filter(|&n| n < 4) else {
         return false;
     };
+    let previous = ctx.current_action();
     let spawn = ctx.spawn();
     with_state(ctx, |s| {
         s.link.bind(spawn);
         let (was_open, phase) = (s.opened, s.brain.phase());
         let Some((packet, _)) = s.link.rx.accept(peer, action.slot, true, *words, |v| {
-            (!was_open || v.opened) && restore(v, true).is_some_and(|b| b.phase() >= phase)
+            let Some(decoded) = restore(v, true) else {
+                return false;
+            };
+            if v.slot >= brain::capture::FIRST {
+                return was_open
+                    && decoded.phase() == phase
+                    && previous.group == 3
+                    && brain::capture::follows(previous.slot, v.slot, phase);
+            }
+            (!was_open || v.opened) && decoded.phase() >= phase
         }) else {
             return false;
         };
@@ -178,10 +188,14 @@ fn follow(ctx: &mut MonsterContext<'_>, action: ActionId, peer: u8) {
         // Never redirect an outstanding local turn with a later sample.
         // The model cursor and attack windows belong to the accepted action.
         // Never rewind a clock or replay a prior marker on a delayed sample.
-        let ahead = pose.filter(|p| p.elapsed >= s.elapsed).map(|p| {
+        let ahead = pose.and_then(|mut p| {
+            p.elapsed = s.pursuit.correct(action.slot, p.elapsed, s.elapsed)?;
             let before = core::mem::replace(&mut s.elapsed, p.elapsed);
-            (before, p)
+            Some((before, p))
         });
+        if brain::capture::timed(action.slot) && ahead.is_none() {
+            return None;
+        }
         Some((packet.yaw, ahead))
     });
     if let Some((yaw, pose)) = correction {
@@ -245,6 +259,10 @@ pub fn update(ctx: &mut MonsterContext<'_>, action: ActionId, dt: f32) -> bool {
         let changed = state.health.replace(body) != Some(body);
         if new_role {
             state.rx.select(ctrl);
+            // A decoded pair can wait until a later tick. 1 -> None -> 1
+            // must not revive the first controller's queued pose or heading.
+            state.queued = state.queued.filter(|(peer, ..)| Some(*peer) == ctrl);
+            state.heading = state.heading.filter(|(peer, ..)| Some(*peer) == ctrl);
             state
                 .notices
                 .role_change(previous.is_some_and(|v| v.0.is_some() && ctrl.is_some()));
@@ -338,15 +356,28 @@ pub fn publish(ctx: &MonsterContext<'_>, action: ActionId, dt: f32) {
             return None;
         }
         let pose = wire::paired(action.slot).then_some(Pose {
-            elapsed: s.elapsed,
+            elapsed: s.pursuit.report(action.slot, s.elapsed),
             position,
         });
         let state = frame(s, action.slot, yaw);
         s.link.tx.send(state, false, pose)
     });
-    if let Some((header, pose)) = packets
-        && network::send(ctx, &header)
+    let Some((header, pose)) = packets else {
+        return;
+    };
+    let Some(life) = crate::Instance::of(ctx) else {
+        return;
+    };
+    let spawn = ctx.spawn();
+    let controller = ctx.network_controller();
+    if network::send(ctx, &header)
         && let Some(position) = pose
+        && life.current()
+        && ctx.spawn() == spawn
+        && ctx.locally_owned()
+        && ctx.network_controller() == controller
+        && ctx.current_action() == action
+        && ctx.health().0 != 0
     {
         network::send(ctx, &position);
     }

@@ -19,7 +19,7 @@ MODEL, MRL, TEX, SIS, SBC = 0x58A15856, 0x2749C8A8, 0x241F5DEB, 0x065375D5, 0x51
 def assets(path):
     result = {}
     for name, kind, _, _, unpack in members(path.read_bytes()):
-        assert not any(tag in name for tag in ("m16", "m70", "m71", "map_71", "map71", "ase71")), (path, name)
+        assert not any(tag in name for tag in ("m16", "m70", "m71", "map_71", "map71", "ase71", "m74", "map_74", "map74", "ase74")), (path, name)
         assert (name, kind) not in result, (path, name, kind)
         result[name, kind] = unpack()
     assert result, path
@@ -57,13 +57,13 @@ def check_surfaces(scene, path, expected):
         dims, fmt, size = unpack_from("<3I", tex, 8)
         w, h, levels = dims >> 6 & 8191, dims >> 19, dims & 63
         assert w == h and w in (128, 256, 512, 1024) and levels == w.bit_length()
-        if "m74a00d" in path:
+        if "m87a00d" in path:
             # Ground, cracked slabs and the wide pillar texture.
             if name.endswith(("_t010_n", "_t011_n", "_t017_n")):
                 assert w == 1024
             elif not name.endswith("_t013_n"):
                 assert w == 512
-        if "m74a01d" in path and name.endswith(("_t010_n", "_t011_n")):
+        if "m87a01d" in path and name.endswith(("_t010_n", "_t011_n")):
             assert w == 1024
         assert fmt == 0x10701 and len(tex) == size + 20 + 4 * levels
         offsets = unpack_from(f"<{levels}I", tex, 20)
@@ -205,28 +205,28 @@ def check_wall_shadows(model):
 
 
 def check_stage(native):
-    folder = native / "arc/stage/m74d"
-    common = assets(native / "loc/arc/stage/map_com/m74.arc")
-    shared = assets(folder / "m74d.arc")
+    folder = native / "arc/stage/m87d"
+    common = assets(native / "loc/arc/stage/map_com/m87.arc")
+    shared = assets(folder / "m87d.arc")
     assert not any("-rock" in name for name, _ in shared)
     # The four NSO 1154 door meshes leave the static model as a unit.
-    leaf = shared[r"stage\m74d\m74a01d\m74a01d-k01m01", MODEL]
+    leaf = shared[r"stage\m87d\m87a01d\m87a01d-k01m01", MODEL]
     assert unpack_from("<HHI", leaf, 8) == (4, 4, 1669)
-    check_surfaces(shared, r"stage\m74d\m74a01d\m74a01d-k01m01", 1)
-    scheduler = shared[r"stage\m74d\m74a01d\sdl\m74a01d-k01", 0x4C0DB839]
+    check_surfaces(shared, r"stage\m87d\m87a01d\m87a01d-k01m01", 1)
+    scheduler = shared[r"stage\m87d\m87a01d\sdl\m87a01d-k01", 0x4C0DB839]
     assert unpack_from("<3f", scheduler, 1696) == (4542, 0, -493)
     assert unpack_from("<3f", scheduler, 2144) == (4542, -2000, -493)
-    door = common[r"table\stage\kowareObjData\m74d", 0x02DD067F]
+    door = common[r"table\stage\kowareObjData\m87d", 0x02DD067F]
     assert unpack_from("<IBBBBH", door, 4) == (1, 1, 1, 0, 0, 32767)
-    areas = common[r"stage\m74d\m74d", 0x6FF78212]
+    areas = common[r"stage\m87d\m87d", 0x6FF78212]
     assert unpack_from("<iih", areas, 28) == (1200, 0, 15000)
     assert sum(kind == SBC for _, kind in common) == 10
     assert sum(kind == SIS for _, kind in common) == 2
     for area, (verts, mats, textures, floor, wall, camera) in enumerate(
         [(46627, 43, 41, 2, 90, 92), (63254, 30, 30, 10, 166, 122)]
     ):
-        tag = f"m74a{area:02}d"
-        prefix = rf"stage\m74d\{tag}"
+        tag = f"m87a{area:02}d"
+        prefix = rf"stage\m87d\{tag}"
         scene = assets(folder / f"a{area:02}.arc")
         check_surfaces(scene, rf"{prefix}\{tag}", (9, 7)[area])
         model = scene[rf"{prefix}\{tag}", MODEL]
@@ -284,15 +284,15 @@ def check_stage(native):
             assert (x, y, z) == (-3516, 0, 13)
             assert sis[53] == 0 and unpack_from("<3f", sis, 40) == (x, y, z)
     check_music(
-        native, shared[r"sound\bgm\map\m74d\bgm_m74d", 0x167DBBFF],
-        ["sound/bgm/map/m74d/wav/m74a00d", "sound/bgm/map/m74d/wav/m74a01d"],
+        native, shared[r"sound\bgm\map\m87d\bgm_m87d", 0x167DBBFF],
+        ["sound/bgm/map/m87d/wav/m87a00d", "sound/bgm/map/m87d/wav/m87a01d"],
         (1538715, 4607938),
     )
     for lang in ("eng", "fre", "ger", "ita", "spa", "chS", "chT"):
         root = native / lang / "arc/stage"
-        maps = [(root / f"map_com/m74_{lang}.arc", "map_74dn")]
+        maps = [(root / f"map_com/m87_{lang}.arc", "map_87dn")]
         for area in (0, 1):
-            maps.append((root / f"mapUI/m74d/a{area:02}_ui_{lang}.arc", f"m74a{area:02}dn"))
+            maps.append((root / f"mapUI/m87d/a{area:02}_ui_{lang}.arc", f"m87a{area:02}dn"))
         for archive, tag in maps:
             # Localized archives can retain the English GUI namespace.
             tex, = [
@@ -300,16 +300,16 @@ def check_stage(native):
                 if kind == TEX and path.endswith(rf"\GUI\99_texture\map\HD_{tag}_BM_NOMIP")
             ]
             assert tex.startswith(b"TEX\0") and len(tex) == 24 + 256 * 256 * 4
-            if tag == "m74a01dn":
+            if tag == "m87a01dn":
                 # The stair marker must fit in the widened detail projection.
                 assert bytes([254, 218, 120, 255]) in tex[24:]
-    print("m74: 25 ARCs, 2 ambient streams, both scenes, 10 collisions and both gates verified")
+    print("m87: 25 ARCs, 2 ambient streams, both scenes, 10 collisions and both gates verified")
 
 
 def replay_cart(game, native):
     # Populate the parsed SIPosition fields from the actual Tower SIS.
-    data = assets(native / "loc/arc/stage/map_com/m74.arc")
-    sis = data[r"stage\m74d\m74a00d\m74a00d-info", SIS]
+    data = assets(native / "loc/arc/stage/map_com/m87.arc")
+    sis = data[r"stage\m87d\m87a00d\m87a00d-info", SIS]
     stage, room, entry, pointers = [game.alloc(n) for n in (1200, 240, 48, 8)]
     game.put(0x18977A0, stage)
     game.put(stage + 904, room)
@@ -370,7 +370,7 @@ def replay(native, elf, sdk, *, standalone=False):
         0x61225C, 0x613170, 0x6135FC, 0x614778,
     }
     maps = native / "plugins" / ("frontier_tenrou.nro" if standalone else "frontier_maps.nro")
-    stages = (74,) if standalone else (70, 74)
+    stages = (87,) if standalone else (70, 87)
     entries = [(sdk or SDK_NRO, 0x6000000, ()), (maps, 0x5000000, stages)]
     for nro, base, expected in entries:
         exports = game.load(nro, base)
@@ -378,16 +378,17 @@ def replay(native, elf, sdk, *, standalone=False):
         game.run(exports["forge_onInit"], MANAGER)
         service = find_service(game, b"mhgu::Stage", b"STG2")
         registered = game.get(service + 4)
-        for stage in range(70, 77):
+        for stage in range(70, 90):
             assert game.run(registered, stage) == int(stage in expected), (nro, stage)
 
-    # The old slot must be available to an independent map. Use synthetic
+    # Both old slots must be available to independent maps. Use synthetic
     # names and a third area so neither stage can pass by aliasing the other.
     name, registration = game.alloc(32), game.alloc(64)
-    game.cpu.mem_write(name, b"Map fixture 71\0")
-    game.cpu.mem_write(registration, pack("<BBH9I", 71, 3, 0, *([name] * 9)))
-    assert game.run(game.get(service), registration) == 0
-    assert game.run(registered, 71) == game.run(registered, 74) == 1
+    for old in (71, 74):
+        game.cpu.mem_write(name, f"Map fixture {old}\0".encode())
+        game.cpu.mem_write(registration, pack("<BBH9I", old, 3, 0, *([name] * 9)))
+        assert game.run(game.get(service), registration) == 0
+        assert game.run(registered, old) == game.run(registered, 87) == 1
 
     # Serve the real daytime areas and distinct 71 sentinels. Check day and
     # fallback from night, as well as the two-area boundary and spawn policy.
@@ -398,8 +399,8 @@ def replay(native, elf, sdk, *, standalone=False):
     game.put(cache, table)
     game.put(table + 56, lookup)
     resources = {
-        (path_hash(rf"stage\m71d\m71a{area:02}d\m71a{area:02}d"), MODEL): 710 + area
-        for area in range(3)
+        (path_hash(rf"stage\m{old}d\m{old}a{area:02}d\m{old}a{area:02}d"), MODEL): old * 10 + area
+        for old in (71, 74) for area in range(3)
     }
     game.stub(lookup, lambda _, __, h, kind: resources.get((h, kind), 0))
     for stage in entries[-1][2]:
@@ -411,19 +412,19 @@ def replay(native, elf, sdk, *, standalone=False):
     # GU supplies keys for slot 16 with one or two areas, and slot 2
     # with three or more. Exercise the day and night keys at both limits.
     # Switch back to the Tower after 71 to rule out stale carrier state.
-    for stage in (*stages, 71, 74):
-        count, carrier = (3, 2) if stage == 71 else (2, 16)
+    for stage in (*stages, 71, 74, 87):
+        count, carrier = (3, 2) if stage in (71, 74) else (2, 16)
         for encoded, bank in ((stage, 51007), (100 + stage, 51007), (100 + stage, 51371)):
             game.cpu.mem_write(desc + 16, bytes([encoded]))
             first = bank + 13 * carrier
             for area in range(count):
-                if stage != 71:
+                if stage not in (71, 74):
                     game.cpu.mem_write(desc + 17, bytes([area * 2]))
                     assert game.run(0x3AD988, 0, desc) == area
                 actual = game.run(0x152960, 0, first + area)
                 assert actual == stage * 10 + area, (encoded, carrier, area, actual)
             assert game.run(0x152960, 0, first + count) == 0, (encoded, carrier, count)
-    print(f"ARM32: stages {stages}, day/night model lookup, 71 isolation and spawn selection verified")
+    print(f"ARM32: stages {stages}, day/night model lookup, 71/74 isolation and spawn selection verified")
     replay_cart(game, native)
 
 

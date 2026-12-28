@@ -112,6 +112,10 @@ pub(in crate::actor) fn local_hit(hit: &HunterDamage, direct: Option<(u32, u32, 
         let (&actor, s) = all.iter_mut().next()?;
         let slot = hit.hunter_slot;
         let ctx = unsafe { MonsterContext::from_raw(actor) }?;
+        let spawn = ctx.spawn();
+        if s.sync.parts.scope() != Some((spawn.set_id, spawn.revision, ctx.health().1)) {
+            return None;
+        }
         let counter = !hit.source.is_none();
         let live = s.sync.membership?;
         let mut verified = false;
@@ -346,6 +350,7 @@ fn observe(data: &Packet, source: u8) -> bool {
         let counter = data.magic == COUNTER;
         if spawn.set_id != data.set
             || spawn.revision != data.revision
+            || s.sync.parts.scope() != Some((data.set, data.revision, ctx.health().1))
             || ctx.roster_slot() != Some(data.enemy.into())
         {
             return false;

@@ -145,7 +145,7 @@ def scope():
     for rel in [spec["template"], *(k for name in groups for k in spec[name])]:
         require(re.fullmatch(r"[a-zA-Z0-9._/-]+", rel) and not rel.startswith(("/", "-"))
                 and not set(rel.lower().split("/")) & {"", ".", "..", ".git", "target", "dist"}
-                and (rel in (spec["template"], MONSTER + ".gitattributes") or rel.endswith((".toml", ".py", ".rs",
+                and (rel in (spec["template"], MONSTER + ".gitattributes", DISTRICT + ".gitattributes") or rel.endswith((".toml", ".py", ".rs",
                      ".json", ".md", ".ld", ".gitignore", "Cargo.lock"))), f"Unsafe path: {rel}")
     names = spec["added"] + spec["modified"] + list(scaffold(spec))
     require(len(set(names)) == len(names) and all(n.startswith(("crates/", "plugins/", "tools/", "docs/"))
@@ -173,6 +173,8 @@ def expected(spec):
         "startup_gate.c", "startup_install.py", "startup_worker.py", "test_startup_install.py",
         "test_startup_worker.py", "installer_order.py", "save_guard.py", "build_portable.py",
         "test_adapt.py", "test_equipment_store.py", "test_installer_order.py", "test_save_guard.py"))
+    files.update("maintenance/district/" + name for name in (
+        "README.md", "district_logs.py", "test_district_logs.py"))
     return files | set(spec["added"]) | {QUEST + k for k in spec["quest"]}
 
 

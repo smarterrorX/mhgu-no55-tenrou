@@ -14,8 +14,8 @@ from quest import LOCALES, TENROU_MAP, titles
 from gear.catalogue import SKINS, KINDS, verify as verify_gear
 from package_release import DUREMUDIRA, FRONTIER_MAPS
 
-VERSION = "12.0.0"
-DATA_REVISION = "R14"
+VERSION = "12.1.0"
+DATA_REVISION = "R16"
 DISTRICT = "em115-duremudira-district2"
 MOD = "22-em114-duremudira"
 INDEX = "romfs/nativeNX/plugins/quest_index.nro"
@@ -55,6 +55,9 @@ def check_quest(overlay, number, attack, defense):
         return data
 
     ext = matching(f"loc/quest/questData/questData_{number}", "ext")
+    link = matching(f"loc/quest/questLink/questLink_{number}", "qdl")
+    if link[12:25] != f"b_m{TENROU_MAP}em114_00".encode():
+        raise ValueError(f"Wrong No.55 map in quest link {number}")
     if ext[20] != TENROU_MAP or ext[22:24] != bytes((50, 5)) or ext[105:109] != bytes((30, attack, defense, 0)):
         raise ValueError(f"Rebuild quest {number}")
     for lang, text in titles(number).items():
@@ -95,8 +98,10 @@ def collect(trees):
                 raise ValueError(f"Rebuild {plugin}")
             if (b"[em114-rewards] quest=" not in data or b"mhgu::WeaponTradeV5" in data
                     or b"tenrou::EncountersV1\0" not in data or b"[tenrou-sdk] TWR1 ready" not in data
-                    or b"tenrou::ExposureV2\0" not in data or b"tenrou::ExposureV1\0" in data):
+                    or b"tenrou::ExposureV3\0" not in data or b"tenrou::ExposureV1\0" in data):
                 raise ValueError("Rebuild the guardian and its SDK against the standard runtime")
+            if b"[tenrou-map] m87 ready" not in data or b"Sky Corridor" not in data:
+                raise ValueError("Player build requires TENROU_BUNDLE=1 for embedded map registration")
             check_motion_clock(data, overlay["arc/enemy/em114_00.arc"])
             verify_gear(native)
             if b"[em114-gear] trial profiles" not in data or b"[em114-supply] expired" not in data:
@@ -107,9 +112,9 @@ def collect(trees):
                 check_quest(overlay, quest, attack, defense)
             if "sound/bgm/em/bgm_em114_00.stqr" not in overlay or "sound/bgm/em/wav/bgm_em114_00_p1.opus" not in overlay:
                 raise ValueError("Missing private battle music")
-        elif ("loc/arc/stage/map_com/m74.arc" not in overlay or b"Sky Corridor" not in data
-              or b"Historical Site" in data or any("m74" not in k for k in overlay if k != nro)):
-            raise ValueError("Build the m74 add-on with frontier-maps/package.py --tenrou-only")
+        elif ("loc/arc/stage/map_com/m87.arc" not in overlay or b"Sky Corridor" not in data
+              or b"Historical Site" in data or any("m87" not in k for k in overlay if k != nro)):
+            raise ValueError("Build the m87 add-on with frontier-maps/package.py --tenrou-only")
         for key, path in overlay.items():
             stage = "/stage/" in key or key.startswith("sound/bgm/map/")
             if (key != nro and stage != (plugin == TENROU) or path.resolve() != path
@@ -117,6 +122,10 @@ def collect(trees):
                         ".arc", ".nro", ".stqr", ".opus", ".emc", ".tex", ".json", ".qdl", ".gmd", ".ext"
                     }):
                 raise ValueError(f"Misplaced or duplicate asset: {key}")
+            # Validate the separate map build, ship only its data. The
+            # registrar belongs to em114 in player builds to save one slot.
+            if plugin == TENROU and key == nro:
+                continue
             paths.add(key.casefold())
             files[BASE + key] = path
     return files
@@ -143,7 +152,7 @@ def district_files(tree):
         raise ValueError(f"Unexpected District II overlay: {sorted(set(files) ^ expected)}")
     data = files[plugin].read_bytes()
     if (data[16:20] != b"NRO0" or b"mode=district2 build=" + VERSION.encode() not in data
-            or b"tenrou::ExposureV2\0" not in data or b"tenrou::ExposureV1\0" in data
+            or b"tenrou::ExposureV3\0" not in data or b"tenrou::ExposureV1\0" in data
             or any(bad in data for bad in (b"[lab-", b"[qa-", b"forge_onImGuiRender"))):
         raise ValueError("Rebuild the District II guardian")
     [record] = json.loads(files[table].read_bytes())
@@ -153,8 +162,10 @@ def district_files(tree):
     materials = json.loads(files[items].read_bytes())["items"]
     if sorted(x["id"] for x in materials) != [30728, 30729]:
         raise ValueError("Unreviewed item registration")
+    if files[qdl].read_bytes()[12:25] != f"b_m{TENROU_MAP}em115_00".encode():
+        raise ValueError("Wrong District II quest link")
     params = files[ext].read_bytes()
-    if len(params) != 369 or params[20] != TENROU_MAP or params[22:24] != bytes((50, 5)) or params[105:109] != bytes((30, 120, 127, 0)):
+    if len(params) != 369 or params[20] != TENROU_MAP or params[22:24] != bytes((50, 5)) or params[105:109] != bytes((30, 139, 126, 0)):
         raise ValueError("Rebuild District II parameters")
     archive = {k.replace("\\","/"): load for k, _, _, _, load in members(files[arc].read_bytes())}
     for name in (ext, qdl, *(k for k in files if k.endswith(".gmd"))):
@@ -172,13 +183,15 @@ def package(output, trees=DIST, *, quest_index=None, district=None):
         raise ValueError("Shared resource path between guardian plugins")
     files.update(extra)
     if quest_index is not None:
-        # The fourth NRO uses the same RomFS. Never scan an installed mods tree.
+        # The third NRO uses the same RomFS. Never scan an installed mods tree.
         if sha256(quest_index.read_bytes()).hexdigest() != INDEX_SHA256:
             raise ValueError("Review the quest index build before updating the release hash")
         if INDEX.casefold() in {key.casefold() for key in files}:
             raise ValueError("Quest index already present in a build input")
         files[INDEX] = quest_index
     files = {f"mods/{MOD}/{name}": path for name, path in files.items()}
+    if len(files) != (135 if quest_index is not None else 134):
+        raise ValueError("Unexpected bundle file count")
     output.mkdir(parents=True, exist_ok=True)
     suffix = "" if quest_index is not None else "-NoIndex"
     target = output / f"No55-Tenrou-{VERSION}-{DATA_REVISION}{suffix}.zip"
@@ -208,6 +221,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--quest-index", type=Path, help="Include the reviewed quest index in the same mod folder")
+    parser.add_argument("--monster", type=Path, default=DIST[0], help="No.55 overlay built with TENROU_BUNDLE=1")
+    parser.add_argument("--map-root", type=Path, default=DIST[1], help="Standalone tower overlay")
     parser.add_argument("--district", type=Path, help="Use an independently built em115 overlay")
     args = parser.parse_args()
-    print(package(args.output, quest_index=args.quest_index, district=args.district))
+    print(package(args.output, [args.monster, args.map_root], quest_index=args.quest_index, district=args.district))

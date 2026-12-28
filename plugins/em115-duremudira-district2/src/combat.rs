@@ -1,10 +1,15 @@
 //! The AI selects the action once. GU resolves each hunter's collision
 //! locally, including on replicas. All markers are original MOT samples.
 mod beams;
+mod capture;
 mod common;
 mod schedule;
+mod shell_time;
 mod shots;
 mod status;
+pub(crate) use capture::caught;
+pub(crate) use common::{Clock as AirClock, air_volley};
+pub(crate) use shots::first_field;
 pub use status::{destroyed, guarded, hunter_hit, reset, take_exposure};
 
 use crate::{effects, phase, port::*, with_state};
@@ -29,6 +34,8 @@ type Point = [f32; 3];
 pub struct Volleys {
     hits: Vec<shots::Live>,
     body: Option<u16>,
+    lift: Option<capture::Window>,
+    direct: status::BodyClock,
     channels: [Option<(u16, status::Mark)>; 2],
 }
 
@@ -56,14 +63,18 @@ fn legacy(ctx: &MonsterContext<'_>, source: u16, ticks: u16) -> u16 {
 }
 
 pub fn enter(ctx: &mut MonsterContext<'_>) {
+    status::enter(ctx);
+    capture::destroyed(ctx.actor_address());
     ctx.close_attacks();
     with_state(ctx, |s| {
         s.volleys.body = None;
         s.volleys.channels = [None; 2];
+        s.volleys.lift = None;
     });
 }
 
 pub fn clear(ctx: &MonsterContext<'_>, mut volleys: Volleys) {
+    status::clear(ctx, &mut volleys.direct);
     destroyed(ctx.actor_address());
     for mut shot in volleys.hits.drain(..) {
         shot.retire(ctx);
@@ -85,34 +96,25 @@ fn ground(ctx: &MonsterContext<'_>, [x, y, z]: Point) -> Option<Point> {
     floor.is_finite().then_some([x, floor, z])
 }
 
-fn fire(
-    ctx: &mut MonsterContext<'_>,
-    row: u16,
-    p: Point,
-    yaw: u16,
-    scale: f32,
-    delay: f32,
-) -> Option<u32> {
-    ctx.spawn_world_attack(&WorldAttack {
-        row,
-        position: p,
-        yaw,
-        scale,
-        delay,
-        elapsed: 0.,
-        damage_flags: 0,
-    })
-}
-
 pub fn event(ctx: &mut MonsterContext<'_>, clip: u16, stamp: u32) {
     if !active(ctx) {
         return;
     }
+    let Some(owner) = crate::Instance::of(ctx) else {
+        return;
+    };
     for &(motion, frame, source, ticks, second) in schedule::BODY {
         if clip == motion && stamp == frame {
             let channel = if second { Secondary } else { Primary };
             let row = legacy(ctx, source, ticks);
+            if matches!((clip, source), (109, 19) | (113, 20)) {
+                capture::queue(ctx, clip, row);
+                continue;
+            }
             status::open(ctx, channel, row);
+            if !owner.current() {
+                return;
+            }
             if !second {
                 let body = if source == 10 {
                     ctx.attack_channel(Primary).map(|h| h.hit_serial())
@@ -130,16 +132,25 @@ pub fn event(ctx: &mut MonsterContext<'_>, clip: u16, stamp: u32) {
         }
         // 11225EB0 dispatches two independently positioned row 3 contacts.
         for (bone, x) in [(44, 200.), (48, -200.)] {
-            if let Some(base) = joint(ctx, bone) {
+            let base = joint(ctx, bone);
+            if !owner.current() {
+                return;
+            }
+            if let Some(base) = base {
                 let p = world_offset(base, yaw, [x, y, z]);
                 let row = legacy(ctx, 3, 10);
                 let scale = 2.5 * common::multiplier(ctx);
-                shots::fixed(ctx, 132, 3, row, p, scale, 0., 18.);
+                shots::fixed(ctx, 132, 3, row, p, scale);
+                if !owner.current() {
+                    return;
+                }
             }
         }
     }
     shots::event(ctx, clip, stamp);
-    trim(ctx);
+    if owner.current() {
+        trim(ctx);
+    }
 }
 
 // GU 1706A8 processes 64 shapes. Row 10 compacts 65 to 60 equivalent
@@ -206,6 +217,14 @@ pub fn update(ctx: &mut MonsterContext<'_>) {
     }
     // All calls into GU and the particle bank run outside the actor lock.
     let dt = mhgu_sdk::combat::collision::scene_frames().clamp(0., 4.);
+    status::advance(ctx, life, dt);
+    if !life.current() {
+        return;
+    }
+    capture::advance(ctx, life, dt);
+    if !life.current() {
+        return;
+    }
     pending.retain_mut(|shot| {
         if !life.current() {
             return false;

@@ -190,7 +190,7 @@ def replay(args, number, *, species=114, companion=None):
         assert species != 114 and number not in QUESTS
         boot(g, companion, 0x5400000)
         assert any(f"em{species:03}_00 registered" in line for _, line in g.logs)
-        decode_boss(g, packaged_quest(args.native, number), number, map_id=74, species=species,
+        decode_boss(g, packaged_quest(args.native, number), number, map_id=87, species=species,
                     native=args.native, position=(-114., 10000., -257.))
         wrong_quest = QUESTS[-1]
     desc = g.get(QUEST + 164)
@@ -282,7 +282,7 @@ def replay(args, number, *, species=114, companion=None):
     byte(local + 4180, 1)
     position(local)
     for offset, wrong, correct in ((QUEST + 224, wrong_quest, number), (desc + 8, 10334, number),
-                                   (desc + 16, 71, 74), (desc + 16, 72, 74), (scene + 28, 0, 5)):
+                                   (desc + 16, 71, 87), (desc + 16, 72, 87), (desc + 16, 74, 87), (scene + 28, 0, 5)):
         write = byte if offset == desc + 16 else g.put
         write(offset, wrong)
         g.run(UPDATE, QUEST)
@@ -498,6 +498,62 @@ def replay(args, number, *, species=114, companion=None):
     assert any("expected=4 live=15 present=15 inside=7 remaining=0 timer=450 quick=false" in msg
                for _, msg in g.logs)
     print("Native one-minute slay countdown with a hunter missing passed.")
+
+    if species == 115 and companion is not None:
+        for after_slay in (False, True):
+            # No em114 actor tick. Only the paired host's normal quest update
+            # can remember the original party. Retain the actual starter count.
+            byte(QUEST + 5736, 4)
+            byte(QUEST + 80, 2)
+            byte(QUEST + 81, 0)
+            for index, hunter in enumerate(hunters):
+                g.put(players + 28 + index * 4, hunter)
+                byte(hunter + 4180, 1)
+                position(hunter, 850., 0., -275.)  # on the arena side of the gate
+            g.put(roster + 9644, 0)
+            for _ in range(16):
+                g.run(UPDATE, QUEST)
+            if not after_slay:
+                g.put(roster + 9644, 2)
+                g.run(UPDATE, QUEST)
+            byte(QUEST + 80, 3)
+            g.put(QUEST + 236, 0x129)
+            g.put(QUEST + 240, species)
+            g.put(controller + 4, 0)
+            g.put(controller + 188, 1200)
+            g.run(UPDATE, QUEST)
+            if after_slay:
+                g.put(roster + 9644, 2)
+                g.run(UPDATE, QUEST)
+            assert xyz(local) == (850., 0., -275.)
+            wait()  # the party has not entered the stair volume yet
+            for hunter in hunters:
+                position(hunter)
+            wait()  # slot 1 is gone, but its character is still present
+            g.put(players + 32, 0)
+            byte(hunters[3] + 4180, 0)
+            wait()  # one survivor is still in camp
+            byte(hunters[3] + 4180, 1)
+            g.put(roster + 9644, 6)
+            wait()  # another seat is missing from the live mask only
+            g.put(roster + 9644, 2)
+            before_log = len(g.logs)
+            g.run(FINISH, controller)
+            assert g.get(QUEST + 80) & 255 == 4
+            assert g.get(controller + 4) == 1 << 24 and g.get(controller + 188) == 30
+            stamps = [msg for _, msg in g.logs[before_log:] if "[em114-stairs]" in msg]
+            assert len(stamps) == 1 and (
+                f"quest={number} local=0 expected=4 live=13 present=13 inside=13 "
+                "remaining=1200 timer=30 quick=true xyz="
+            ) in stamps[0], stamps
+            g.put(players + 32, peer)
+            g.put(roster + 9644, 0)
+            # Starting the clear at the arena centre grants four frames of
+            # body pass-through. Finish this fixture before simulating a new
+            # live quest on the same guest; the next test owns its own timer.
+            assert push_time(local) == 4. and not push_time(peer)
+            g.put(local + 5292, 0)
+            print("District II 4→3 stairs and four controls, after_slay =", after_slay)
 
     # Exercise the actual GU push dispatcher. Supply one nearby monster and
     # observe dispatches at its body solver without simulating mesh geometry.

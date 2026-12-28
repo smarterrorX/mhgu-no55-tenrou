@@ -45,11 +45,12 @@ static PROVIDER: Provider = Provider {
     reset,
     plume,
     attach: crate::register,
+    arena: tenrou_sdk::tower::MAP.get() as u32,
 };
 
 pub extern "C" fn install() {
     if !unsafe { exposure::publish(&PROVIDER) } {
-        forge::log::prelude::warn!("[em115] TEX2 unavailable, District II left locked");
+        forge::log::prelude::warn!("[em115] TEX3 unavailable, District II left locked");
         return;
     }
     // The tower host completes this when it is the last NRO to initialize.

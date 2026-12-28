@@ -4,7 +4,7 @@ The fixture supplies scene, motion samples, a hunter and an accepted contact
 instead of a 3D broad phase.  Serial, HDE, status, defense and HP are read
 from the guest. No dispatch to a native status is simulated by a Python flag.
 """
-from struct import unpack_from
+from struct import pack, unpack_from
 from unittest.mock import patch
 
 from district_replay import DistrictGame, boot
@@ -15,6 +15,18 @@ from unicorn import UC_HOOK_CODE, arm_const as arm
 
 START, UPDATE = 0x3ABC00, 0x39F8B8
 ID, MED, HP, DEFENSE = 11010018, 30674, 320, 1600
+
+
+def district_window(source, speed):
+    """Native half-open scene times. HD scales D and (D+W) separately."""
+    def f(value):
+        return unpack_from("<f", pack("<f", value))[0]
+    assert 0. <= speed <= 4. and speed > 0.
+    if source in (6, 10, 15):
+        return {6: (10, 18), 10: (8, 30), 15: (10, 28)}[source]
+    d, total = {24: (5, 16), 25: (5, 11)}[source]
+    inv = f(1. / speed)
+    return 2*(int(f(d*inv))+1), 2*(int(f(total*inv))-1)
 
 
 class Arena:
@@ -32,7 +44,7 @@ class Arena:
         self.empty = bytes(g.cpu.mem_read(h, 16000))
         boot(g, args.plugin, 0x5400000)
         assert any("em115_00 registered" in s for _, s in g.logs), g.logs[-8:]
-        provider = find_service(g, b"tenrou::ExposureV2", b"TEX2")
+        provider = find_service(g, b"tenrou::ExposureV3", b"TEX3")
         self.take, self.blocked = g.get(provider), g.get(provider + 4)
         assert 0x5400000 <= self.take < 0x5800000
         assert self.take != self.blocked
@@ -45,7 +57,12 @@ class Arena:
         self.hde, _, n, _ = mount_attacks(g, a, data)
         # The static entry verifies the selected generation. The legacy
         # edge harness also authenticates its input against the E manifest.
-        assert n in (109, 110)
+        assert n in (109, 110, 112)
+        self.generation_g = n == 112
+        # Legacy synthetic serials cannot identify an actor-bound MWD1
+        # claim. Use 168C38 -> 16B920 and the actual scene counter in G.
+        if self.generation_g and 0x16B920 in g.traps:
+            g.cpu.hook_del(g.traps.pop(0x16B920))
         self.manager, self.point = g.alloc(11000), g.alloc(16)
         g.write(g.get(0x188CA48) + 165, "B", 8)
         from frontier_quest import members
@@ -59,12 +76,12 @@ class Arena:
         g.replace(0x18192C, lambda *_: 1)
         g.run(0xC0528, a)
         rates = unpack_from("<ff", g.cpu.mem_read(g.get(a + 5160) + 900, 8))
-        assert abs(rates[0] - 12.) < 1e-5 and abs(rates[1] - .20) < 1e-6, rates
+        assert abs(rates[0] - 20.5) < 1e-5 and abs(rates[1] - .40) < 1e-6, rates
         g.replace(0x2864C4, lambda _, skill, *_rest: int(skill == self.skill))
         self.skill = None
         self.opened, self.trace, self.receipts = [], [], []
         self._observe()
-        print("D2: SDK, em114 and em115 share one TEX2 service", flush=True)
+        print("D2: SDK, em114 and em115 share one TEX3 service", flush=True)
 
     def _observe(self):
         g, a = self.g, self.a
@@ -95,6 +112,23 @@ class Arena:
         self.tick(slot, sample - 1)
         self.opened.clear()
         self.tick(slot, sample)
+        if self.generation_g:
+            # SDT 10 now uses its own attached contact, so a change of
+            # the primary action cannot pre-empt this delayed hit.
+            source = {9: 10, 5: 6}[row]
+            speed, = unpack_from("<f", self.g.cpu.mem_read(self.g.get(self.a+5160)+920, 4))
+            first, end = district_window(source, speed)
+            expected = self.row(row)
+            for age in range(1, first + 1):
+                assert not [p for p, rec in self.opened if rec == expected], (row, age-1)
+                self.opened.clear()
+                self.tick(slot, sample + age*speed)
+            [ptr] = [p for p, rec in self.opened if rec == expected]
+            assert self.g.run(0x169328, ptr) and self.g.get(ptr+12) == self.a
+            assert unpack_from("<f", self.g.cpu.mem_read(ptr+92, 4))[0] == 0.
+            self.select(ptr, row)
+            print(f"GU MOT {clip} marker {sample} HDE {row} eligible {first}..{end-1} serial {self.serial}",flush=True)
+            return
         # 7DC2C(0x805) skips the absolute animation offset for delayed
         # channels. The SDK puts this row's native delay on the live hit.
         expected = self.row(row)
@@ -362,26 +396,37 @@ class Arena:
         g.replace(0xC1628, lambda obj, bone, *_: joint if obj == a and not bone else 0)
         self.tick(186)
         assert g.clips[-1] == 142
+        speed, = unpack_from("<f", g.cpu.mem_read(g.get(a+5160)+920, 4))
         self.tick(186, 203)
         sequence = []
-        for sample in range(204, 237):
+        first, stop = district_window(24, speed) if self.generation_g else (10, 32)
+        for age in range(stop+2):
             self.opened.clear()
-            self.tick(186, sample)
+            self.tick(186, 204 + age*speed)
             pulses = [p for p, record in self.opened if record == self.row(17)]
-            want = sample in range(214, 236, 2)
-            assert len(pulses) == int(want), (sample, pulses)
+            want = age in range(first, stop, 2)
+            assert len(pulses) == int(want), (age, speed, pulses)
             if want:
+                assert g.run(0x169328, pulses[0])
                 self.select(pulses[0], 17)
                 assert self.serial not in (v for _, v in sequence)
-                sequence.append((sample, self.serial))
-            if sample == 214:
+                sequence.append((204 + age*speed, self.serial))
+            if age == first:
                 self.freeze()
-        assert len(sequence) == 11
-        self.opened.clear()
-        self.tick(186, 360)
-        [end] = [p for p, record in self.opened if record == self.row(18)]
-        assert g.half(end + 52) not in (v for _, v in sequence)
-        print(f"D2: MOT 142 24/25 series {sequence}, independent final strike", flush=True)
+        assert len(sequence) == len(range(first, stop, 2))
+        first, stop = district_window(25, speed) if self.generation_g else (0, 1)
+        final = None
+        for age in range(stop+1):
+            self.opened.clear()
+            self.tick(186, 360 + age*speed)
+            emitted = [p for p, record in self.opened if record == self.row(18)]
+            assert len(emitted) == int(age == first), (age, first, emitted)
+            if emitted:
+                [final] = emitted
+                assert g.half(final+52) not in (v for _, v in sequence)
+            if final and self.generation_g:
+                assert bool(g.run(0x169328, final)) == (first <= age < stop), (age, first, stop)
+        print(f"D2: MOT 142 x{speed} pulses {sequence}, independent final strike", flush=True)
         return sequence
 
     def freeze(self):
@@ -444,38 +489,45 @@ class Arena:
         assert g.clips[-1] == 136
         self.tick(178, 245)
         groups, seen = [], set()
-        for frame in range(246, 278):
-            if frame == 256:
+        speed, = unpack_from("<f", g.cpu.mem_read(g.get(self.a+5160)+920, 4))
+        first, stop = district_window(15, speed) if self.generation_g else (8, 30)
+        for age in range(stop+2):
+            if age == first+2:
                 g.put(manager + 32, team[4])
-            if frame == 258:
+            if age == first+4:
                 g.write(team[2] + 5078, "H", 0)
-            if frame == 260:
+            if age == first+6:
                 g.write(team[3] + 4180, "B", 0)
-            if frame == 262:
+            if age == first+8:
                 # Reappearing after a skipped pulse cannot inherit an old target.
                 g.write(team[2] + 5078, "H", HP)
                 g.write(team[3] + 4180, "B", 1)
             self.opened.clear()
-            self.tick(178, frame)
+            sample = 246 + age * (speed if self.generation_g else 1.)
+            self.tick(178, sample)
             contacts = [p for p, record in self.opened if record == self.row(13)]
-            expected = max(1, 4 - (frame - 254) // 2) if frame in range(254, 276, 2) else 0
-            assert len(contacts) == expected, (frame, len(contacts), expected)
+            expected = max(1, 4 - (age - first)//2) if age in range(first,stop,2) else 0
+            assert len(contacts) == expected, (age, len(contacts), expected)
             if not contacts:
                 continue
-            serials = [g.half(p + 52) for p in contacts]
+            serials = [g.half(p+52) for p in contacts]
             assert len(set(serials) - seen) == expected
+            assert all(g.run(0x169328,p) for p in contacts)
             seen.update(serials)
-            groups.append((frame, serials))
-            if frame == 274:
+            groups.append((sample, serials))
+            if age == stop-2:
                 self.select(contacts[0], 13)
                 self.freeze()
-        assert len(groups) == 11 and len(seen) == 17
+        waves = len(range(first,stop,2))
+        assert len(groups) == waves and len(seen) == waves + 6
         g.write(manager + 28, "4I", 0, 0, 0, 0)
-        print("D2: MOT 136 accepted 4 target slots, then 3/2/1; no slot reacquisition", flush=True)
+        print(f"D2: MOT 136 admitted {waves} waves at 4/3/2/1 slots, {len(seen)} serials", flush=True)
         return groups
 
 def replay(args, data):
+    from verify_d2_combat import body_windows
     arena = Arena(args, data)
+    observed = []
     def form(stage, slot, hp, attack, defense):
         g = arena.g
         status = g.get(arena.a + 5160)
@@ -485,14 +537,16 @@ def replay(args, data):
         g.run(0xC0528, arena.a)
         rates = unpack_from("<ff", g.cpu.mem_read(status + 900, 8))
         assert abs(rates[0] - attack) < 1e-5 and abs(rates[1] - defense) < 1e-6, rates
-    form(0, 129, 30000, 12., .20)
+    form(0, 129, 30000, 20.5, .40)
     # MOT 140:88 opens 145:10. Physical channels carry an exact serial.
     arena.capture(182, 140, 88, 9)
     arena.verify_ice(False, True)
-    form(1, 131, 20000, 18., .12)
+    form(1, 131, 20000, 20.5, .40)
+    if arena.generation_g:
+        observed.extend(body_windows(arena.g, arena.a, arena.hde, rate=1.05))
     arena.capture(182, 140, 88, 9)
     arena.verify_ice(False, True)
-    form(2, 136, 10000, 20., .10)
+    form(2, 136, 10000, 20.5, .40)
     arena.capture(182, 140, 88, 9)
     arena.verify_ice(True, True)
     arena.reject()
@@ -505,4 +559,5 @@ def replay(args, data):
     arena.capture(182, 140, 88, 9)
     allocation = arena.medicine()
     targets = arena.targets()
-    return dict(receipts=arena.receipts, timer=timer, pulses=series, pouch=allocation, targets=targets)
+    return dict(receipts=arena.receipts, timer=timer, pulses=series, pouch=allocation,
+                targets=targets, accelerated=observed)

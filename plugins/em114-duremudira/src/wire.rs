@@ -444,6 +444,7 @@ impl Channel {
 
 #[derive(Default)]
 pub struct PartStream {
+    spawn: Option<(u16, u8)>,
     maximum: Option<u32>,
     serial: u16,
     header: Channel,
@@ -478,20 +479,42 @@ fn counts(stagger: [u8; 7]) -> u32 {
 }
 
 impl PartStream {
+    // Native set/revision qualify every private receipt. Keeping the same
+    // address, controller, HP and parts cannot carry debt to another spawn.
+    pub fn bind_spawn(&mut self, set: u16, revision: u8) -> bool {
+        let key = (set, revision);
+        if self.spawn == Some(key) {
+            return false;
+        }
+        let replaced = self.spawn.replace(key).is_some();
+        self.discard_pending();
+        replaced
+    }
+
+    pub fn scope(&self) -> Option<(u16, u8, u32)> {
+        self.spawn
+            .map(|(set, revision)| (set, revision, self.maximum()))
+    }
+
     // The host's actual HP scale is reflected in the GU actor. Invalidate
     // any in-flight pair if that actor changes scale, retaining replay fences.
     pub fn set_maximum(&mut self, maximum: u32) {
         if self.maximum() != maximum {
-            self.previous = None;
-            self.local = None;
-            self.previous_roster = None;
-            self.credit = None;
-            self.late = None;
-            self.recent = Default::default();
-            self.header.pending = None;
-            self.receipt.pending = None;
+            self.discard_pending();
             self.maximum = Some(maximum);
         }
+    }
+
+    // Do not reset per-peer replay watermarks or manufacture a new serial.
+    fn discard_pending(&mut self) {
+        self.previous = None;
+        self.local = None;
+        self.previous_roster = None;
+        self.credit = None;
+        self.late = None;
+        self.recent = Default::default();
+        self.header.pending = None;
+        self.receipt.pending = None;
     }
 
     fn maximum(&self) -> u32 {

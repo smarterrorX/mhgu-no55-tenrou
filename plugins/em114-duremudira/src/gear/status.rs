@@ -139,7 +139,13 @@ unsafe fn calculate(calc: u32, hunter: u32, a: u32, b: u32, style: u32) -> u32 {
     // calculation can supply the dose for a later real contact.
     if live && unsafe { identify(calc, hunter) } == Some((key, true)) {
         let valid = status == 6 && (1..=400).contains(&amount);
-        let guaranteed = valid && amount < base && profile::kaiki();
+        let guaranteed = if valid && amount < base {
+            profile::kaiki(key, amount)
+        } else {
+            // A restored dose can follow an in-quest skill toggle.
+            profile::clear();
+            false
+        };
         LAST.with(|stored| *stored = valid.then_some((key, Buildup { amount, guaranteed })));
     }
     result
@@ -163,7 +169,16 @@ mod profile {
         slot: extern "C" fn() -> u32,
     }
 
-    static CHECKED: Shared<Option<(u32, bool)>> = Shared::new(None);
+    // A slot may keep the same hunter while Adam refreshes E522 in a quest.
+    // Native Status Atk Down can also produce a smaller dose without E522.
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    struct Sample {
+        slot: u32,
+        owner: Key,
+        dose: u16,
+    }
+
+    static CHECKED: Shared<Option<(Sample, bool)>> = Shared::new(None);
 
     pub(super) fn clear() {
         CHECKED.with(|value| *value = None);
@@ -183,7 +198,7 @@ mod profile {
         }
     }
 
-    pub(super) fn kaiki() -> bool {
+    pub(super) fn kaiki(owner: Key, dose: u16) -> bool {
         let Some(api) = (unsafe {
             service::find_on_game_thread::<Adam>(c"adam::RuntimeV1", u32::from_le_bytes(*b"ADR1"))
         }) else {
@@ -193,7 +208,8 @@ mod profile {
         if slot >= 3 {
             return false;
         }
-        if let Some((_, value)) = CHECKED.with(|v| v.filter(|x| x.0 == slot)) {
+        let sample = Sample { slot, owner, dose };
+        if let Some((_, value)) = CHECKED.with(|v| v.filter(|x| x.0 == sample)) {
             return value;
         }
         if !savedata::mount() {
@@ -202,7 +218,7 @@ mod profile {
         let enabled = read_only(slot);
         savedata::unmount();
         if let Some(active) = enabled {
-            CHECKED.with(|v| *v = Some((slot, active)));
+            CHECKED.with(|v| *v = Some((sample, active)));
         }
         enabled.unwrap_or(false)
     }

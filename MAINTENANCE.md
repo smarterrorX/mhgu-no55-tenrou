@@ -1,5 +1,14 @@
 # 开发、升级与 PR 预演
 
+## R16 重放顺序
+
+先按下方说明恢复完整树，再按[雷番构建](plugins/em114-duremudira/README.md)准备宿主、地图与第二区。独立场地构建给 `frontier-maps/package.py` 加 `--tenrou-only`。发行宿主由 `TENROU_BUNDLE=1` 和 `DUREMUDIRA_GEAR=1` 共同控制。开发拆分时不设置前者。两种方案都只登记一次场地，不能复制上一代地图插件。
+
+1. 验证 87 的门、楼梯、营地、两区、语言路径和同装 71/74。再检查任务日间编号、外置 EXT 与打入 ARC 的副本。只改任务清单不能迁图。
+2. 第二区先生成完整 ARC，按[独立资源检查](plugins/em115-duremudira-district2/docs/compact.md)在新目录产生精简版。固定输入校验时保留完整成品，不将它与精简版叠放。
+3. `bundle.py` 接受分别指定的 `--monster`、`--map-root`、`--district` 和 `--quest-index`。独立地图的 NRO 用于验证来源，不再放入玩家包。打包后逐条核对 manifest 和有效资源路径。
+4. 代次和切区影响抛飞、发射与伤害收据。先测动作入口、分段回环、猫车、退出、重新进入、前后代次，再用实际队伍核对。受击、发报、采纳、实际扣血和毒伤各自有独立证据，不能简单相加。第二区四端日志可按[复核方法](maintenance/district/README.md)独立整理。
+
 ## 双番人构建和审查
 
 `scope.json` 的模板由同一固定上游提交读取。两只番人的五个构建基础文件都从原模板恢复，核对路径、原始字节、文件树和是否发生上游占用。维护库只保存一次模板信息。第二区的选招表与雷番各自从本地 EMD 构建，不能签入生成绑定、私有导出、原始资源和已打好的 NRO。
@@ -54,7 +63,7 @@ if ($LASTEXITCODE -ne 0) { throw "预演失败，请检查提示中的路径和�
 
 工房继续使用通用交易入口。构建时启用 `DUREMUDIRA_GEAR=1` 并传入配套资源，按[工房文档](plugins/em114-duremudira/docs/weapons.md)核对 17 张武器表。单独运行 [verify_quest.py](plugins/em114-duremudira/tests/verify_quest.py) 检查两栏报酬，再在每一套 SDK 上用同一成品运行 [verify_carve.py](plugins/em114-duremudira/tests/verify_carve.py)、[verify_forge.py](plugins/em114-duremudira/tests/verify_forge.py) 和 [verify_legacy.py](plugins/em114-duremudira/tests/verify_legacy.py)。实际联机另看各端报酬选择、领取记录、回城重读和真实库存变化。
 
-导出后将地图 m74 与任务 `required_map` 一起核对。先编译地图目标，再编译怪物，另跑两种大森林和天廊的注册顺序。m71 单独存在时，雷番任务应保持不可用。共用粒子调用需要 `crates/mhgu-sdk/src/particle.rs` 中的同步批处理接口，不能单独在未提供该接口的旧源码上构建内容插件。
+导出后将地图 m87 与任务 `required_map` 一起核对。先编译地图目标，再编译怪物，另跑两种大森林和天廊的注册顺序。m71 单独存在时，雷番任务应保持不可用。共用粒子调用需要 `crates/mhgu-sdk/src/particle.rs` 中的同步批处理接口，不能单独在未提供该接口的旧源码上构建内容插件。
 
 两条重放路线分别应用完整差异，或先应用审查差异再应用玩家差异。最终的 Git 树必须都等于 `release.json` 的 `tree`。运行时 SDK、第三方组件和用户私有资源不在重放输出中。
 
@@ -142,6 +151,8 @@ py -3.12 -B -m unittest discover -s maintenance -p test_party_logs.py
 队员可以先后退出，工具单独核对留场的猎人。`members` 按各自日志顺序记录战斗中的队员掩码。只有记录能兼容、仍在场的席位认同相同名单，才比较留场成员。断线后各端只看到自己、重连期间名单反增或缺少共识时，`ending_roster` 为 `null`，不能标为换主成功。最后一次非零体力采样后的名单变化存入 `after_last_sample`。
 
 若有人离开且留场名单一致，另看 `survivors` 中的席位、零血、特效清空和回到酒馆的名单。它只统计留场成员，保留原有四人缺项警告。不同电脑只比较各端本地的离场时长。记录追加到同一文件时，下次启动进入酒馆不会计入上一局。
+
+两只番人的汇总都单列 `after_zero` 和 `after_zero_amount`。前者统计接收方记录血量归零后才出现的分发条数，后者为这些报告标注的伤害总额。按照该端日志先后次序判断，不跨设备相减时间戳。它们仍参与上报和接收的配对，但不能再计作有效扣血。致死一击可能超过剩余血量，持续伤害也会扣血，不能用“全体上报减去迟到金额”倒推出最终实扣。
 
 添加 `--ledger` 可逐次核对由控怪端记录的扣血。`contacts` 每项依次为来源槽、报告号、命中部位、伤害。控怪端的直接扣血没有报告号，补偿记录也无来源槽。远端同槽直击和追伤可合成一份报告，按本地日志顺序逐笔加至上报金额。`resets` 保存硬直槽与此次超出剩余耐久的数值。`previous_receipts` 保留旧控制者已写入但接管者尚未收到的旧回执，`after_kill` 保留控怪端血量归零后的迟到回执，二者都不再作为额外扣血。日志缺行、前后无法唯一核对或交接横跨硬直重置时，输出复查原因，保留原摘要。需启用对应的命中、队伍与控怪记录。
 

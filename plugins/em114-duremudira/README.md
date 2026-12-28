@@ -1,6 +1,6 @@
 # 极傲皇冰龙 No.55
 
-12.0.0-R14 与[天廊第二区番人](../em115-duremudira-district2/README.md)共用天廊和番人 SDK 1.1。本插件为两份内容提供入场保护、五次力尽、楼梯、蓝箱和本地异常结算。战斗主体、选招、怪物资源和结算表仍按物种分开。不要把旧版宿主与新版第二区混用。
+12.1.0-R16 与[天廊第二区番人](../em115-duremudira-district2/README.md)共用天廊和番人 SDK 1.2。本插件为两份内容提供入场保护、五次力尽、楼梯、蓝箱和本地异常结算。战斗主体、选招、怪物资源和结算表仍按物种分开。不要把旧版宿主与新版第二区混用。
 
 11.9.9-R13 接入[番人 SDK](../../crates/tenrou-sdk/README.md)。三档由雷番施加的紫毒姬剧毒及其耐毒降级只保留原持续伤害的 30%。[来源与异常](docs/status.md)说明保留的原生条件和其他来源回退。番人自己的接口随怪物插件提供，继续使用剑王通用 SDK，无须替换运行时。
 
@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | 物种 | PC `em167.pac`，高清版模型与纹理 | `em114_00`，物种 114 |
 | 任务 | `23649` 讨伐，与 `23648` 击退区分 | `11010015` 下位 ★3、`11010016` 上位 ★7、`11010017` G ★4 |
-| 场地 | 天廊入口 `st414`、战斗区 `st398` | [天廊 m74](../frontier-maps/docs/tenrou.md)，0 区单向进入 1 区 |
+| 场地 | 天廊入口 `st414`、战斗区 `st398` | [天廊 m87](../frontier-maps/docs/tenrou.md)，0 区单向进入 1 区 |
 | 体力与肉质 | 小屋 `dolem_nt.htm` 个体 No.55「極傲」，30,000 | [战斗数据](docs/combat.md)，两份七部位肉质表一致，[模拟器体力倍率](docs/quest.md) |
 | 攻击与全体防御率 | [任务倍率](docs/quest.md#攻防倍率) | 下位 6.10 / 0.68，上位 12.00 / 0.52，G 位 20.50 / 0.40 |
 | 图标 | 167 无独立任务图，借用同族 132 的图 | `10167`，仅影响任务贴图 |
@@ -57,11 +57,11 @@ python3 plugins/frontier-maps/tests/verify_tenrou.py --replay
 
 ### 个人发行包
 
-独立发行使用 `bundle.py`，将两只分开构建的番人、独立 m74 和可选任务索引收进 `mods/22-em114-duremudira/`。插件名、资源在 `romfs/nativeNX/` 下的相对路径和 SDK 保持不变。标准玩家包共 136 项，只提供这一个模组目录。手写启用名单需要添加目录名。旧版迁移见[安装说明](PLAY.md#第一次从共享目录换到独立目录)。
+独立发行使用 `bundle.py`，把场地数据、两只番人和可选任务索引收进 `mods/22-em114-duremudira/`。标准包共 135 项和三个插件。完整旧包请按[安装说明](PLAY.md)迁移。本次地图路径和登记者均变化，不能在旧目录上直接叠放。
 
 ```sh
 python3 plugins/frontier-maps/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT" --tenrou-only
-DUREMUDIRA_GEAR=1 python3 plugins/em114-duremudira/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT"
+TENROU_BUNDLE=1 DUREMUDIRA_GEAR=1 python3 plugins/em114-duremudira/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT"
 python3 plugins/em115-duremudira-district2/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT" --vita "$MHFZ_VITA_ELF"
 python3 plugins/em114-duremudira/bundle.py dist/no55 --quest-index "$NO55_QUEST_INDEX"
 ```
@@ -72,7 +72,7 @@ python3 plugins/em114-duremudira/bundle.py dist/no55 --quest-index "$NO55_QUEST_
 
 下列方式沿用上游评审布局，未收录第二区，也不用于独立发行与安装。
 
-仓库通用构建另有合并地图的方式。如与已安装的古迹等地图共存，发行包使用独立天廊。构建时给 `plugins/frontier-maps/package.py` 增加 `--tenrou-only`，取 `dist/frontier-tenrou` 的 `frontier_tenrou.nro` 和对应资源。旧 `frontier_maps.nro` 若已经注册天廊，则先恢复只含原有地图的版本，不能同时注册两次。
+单独构建地图时仍由 `frontier-maps/package.py --tenrou-only` 生成天廊和独立的登记插件。发行构建设置 `TENROU_BUNDLE=1`，由 No.55 通过同一 StageManager 登记地图。包工具验证独立地图，但不再把其 NRO 重复装入玩家包。开发时若选择独立地图 NRO，宿主编译须关闭这一选项。原有古迹仍由原地图包提供。
 
 单独测试启用 Forge、SDK、`plugins/frontier-maps/dist/frontier-maps` 和 `plugins/em114-duremudira/dist/em114-duremudira`。更新怪物可只传 `--include-duremudira`。未安装地图或只有古迹时，任务保持锁定。新装时建议同时附带地图，打包器与验收脚本使用相同参数。
 

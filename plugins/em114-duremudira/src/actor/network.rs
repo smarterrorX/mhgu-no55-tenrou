@@ -30,6 +30,17 @@ pub(super) struct Sync {
     pub elapsed: f32,
 }
 
+impl Sync {
+    fn bind_receipts(&mut self, ctx: &MonsterContext<'_>, maximum: u32) {
+        let spawn = ctx.spawn();
+        if self.parts.bind_spawn(spawn.set_id, spawn.revision) {
+            // No retirement, echoes or old seals may pass a native rebind.
+            self.balance.interrupt();
+        }
+        self.parts.set_maximum(maximum);
+    }
+}
+
 // The host selects a target before requesting a turn. Send the locked heading
 // separately from the current one so joining a turn cannot change its endpoint.
 pub(super) static CODEC: CheckedCodec = CheckedCodec {
@@ -82,7 +93,7 @@ extern "C" fn receive(ctx: &MonsterContext<'_>, data: &Words) {
         }
         let maximum = ctx.health().1;
         let received = state(ctx, |s| {
-            s.sync.parts.set_maximum(maximum);
+            s.sync.bind_receipts(ctx, maximum);
             s.sync.parts.receive(peer, *data);
             s.reactions.receive(peer, *data, maximum);
             s.sync.parts.diagnostic()
@@ -224,9 +235,14 @@ pub(super) unsafe extern "C" fn clear_damage(actor: u32, status: u32) {
         let sync = &mut m.get_mut(&actor)?.sync;
         let closing = sync.balance.take();
         let fast = sync.parts.take_hits();
-        Some((fast.or(closing)?, sync.membership, fast.is_none()))
+        Some((
+            fast.or(closing)?,
+            sync.membership,
+            sync.parts.scope(),
+            fast.is_none(),
+        ))
     });
-    let Some(((slot, before, damage, effect), expected, sealed)) = hit else {
+    let Some(((slot, before, damage, effect), expected, scope, sealed)) = hit else {
         return;
     };
     // Both candidates have already been consumed. A rejection must not
@@ -241,6 +257,18 @@ pub(super) unsafe extern "C" fn clear_damage(actor: u32, status: u32) {
             || ctx.network_controller() != Some(slot)
         {
             return Err("owner");
+        }
+        let spawn = ctx.spawn();
+        if scope != Some((spawn.set_id, spawn.revision, ctx.health().1)) {
+            return Err("spawn");
+        }
+        // The heir can legitimately be in camp after a cart. Validate the
+        // quest and monster, not a local hunter still standing in area 1.
+        if !matches!(mhgu_sdk::scene::Scene::current(), Some(mhgu_sdk::scene::Scene::Quest(q))
+            if q.map_id().0 == crate::encounter::TENROU
+                && crate::encounter::THUNDER.numbers().contains(&q.number()))
+        {
+            return Err("quest");
         }
         if expected != Some(super::members()) {
             return Err("roster");
@@ -304,7 +332,7 @@ pub(super) fn update(
     let mut record = record(ctx, hp, role.0.is_some() && !dead);
     let (previous_role, next, echo) = state(ctx, |s| {
         s.sync.controllers.observe(role.0);
-        s.sync.parts.set_maximum(maximum);
+        s.sync.bind_receipts(ctx, maximum);
         s.sync.parts.transfer(role, party.live, record, dt);
         (
             s.sync.authority.replace(role),

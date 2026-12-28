@@ -219,7 +219,7 @@ def replay(elf, native, arc, number, bank_id, sdk):
             assert selected[0][0] == (34893, 15 if empty or bonus else 18 + rank)
             if not empty:
                 assert selected[0][1:] == [(31468, 1), (31467, 1), (31469, 1)]
-    for boundary, item in zip((0, 24, 44, 60, 74, 86, 96),
+    for boundary, item in zip((0, 27, 48, 64, 76, 86, 96),
                               (31468, 31467, 31469, 31662, 31661, 31465, 31466)):
         success()
         values[:] = [50, 0, 99, boundary]
@@ -249,7 +249,7 @@ def replay(elf, native, arc, number, bank_id, sdk):
         assert gu == [first[1], *native_items[:total[ticket] - 1]]
     # Third pick may follow any two distinct rows. Reach the first ticket of
     # each possible remaining interval instead of inferring it from weights.
-    items = {31468: 24, 31467: 20, 31469: 16, 31662: 14, 31661: 12, 31465: 10, 31466: 4}
+    items = {31468: 27, 31467: 21, 31469: 16, 31662: 12, 31661: 10, 31465: 10, 31466: 4}
     for chosen in itertools.permutations(items, 3):
         success()
         values[:] = [99, 0, 99]
@@ -349,8 +349,8 @@ def replay(elf, native, arc, number, bank_id, sdk):
     item, quantity = g.alloc(2), g.alloc(1)
     original = g.get(point + 56)
     body = [34893, 31468, 31467, 31469, 31662, 31661, 31465, 31466, (409, 414, 416)[rank]]
-    ordinary = ((14, 9, 8, 7, 6, 5, 4, 2, 45), (18, 12, 10, 9, 8, 7, 6, 4, 26),
-                (22, 16, 13, 11, 10, 9, 8, 6, 5))[rank]
+    ordinary = ((15, 10, 8, 7, 5, 4, 4, 2, 45), (19, 14, 10, 9, 7, 6, 5, 4, 26),
+                (24, 18, 13, 11, 8, 8, 7, 6, 5))[rank]
     g.put(QUEST + 224, number)
     g.put(QUEST + 80, 2)
     for policy in (1, 0, 2, 1):

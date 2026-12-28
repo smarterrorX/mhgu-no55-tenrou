@@ -108,7 +108,7 @@ pub fn event(ctx: &mut MonsterContext<'_>, clip: u16, stamp: u32, _sample: f32) 
         let mut pos = body
             .joint_position(joint)
             .unwrap_or_else(|| body.position());
-        // The m74 camera is below the monster's true 10,000-unit spawn.
+        // The m87 camera is below the monster's true 10,000-unit spawn.
         if clip == 11 && matches!(stamp, 2 | 14) && !plus {
             pos[1] = pos[1].min(1800.);
         }
@@ -224,6 +224,17 @@ impl From<[u16; 3]> for Orientation {
 
 // 11220C30 / 11220D20 / 1123E710. The attack and its startup geometry
 // must sample the same live basis, never a missing-joint actor fallback.
+// 11223C21 and 11223C4F issue both sounds at the saved ground point,
+// even if the subsequent shell allocation is rejected.
+pub fn ground_echo(ctx: &MonsterContext<'_>, point: [f32; 3]) {
+    if !ctx.in_active_area() || ctx.health().0 == 0 {
+        return;
+    }
+    for cue in [27, 68] {
+        play(ctx, MonsterCall::Base, cue, point);
+    }
+}
+
 pub fn beam(ctx: &MonsterContext<'_>, family: u16, shell: u16) -> Option<([f32; 3], [u16; 3])> {
     let body = ctx.character();
     let joint = match (family, shell) {

@@ -1,6 +1,9 @@
 //! Each split identifies a point that a controller or replica can resume.
 //! Positions, actual contacts and graphics are supplied by the caller.
 
+#[path = "capture.rs"]
+pub mod capture;
+
 pub const IDLE: u8 = 128;
 pub const OPENER: u8 = 129;
 pub const FIRST_WAIT: u8 = 130;
@@ -92,7 +95,8 @@ pub(super) fn pending(slot: u8) -> Option<u8> {
 pub(super) fn continuation(slot: u8) -> bool {
     matches!(
         slot,
-        FIRST_ROAR | SUSPEND..=AWAKEN | ICE_RISE | ICE_DIVE | ICE_LAND | AIR_FINISH | RUSH_CAST
+        FIRST_ROAR | SUSPEND
+            ..=AWAKEN | ICE_RISE | ICE_DIVE | ICE_LAND | AIR_FINISH | RUSH_CAST | capture::MISS
     )
 }
 
@@ -101,11 +105,11 @@ pub(super) fn continuation(slot: u8) -> bool {
 pub(super) fn counted(slot: u8) -> bool {
     matches!(slot,
         153..=156 | 158..=159 | 161..=165 | 167..=171
-        | 173..=177 | 179..=180 | 182..=184 | WALL_FIRST | ICE_OPTIONAL)
+        | 173..=177 | 179..=180 | 182..=184 | WALL_FIRST | ICE_OPTIONAL | 244..=246)
 }
 
 pub fn valid(slot: u8) -> bool {
-    (IDLE..=ICE_OPTIONAL).contains(&slot)
+    (IDLE..=capture::MISS).contains(&slot)
 }
 
 pub fn arrival(slot: u8) -> bool {
@@ -134,6 +138,7 @@ pub fn protected(slot: u8) -> bool {
                 | FINAL_RESTORE
                 | RUSH_TURN
                 | RUSH_CAST
+                | capture::FIRST..=capture::MISS
     )
 }
 
@@ -211,6 +216,7 @@ pub fn clips(slot: u8) -> &'static [u16] {
         RUSH_TURN => &[7],
         RUSH_CAST => &[142],
         DISCHARGE => &[93],
+        capture::FIRST..=capture::MISS => capture::clips(slot),
         _ if turning(slot) => match face_index(slot) {
             0 => &[7],
             1 => &[104],
@@ -220,13 +226,15 @@ pub fn clips(slot: u8) -> &'static [u16] {
     }
 }
 
-// The first two ranges come from HD 10DD4390. The four later windows
-// are rows 0, 2, 3 and 4 in the 28-byte table at 117D15C0.
+// HD 10DD4390 supplies the base turns. MOT 98 has its own cap in
+// 10DD7F00. The remaining five ranges come from 117D15C0.
 pub fn turn_window(clip: u16) -> Option<(f32, f32)> {
     Some(match clip {
         7 => (0., 40.),
         104 | 105 => (2., 46.),
+        111 | 112 => (16., 60.),
         89 => (128., 172.),
+        98 => (188., 240.),
         99 => (76., 106.),
         123 => (30., 52.),
         124 => (30., 64.),
@@ -241,6 +249,7 @@ pub fn turn_limit(slot: u8) -> u16 {
     match slot {
         _ if turning(slot) && face_index(slot) == 0 => 547,
         _ if turning(slot) || slot == 153 => 1490,
+        AIR_WAIT => 91,
         163 => 2979,
         _ => 0,
     }
@@ -252,23 +261,40 @@ pub fn turn_limit(slot: u8) -> u16 {
 /// after a handoff. 1085EC90 instead budgets a half-turn for each of the
 /// four attack windows. Integrate the budget before rounding to GU units.
 pub fn turn_step(slot: u8, clip: u16, sample: f32, delta: i16, frames: f32) -> u16 {
-    if !sample.is_finite() || sample < 0. || !frames.is_finite() || frames <= 0. || delta == 0 {
+    turn_interval(slot, clip, sample, sample + frames, delta, 1.)
+}
+
+pub fn turn_interval(slot: u8, clip: u16, sample: f32, now: f32, delta: i16, speed: f32) -> u16 {
+    if !sample.is_finite() || sample < 0. || !now.is_finite() || now <= sample || delta == 0 {
         return 0;
     }
     let Some((start, end)) = turn_window(clip) else {
         return 0;
     };
     let from = sample.max(start);
-    let to = (sample + frames).min(end);
+    let to = now.min(end);
     if to <= from {
         return 0;
     }
     let debt = delta.unsigned_abs();
-    if turning(slot) && clips(slot) == [clip] {
+    if (slot, clip) == (AIR_WAIT, 98) {
+        // 10DD8067 / Vita 81AE10B0: 0x5b per 30 Hz update. Two MOT
+        // samples per source tick at 1x. Round cumulative budgets so
+        // fractional frames cannot repeatedly claim the same residual.
+        if !speed.is_finite() || speed <= 0. {
+            return 0;
+        }
+        let cap = |at: f32| ((at - start) * 91. / (2. * speed) + 0.5) as u16;
+        return debt.min(cap(to) - cap(from));
+    }
+    if (turning(slot) || matches!(slot, 244..=246)) && clips(slot).first() == Some(&clip) {
         let amount = (f32::from(debt) * (to - from) / (end - from) + 0.5) as u16;
         return amount.min(debt);
     }
-    if !matches!((slot, clip), (153, 89) | (163, 99 | 123 | 124)) {
+    if !matches!(
+        (slot, clip),
+        (153, 89) | (163, 99 | 123 | 124) | (247..=252, 111 | 112)
+    ) {
         return 0;
     }
     let budget = |at: f32| (32768. * (at - start) / (end - start) + 0.5) as u16;

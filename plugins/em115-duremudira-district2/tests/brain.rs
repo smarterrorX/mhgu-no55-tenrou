@@ -57,6 +57,7 @@ fn input(slot: u8, hp: i32) -> Input {
         distance: 500.,
         yaw: 0,
         rear_blocked: false,
+        ranged: false,
         target: true,
     }
 }
@@ -368,9 +369,9 @@ fn timed_waits_have_exact_exit_edges() {
         assert!(!ready(slot, true, f32::NAN, true));
     }
     for slot in 0..=255 {
-        assert_eq!(valid(slot), (128..=243).contains(&slot));
+        assert_eq!(valid(slot), (128..=254).contains(&slot));
         if valid(slot) {
-            assert!(clips(slot).len() <= 3);
+            assert!(clips(slot).len() <= if slot == capture::MISS { 4 } else { 3 });
             assert_eq!(
                 clips(slot).is_empty(),
                 matches!(slot, SUSPEND | STORM | ASCENT)
@@ -484,7 +485,7 @@ fn rejected_headings_and_distance_ties() {
 #[test]
 fn no_effect_on_out_of_range_input_or_unchanged_time() {
     let b = sample(24, 2, 3, false);
-    for bad in [0, 127, 244, 255] {
+    for bad in [0, 126, 127, 255] {
         assert!(!valid(bad));
         assert_eq!(clips(bad), &[]);
         assert!(!ready(bad, true, 99., true));
@@ -653,5 +654,212 @@ fn discharge_uses_local_charge_through_both_contacts() {
         assert!(peer.sync_sample(early));
         assert!(!peer.charged());
         assert_eq!(peer.packed(), owner.packed());
+    }
+}
+
+#[test]
+fn macro_fourteen_tail_uses_real_turns_and_no_extra_draw() {
+    for (phase, hp, tier, trigger) in [(0, 30_000, 0, 166), (1, 19_000, 3, 187), (2, 9000, 0, 178)]
+    {
+        let mut b = sample(19, phase, tier, false);
+        for _ in 0..10 {
+            b.observe(155, 0);
+        }
+        let turn = b.choose(input(IDLE, hp));
+        assert_eq!(turn, 150);
+        b.observe(turn, 0);
+        assert_eq!(b.choose(input(turn, hp)), trigger);
+        b.observe(trigger, 0);
+        match trigger {
+            187 => b.progress(93, 374.),
+            178 => b.progress(136, 258.),
+            _ => {}
+        }
+        for (yaw, expected) in [(0, 244), (-12000, 245), (12000, 246)] {
+            let before = b.packed();
+            assert_eq!(
+                b.choose(Input {
+                    yaw,
+                    ..input(trigger, hp)
+                }),
+                expected
+            );
+            assert_eq!(before, b.packed());
+            assert!(b.accepts(expected, true, true, true));
+        }
+        assert_eq!(
+            b.choose(Input {
+                target: false,
+                ..input(trigger, hp)
+            }),
+            IDLE
+        );
+        let path: &[u8] = if phase == 0 {
+            &[244, 248, 252, 254]
+        } else {
+            &[244, 248, 250, 252, 254]
+        };
+        let mut slot = trigger;
+        for &next in path {
+            let obs = input(slot, hp);
+            assert_eq!(b.choose(obs), next);
+            assert!(capture::follows(slot, next, phase));
+            assert!(b.accepts(next, true, true, true));
+            if next != capture::MISS {
+                assert!(!b.accepts(next, true, true, false));
+            }
+            b.observe(next, 0);
+            assert!(b.accepts(next, true, false, true));
+            assert_eq!((b.packed() >> 20) & 15, 1);
+            assert_eq!((b.packed() >> 24) & 7, 3);
+            slot = next;
+        }
+        assert_eq!(b.choose(input(slot, hp)), IDLE);
+    }
+    assert_eq!(capture::retry(244, 0, i16::MIN), Some(247));
+    assert_eq!(capture::retry(245, 0, 0), Some(248));
+    assert_eq!(capture::retry(247, 1, -1), Some(249));
+    assert_eq!(capture::retry(247, 0, -1), Some(251));
+    assert_eq!(capture::retry(249, 2, 1), Some(252));
+    assert!(!capture::follows(247, 249, 0));
+    assert!(!capture::follows(247, 251, 1));
+    assert!(!capture::follows(244, 254, 1));
+    assert!(!capture::follows(129, 244, 0));
+    assert!(!capture::follows(254, 253, 0));
+    assert_eq!(sample(1, 0, 0, false).choose(input(OPENER, 30000)), IDLE);
+    for slot in 244..=252 {
+        assert!(capture::follows(slot, 253, 1));
+        assert!(protected(slot));
+        assert_eq!(clips(slot).last(), Some(&109));
+    }
+    assert_eq!(clips(253), &[113]);
+    assert_eq!(clips(254), &[110, 129, 130, 70]);
+}
+
+#[test]
+fn marker_clock_is_not_action_time_or_motion_speed() {
+    for (slot, clip, limit) in [(244, 109, 60.), (251, 109, 60.), (254, 129, 240.)] {
+        let mut owner = capture::Clock::default();
+        let mut peer = capture::Clock::default();
+        owner.start(slot, 95, 10.);
+        assert!(!owner.expired(slot, 240.));
+        owner.start(slot, clip, 140.);
+        let encoded = owner.report(slot, 160.);
+        assert!(encoded >= 8192.);
+        assert!(peer.correct(slot, encoded, 100.).is_none());
+        assert!(!peer.expired(slot, 100.));
+        peer.start(slot, clip, 110.);
+        assert!(!peer.expired(slot, 90. + limit - 0.25));
+        assert!(peer.expired(slot, 90. + limit));
+        assert!(peer.correct(slot, 130., 110.).is_none());
+        let now = peer.correct(slot, owner.report(slot, 175.), 120.).unwrap();
+        assert_eq!(now, 125.);
+        assert!(peer.correct(slot, encoded, now).is_none());
+        assert_eq!(peer.poll(slot, clip, 2., now), clip == 109);
+        assert!(!peer.poll(slot, clip, 1.99, now));
+        assert!(!peer.poll(slot, clip, 30., 151.));
+        assert!(!peer.poll(slot, 95, 60., now));
+        assert!(!capture::valid_time(slot, 1024.));
+    }
+    assert_eq!(capture::forward(111, 0., 60., 1.), 1408.);
+    assert_eq!(capture::forward(112, 0., 16., 1.), 0.);
+    assert_eq!(capture::forward(113, 0., 128., 1.), 1900.);
+    assert_eq!(capture::forward(113, 130., 110., 1.), 0.);
+    assert_eq!(turn_step(247, 111, 16., i16::MIN, 44.), 32768);
+    assert_eq!(turn_step(248, 112, 60., 1234, 2.), 0);
+}
+
+#[test]
+fn gunner_pressure_only_changes_a_subset_of_open_far_decisions() {
+    let mut changes = 0;
+    for seed in 256..512 {
+        let b = sample(seed, 0, 1, false);
+        for distance in [300., 2500., 2501., 5100.] {
+            let obs = Input {
+                distance,
+                ..input(IDLE, 30_000)
+            };
+            let ranged = Input {
+                ranged: true,
+                ..obs
+            };
+            let normal = b.choose(obs);
+            let split = b.choose(ranged);
+            if normal != split {
+                assert!(distance > 2500. && (seed >> 5) & 7 == 1);
+                assert!(valid(split));
+                changes += 1;
+            }
+            let interrupt = Input { hp: 19_000, ..obs };
+            assert_eq!(
+                b.choose(interrupt),
+                b.choose(Input {
+                    ranged: true,
+                    ..interrupt
+                })
+            );
+        }
+    }
+    assert!((1..=64).contains(&changes));
+}
+
+#[test]
+fn ice_volley_uses_only_the_late_window_and_frozen_heading() {
+    assert_eq!(AIR_WAIT, 162);
+    assert_eq!(clips(AIR_WAIT), &[98]);
+    assert_eq!(turn_window(98), Some((188., 240.)));
+    assert_eq!(turn_limit(AIR_WAIT), 91);
+    let cap = |start, end| turn_interval(AIR_WAIT, 98, start, end, 12000, 1.);
+    assert_eq!(cap(187.5, 188.), 0);
+    assert_eq!(cap(187.5, 188.5), 23);
+    assert_eq!(cap(188., 189.), 46);
+    assert_eq!(cap(189., 190.), 45);
+    assert_eq!(cap(239.5, 240.5), 23);
+    assert_eq!(cap(240., 242.), 0);
+    assert_eq!(cap(199., 199.), 0);
+    assert_eq!(cap(199., 198.), 0);
+    assert_eq!(cap(188., f32::NAN), 0);
+    assert_eq!(turn_step(AIR_FINISH, 98, 188., 200, 2.), 0);
+    assert_eq!(turn_step(AIR_WAIT, 114, 188., 200, 2.), 0);
+    for invalid in [0., -1., f32::INFINITY, f32::NAN] {
+        assert_eq!(turn_interval(AIR_WAIT, 98, 188., 190., -100, invalid), 0);
+    }
+    for (speed, expected) in [(1., 2366), (1.05, 2253), (1.1, 2151), (1.15, 2057)] {
+        let step = |a, b| turn_interval(AIR_WAIT, 98, a, b, i16::MIN, speed);
+        assert_eq!(step(0., 420.), expected);
+        let mut total = 0;
+        for i in 0..108 {
+            let at = 187. + i as f32 * 0.5;
+            total += step(at, at + 0.5);
+        }
+        assert_eq!(total, expected);
+    }
+    // Same signed shortest-arc arithmetic as Angle::delta_to/step_toward.
+    // On either side of zero the original lock wins, including after a
+    // correction that leaves less than one simulation frame of yaw debt.
+    for (start, lock, first) in [(65510u16, 40u16, 20u16), (20, 65500, 65510)] {
+        let advance = |here: u16, at| {
+            let delta = lock.wrapping_sub(here) as i16;
+            let limit = i32::from(turn_interval(AIR_WAIT, 98, at, at + 1., delta, 1.));
+            here.wrapping_add(i32::from(delta).clamp(-limit, limit) as u16)
+        };
+        assert_eq!(advance(start, 188.), first);
+        assert_eq!(advance(first, 189.), lock);
+        assert_eq!(advance(lock, 190.), lock);
+    }
+}
+
+#[test]
+fn fixed_air_finish_needs_no_wall_query() {
+    assert!(!needs_rear_probe(AIR_WAIT, 0.));
+    assert!(!needs_rear_probe(IDLE, 1500.));
+    let eligible: Vec<_> = (128..=254)
+        .filter(|&slot| needs_rear_probe(slot, 1600.))
+        .collect();
+    assert_eq!(eligible.len(), 9);
+    for slot in eligible {
+        assert!(needs_rear_probe(slot, 0.));
+        assert!(!needs_rear_probe(slot, 1600.1));
+        assert!(!needs_rear_probe(slot, f32::NAN));
     }
 }

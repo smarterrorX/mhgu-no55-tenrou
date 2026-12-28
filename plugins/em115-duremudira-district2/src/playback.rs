@@ -35,7 +35,12 @@ fn event(ctx: &mut MonsterContext<'_>, clip: u16, stamp: u32, sample: f32) {
         let speed = with_state(ctx, |s| {
             s.clip = clip;
             s.sample = 0.;
-            s.brain.speed(slot)
+            s.pursuit.start(slot, clip, s.elapsed);
+            if clip == 109 {
+                1.3
+            } else {
+                s.brain.speed(slot)
+            }
         });
         movement::start(ctx, clip);
         ctx.set_motion_speed(speed);
@@ -64,14 +69,41 @@ pub fn play(ctx: &mut MonsterContext<'_>, slot: u8) -> bool {
         }
         return true;
     }
-    run(ctx, clips)
+    // 10DD5420 decrements the 120-tick timer in the 129 substep.
+    // Keep the original cursor on this prefix. Extending it on expiry
+    // proceeds to 130 without replaying 110, 129 or an earlier marker.
+    if slot == brain::capture::MISS && !with_state(ctx, |s| s.pursuit.expired(slot, s.elapsed)) {
+        run(ctx, &clips[..2], 0);
+        return false;
+    }
+    let action = ctx.current_action();
+    let Some(owner) = crate::Instance::of(ctx) else {
+        return false;
+    };
+    let done = run(ctx, clips, 0);
+    if slot != brain::AIR_WAIT || !done || !owner.current() || ctx.current_action() != action {
+        return done;
+    }
+    // PC and Vita MOT 98 repeat the suffix at sample 188. Keep the GU
+    // LMT non-looping so the last end is observable after the 210-tick hold.
+    let (elapsed, speed) = with_state(ctx, |s| (s.elapsed, s.brain.speed(slot)));
+    if elapsed >= f32::from(brain::hold_frames(slot)) {
+        return true;
+    }
+    ctx.restart_motion_sequence();
+    // The same action, seed, orientation and timer survive this restart.
+    run(ctx, clips, 188);
+    if owner.current() && ctx.current_action() == action {
+        ctx.set_motion_speed(speed);
+    }
+    false
 }
 
 pub fn sky(ctx: &mut MonsterContext<'_>) -> bool {
-    run(ctx, &[brain::SKY_WAIT])
+    run(ctx, &[brain::SKY_WAIT], 0)
 }
 
-fn run(ctx: &mut MonsterContext<'_>, clips: &[u16]) -> bool {
+fn run(ctx: &mut MonsterContext<'_>, clips: &[u16], first: u32) -> bool {
     // The action table and the GU cursor both have hard limits. This avoids
     // an allocation on every animation tick while keeping the cache borrow
     // outside GU callbacks which can synchronously trigger destruction.
@@ -89,9 +121,10 @@ fn run(ctx: &mut MonsterContext<'_>, clips: &[u16]) -> bool {
         return false;
     };
     let done = ctx.tick_motion_sequence_checked(
-        0,
+        first,
         &segments[..clips.len()],
         |_, clip| match clip {
+            98 if first == 188 => 0.,
             11 | 31 => 1.,
             120 => 0.,
             _ => 2.,

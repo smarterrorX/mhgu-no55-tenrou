@@ -3,6 +3,7 @@
 !/.gitignore
 !/.gitattributes
 !/plugins/em114-duremudira/.gitattributes
+!/plugins/em115-duremudira-district2/.gitattributes
 !/README.md
 !/MAINTENANCE.md
 !/PUBLISHING.md

@@ -1,5 +1,5 @@
 diff --git a/plugins/em114-duremudira/README.md b/plugins/em114-duremudira/README.md
-index 8030e92627a7eabfe7e2961d55113f7bd7f62874..4707e3dc4a3699f6c032047770738700ba9f5d4d 100644
+index e30e51799768a1a4a539c129631cd4c1c055bdd1..61d8bb750a85fe0c4667adbb21111d7dca85e86f 100644
 --- a/plugins/em114-duremudira/README.md
 +++ b/plugins/em114-duremudira/README.md
 @@ -8,7 +8,7 @@
@@ -17,11 +17,11 @@ index 8030e92627a7eabfe7e2961d55113f7bd7f62874..4707e3dc4a3699f6c032047770738700
  
 +### 个人发行包
 +
-+独立发行使用 `bundle.py`，将两只分开构建的番人、独立 m74 和可选任务索引收进 `mods/22-em114-duremudira/`。插件名、资源在 `romfs/nativeNX/` 下的相对路径和 SDK 保持不变。标准玩家包共 136 项，只提供这一个模组目录。手写启用名单需要添加目录名。旧版迁移见[安装说明](PLAY.md#第一次从共享目录换到独立目录)。
++独立发行使用 `bundle.py`，把场地数据、两只番人和可选任务索引收进 `mods/22-em114-duremudira/`。标准包共 135 项和三个插件。完整旧包请按[安装说明](PLAY.md)迁移。本次地图路径和登记者均变化，不能在旧目录上直接叠放。
 +
 +```sh
 +python3 plugins/frontier-maps/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT" --tenrou-only
-+DUREMUDIRA_GEAR=1 python3 plugins/em114-duremudira/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT"
++TENROU_BUNDLE=1 DUREMUDIRA_GEAR=1 python3 plugins/em114-duremudira/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT"
 +python3 plugins/em115-duremudira-district2/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT" --vita "$MHFZ_VITA_ELF"
 +python3 plugins/em114-duremudira/bundle.py dist/no55 --quest-index "$NO55_QUEST_INDEX"
 +```
@@ -32,16 +32,32 @@ index 8030e92627a7eabfe7e2961d55113f7bd7f62874..4707e3dc4a3699f6c032047770738700
 +
 +下列方式沿用上游评审布局，未收录第二区，也不用于独立发行与安装。
 +
-+仓库通用构建另有合并地图的方式。如与已安装的古迹等地图共存，发行包使用独立天廊。构建时给 `plugins/frontier-maps/package.py` 增加 `--tenrou-only`，取 `dist/frontier-tenrou` 的 `frontier_tenrou.nro` 和对应资源。旧 `frontier_maps.nro` 若已经注册天廊，则先恢复只含原有地图的版本，不能同时注册两次。
++单独构建地图时仍由 `frontier-maps/package.py --tenrou-only` 生成天廊和独立的登记插件。发行构建设置 `TENROU_BUNDLE=1`，由 No.55 通过同一 StageManager 登记地图。包工具验证独立地图，但不再把其 NRO 重复装入玩家包。开发时若选择独立地图 NRO，宿主编译须关闭这一选项。原有古迹仍由原地图包提供。
 +
  单独测试启用 Forge、SDK、`plugins/frontier-maps/dist/frontier-maps` 和 `plugins/em114-duremudira/dist/em114-duremudira`。更新怪物可只传 `--include-duremudira`。未安装地图或只有古迹时，任务保持锁定。新装时建议同时附带地图，打包器与验收脚本使用相同参数。
  
  ```sh
+diff --git a/plugins/em114-duremudira/build.rs b/plugins/em114-duremudira/build.rs
+index 3ada4ef8501750f97e6fd7b380e9b727dcba17a4..562c872dd452110db2243384afdbb7facee02030 100644
+--- a/plugins/em114-duremudira/build.rs
++++ b/plugins/em114-duremudira/build.rs
+@@ -9,6 +9,11 @@ fn main() {
+     if std::env::var("DUREMUDIRA_GEAR").as_deref() == Ok("1") {
+         println!("cargo:rustc-cfg=tenrou_gear");
+     }
++    println!("cargo:rerun-if-env-changed=TENROU_BUNDLE");
++    println!("cargo:rustc-check-cfg=cfg(tenrou_bundle)");
++    if std::env::var("TENROU_BUNDLE").as_deref() == Ok("1") {
++        println!("cargo:rustc-cfg=tenrou_bundle");
++    }
+     let dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
+     println!("cargo:rustc-link-arg=-T{dir}/link/switch32.ld");
+     println!("cargo:rustc-link-arg=--build-id=sha1");
 diff --git a/plugins/em114-duremudira/docs/panel.md b/plugins/em114-duremudira/docs/panel.md
-index 0654760cf652dc6873e1ded657a182b3d7b7cf4c..a3247584e97de40b71e290a589e02df99e31dd50 100644
+index 0654760cf652dc6873e1ded657a182b3d7b7cf4c..983cb4607229fe15f88d1a1d5009e8356f1a1f86 100644
 --- a/plugins/em114-duremudira/docs/panel.md
 +++ b/plugins/em114-duremudira/docs/panel.md
-@@ -37,6 +37,15 @@ python3 "$p/tests/verify_element_panels.py" "$nx" "$sdk" "$plugin" --adam "$adam
+@@ -37,9 +37,22 @@ python3 "$p/tests/verify_element_panels.py" "$nx" "$sdk" "$plugin" --adam "$adam
  
  控件调用并不保证文字一定出现在屏幕上。曾有实机样本把铳枪的元素数值叠到炮型文字上，弓弩的标题写入容器后也没有显示。需核对实际屏幕、比较两侧与连续切换后的状态。排查布局时仅在隔离编译前定义 `NO55_PANEL_TRACE=1`，记录每组首次出现时的布局节点类型、位置及显隐。正式构建清除该环境变量后重新编译，检查模块中不含 `em114-panel-probe`。
  
@@ -57,8 +73,15 @@ index 0654760cf652dc6873e1ded657a182b3d7b7cf4c..a3247584e97de40b71e290a589e02df9
  ## 实机仍需检查
  
  1. 用同一套隔离角色分别在工坊、小窗升级比较、装备箱上下两栏、配装预览和联机同伴查看页取样。先拍白皇冰与苍皇冰，再拍原生正防御长枪，最后回到原武器。
+ 2. 以白皇冰双剑生产级冰 26 和毒 9 为两个锚点，检查冰毒与雷毒切换时标题、数值和颜色都跟随焦点。检查投影的左右手，不能把画面当作第二次命中证据。
+ 3. 先开弓 W10，再切换白、苍轻重弩与保留编号，检查两栏都没有遗留冰、雷、毒量或倍率，原生瞄准、装填与各弹种仍可读取。换回弓时应再次显示主属性、毒量、曲射和瓶页。用 800×450 与 960×540 分别检查最右侧三位数、正防御与紧邻槽的实际字宽。
+ 4. 铳枪分别比较 7 对 9、9 对 7、同级和旧款对新款。记录两侧装备编号、等级、已加载服务、面板截图与实扣回放。实际屏幕、自然狩猎和异机联机仍需各自的证据。
++
++### 任务内切换怪奇
++
++先用当前角色和武器重算积蓄，低于基础值时才核对该角色自己的 FSK1。缓存按槽位、持有者、装备及实时积蓄区分，恢复普通蓄积时清空。命中回调和页面绘制不读取文件。复核时应同时检查状态异常攻击弱化、怪奇切换和关卡重启，不能用技能缩小单次积蓄推断是否跳过随机判定。
 diff --git a/plugins/em114-duremudira/docs/weapons.md b/plugins/em114-duremudira/docs/weapons.md
-index 80aae2652f023bfd8071e1f4360a6a2a2ef2c80c..6505e2d6ea9d80574597d4affef53ff09e94273f 100644
+index 7b5cc50e829a40a55514476e6013e53651faf692..7726d6d71e60900ecaae0bef1b950d11beac36b4 100644
 --- a/plugins/em114-duremudira/docs/weapons.md
 +++ b/plugins/em114-duremudira/docs/weapons.md
 @@ -1,6 +1,6 @@
@@ -81,7 +104,7 @@ index 80aae2652f023bfd8071e1f4360a6a2a2ef2c80c..6505e2d6ea9d80574597d4affef53ff0
  ## 素材与升级
  
 diff --git a/plugins/em114-duremudira/src/actor.rs b/plugins/em114-duremudira/src/actor.rs
-index a60a14305fde550a886d65b2e78c9cbb9652a609..25a5f3e6fd3df6eee3a21b6fb90cc96fc7e2ad7c 100644
+index 84ce4fa6aa10743cb80feff4a94648f359173f2f..3ecb74654587b05b1bb56b43f744c88b3445d80b 100644
 --- a/plugins/em114-duremudira/src/actor.rs
 +++ b/plugins/em114-duremudira/src/actor.rs
 @@ -2,6 +2,7 @@
@@ -580,15 +603,52 @@ index e75b3c62c697d8874137fb467fe46c25e5a69b5a..f052fb3e667f8ce6cbebfe1a4884594c
              return;
          };
          if crit && status_critical(hit, affinity) {
+diff --git a/plugins/em114-duremudira/src/lib.rs b/plugins/em114-duremudira/src/lib.rs
+index 5cff60056404d4303f55b7c24654356e616be2ea..aee6d9079f4c49fe644f9eb622eea6da946b76cd 100644
+--- a/plugins/em114-duremudira/src/lib.rs
++++ b/plugins/em114-duremudira/src/lib.rs
+@@ -1,4 +1,4 @@
+-//! Arrogant Duremudira, Frontier em167. The tower is owned by frontier-maps.
++//! Arrogant Duremudira, Frontier em167. Tower resources are built by frontier-maps.
+ #![no_std]
+ extern crate alloc;
+ mod actor;
+@@ -23,6 +23,26 @@ mod zenith;
+ #[allow(clippy::not_unsafe_ptr_arg_deref)]
+ #[forge::entry]
+ fn start() {
++    #[cfg(tenrou_bundle)]
++    mhgu_sdk::stage::when_ready(register_tower);
++    #[cfg(not(tenrou_bundle))]
+     mhgu_sdk::monster::when_ready(actor::register);
+     settings::install();
+ }
++
++// In a player bundle, the two-area tower has no per-frame map hook of its
++// own. Keep the same SDK path as the standalone build. If a different
++// stage has taken this ID, never unlock the hunts on the wrong terrain.
++#[cfg(tenrou_bundle)]
++extern "C" fn register_tower() {
++    use tenrou_sdk::tower::{AREAS, MAP, NAMES};
++    let Some(stage) = mhgu_sdk::stage::StageManager::current() else {
++        return;
++    };
++    if let Err(error) = stage.register(MAP, AREAS, NAMES) {
++        forge::log::prelude::error!("[tenrou-map] m87 conflict {error:?}; quests locked");
++        return;
++    }
++    forge::log::prelude::info!("[tenrou-map] m87 ready");
++    mhgu_sdk::monster::when_ready(actor::register);
++}
 diff --git a/plugins/frontier-maps/README.md b/plugins/frontier-maps/README.md
-index 80dc2ed62894d285d02eb0a820d0307da356edd3..ee4b315024ccf1b4a5ca53c9dece1a43c96b4a64 100644
+index 1f203c7008d9b3ac65e47386220462da8e739535..1adf38741c128ed4863d2420aaebcd7f8d8e97ba 100644
 --- a/plugins/frontier-maps/README.md
 +++ b/plugins/frontier-maps/README.md
 @@ -22,6 +22,14 @@ python3 plugins/mhgu-sdk-runtime/package.py
  python3 plugins/frontier-maps/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT"
  ```
  
-+已有古迹的环境可独立构建天廊。此模式仅登记 `m74`，生成 `dist/frontier-tenrou/romfs/nativeNX` 及 `plugins/frontier_tenrou.nro`。更新时合并到原地图模组的 `romfs/nativeNX`，保留古迹插件。两种构建选一种，避免重复登记。
++已有古迹的环境可独立构建天廊。此模式仅登记 `m87`，生成 `dist/frontier-tenrou/romfs/nativeNX` 及 `plugins/frontier_tenrou.nro`。更新时合并到原地图模组的 `romfs/nativeNX`，保留古迹插件。两种构建选一种，避免重复登记。
 +
 +```sh
 +python3 plugins/frontier-maps/package.py "$MHGU_ROMFS" --dat "$MHFZ_DAT" --tenrou-only
@@ -617,21 +677,21 @@ index 9050b981fdab71ccad5265570dba3e5a473171a0..efb9e4e5972212526fc6f3763a93a36e
      println!("cargo:rustc-link-arg=-T{dir}/link/switch32.ld");
      println!("cargo:rustc-link-arg=--build-id=sha1");
 diff --git a/plugins/frontier-maps/package.py b/plugins/frontier-maps/package.py
-index 91956eff307a4e7c0dd84a1680024efa3caf41cc..1a1a41856d67e9251fb5a75ef90e4466364d1836 100644
+index 522656ca4aaa84b74192f9be200096fa21888658..9bd0c97f6ef6d3aa2f932d08554617b03be98145 100644
 --- a/plugins/frontier-maps/package.py
 +++ b/plugins/frontier-maps/package.py
 @@ -17,6 +17,8 @@ def main():
      parser = argparse.ArgumentParser(description=__doc__)
      parser.add_argument("romfs", type=Path)
      parser.add_argument("--dat", type=Path, default=os.environ.get("MHFZ_DAT"))
-+    parser.add_argument("--tenrou-only", action="store_true", help="add m74 without replacing the installed map plugin")
++    parser.add_argument("--tenrou-only", action="store_true", help="add m87 without replacing the installed map plugin")
 +    parser.add_argument("--output", type=Path)
      args = parser.parse_args()
      if not args.dat:
          parser.error("supply --dat or MHFZ_DAT")
 @@ -32,8 +34,13 @@ def main():
      if b"libopus" not in encoders.split():
-         parser.error("FFmpeg needs the libopus encoder for m74")
+         parser.error("FFmpeg needs the libopus encoder for m87")
  
 +    name = "frontier-tenrou" if args.tenrou_only else ROOT.name
 +    output = args.output or ROOT / "dist" / name
@@ -661,10 +721,10 @@ index 91956eff307a4e7c0dd84a1680024efa3caf41cc..1a1a41856d67e9251fb5a75ef90e4466
  
  if __name__ == "__main__":
 diff --git a/plugins/frontier-maps/src/lib.rs b/plugins/frontier-maps/src/lib.rs
-index 144e0c2d0830b868011c10bf16cb9fff1a5a69f5..61a84121c8b7fc26fd4e774cb92f49dff9022e72 100644
+index ed693eea29ef89e2d24a2fb0e664a59cd3c55a80..d6b99f1d829dc832a4543c2c9af90d80e7d8b9c2 100644
 --- a/plugins/frontier-maps/src/lib.rs
 +++ b/plugins/frontier-maps/src/lib.rs
-@@ -10,6 +10,7 @@ struct Map {
+@@ -11,6 +11,7 @@ struct Map {
  }
  
  const MAPS: &[Map] = &[

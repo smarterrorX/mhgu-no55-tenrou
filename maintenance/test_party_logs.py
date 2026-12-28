@@ -37,6 +37,25 @@ class LogAudit(unittest.TestCase):
             p.write_bytes(gzip.compress(data) if p.suffix == ".gz" else data)
         return compare(self.paths, hunt, ledger=ledger)
 
+    def test_delivery_totals_separate_late_reports(self):
+        # The killing report comes before the receiving slot's zero snapshot.
+        original = self.run_case()
+        self.assertEqual((original["applied"], original["after_zero"], original["after_zero_amount"]), (3, 0, 0))
+        late = ("[hitsync] report 2 from slot 2 applied: monster 0, damage 19\n"
+                "[hitsync] report 2 from slot 3 applied: monster 0, damage 4\n")
+        self.raw[0] = self.raw[0].replace("[em114-return]", late + "[em114-return]")
+        result = self.run_case()
+        self.assertEqual((result["applied"], result["after_zero"], result["after_zero_amount"]), (5, 2, 23))
+        self.assertEqual([s["after_zero"] for s in result["clients"]], [2, 0, 0, 0])
+        self.assertEqual(len(result["unmatched_applied"]), 2)
+
+    def test_nonzero_last_sample_does_not_count_as_a_kill(self):
+        self.raw = [s.replace(" hp=0 ", " hp=10 ") for s in self.raw]
+        self.raw[0] += "[hitsync] report 3 from slot 2 applied: monster 0, damage 10\n"
+        result = self.run_case()
+        self.assertIn("no recorded kill", result["review"])
+        self.assertEqual(result["after_zero"], 0)
+
     def test_native_rejection_is_not_a_receipt(self):
         self.raw[0] += ("[em114-reconcile] event=ready slot=0 owner=0 live=13 hp=200 "
                         "age=13.126 gap=0.000 seen=13 time=100.050\n"

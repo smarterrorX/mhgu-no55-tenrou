@@ -21,14 +21,17 @@ pub struct Exposure {
 
 static PENDING: Shared<Option<(u32, Exposure)>> = Shared::new(None);
 pub fn reset() {
+    capture::reset();
     PENDING.with(|p| *p = None);
 }
 pub fn destroyed(actor: u32) {
+    capture::destroyed(actor);
     PENDING.with(|p| {
         p.take_if(|(_, mark)| mark.actor == actor);
     });
 }
 pub fn guarded(hunter: u32) {
+    capture::blocked(hunter);
     PENDING.with(|p| {
         p.take_if(|(owner, _)| *owner == hunter);
     });
@@ -37,6 +40,7 @@ pub fn take_exposure(hunter: u32) -> Option<Exposure> {
     if hunter == 0 || !on_game_thread() {
         return None;
     }
+    capture::settled(hunter);
     PENDING.with(|p| {
         p.take_if(|(owner, _)| *owner == hunter)
             .map(|(_, mark)| mark)
@@ -65,6 +69,9 @@ fn flags(row: u16, stage: u8) -> u8 {
     if row == ATTACK_BEAM_62_328.0 {
         return if stage == 0 { FROST } else { BAD };
     }
+    if row == ATTACK_THAW_FIELD_0.0 || row == ATTACK_THAW_FIELD_1.0 {
+        return BAD;
+    }
     if row == ATTACK_RAY_145.0 {
         return BAD | FROST;
     }
@@ -92,7 +99,7 @@ fn flags(row: u16, stage: u8) -> u8 {
 // it for the live, registered D2 actor and a row supplied by this module.
 // Copy the key; neither the archive pointer nor GU contact is retained.
 fn describe(ctx: &MonsterContext<'_>, row: u16) -> Option<(Mark, u16)> {
-    if !on_game_thread() || ctx.kind() != SPECIES || row > ATTACK_BEAM_62_328.0 {
+    if !on_game_thread() || ctx.kind() != SPECIES || row > ATTACK_THAW_FIELD_1.0 {
         return None;
     }
     let (key, element, delay) = unsafe {
@@ -121,22 +128,216 @@ fn describe(ctx: &MonsterContext<'_>, row: u16) -> Option<(Mark, u16)> {
     Some((mark, delay))
 }
 
+pub(super) fn hde_delay(ctx: &MonsterContext<'_>, row: u16) -> Option<u16> {
+    describe(ctx, row).map(|(_, delay)| delay)
+}
+
 pub(super) fn mark(ctx: &MonsterContext<'_>, row: u16) -> Option<Mark> {
     describe(ctx, row).map(|(mark, _)| mark)
 }
 
+/// SDT 10 is an attached volume that survives an action change. SDT
+/// 17, 27 and 28 belong to the action. Keep their clocks independent
+/// of the player's camera rate and the current MOT cursor.
+#[derive(Default)]
+pub(super) struct BodyClock {
+    strikes: Vec<Body>,
+}
+
+struct Body {
+    row: u16,
+    channel: AttackChannel,
+    mark: Mark,
+    age: f32,
+    start: f32,
+    stop: f32,
+    delay: u16,
+    serial: Option<u16>,
+    handle: Option<u32>,
+}
+
+impl Body {
+    fn independent(&self) -> bool {
+        self.row == ATTACK_SDT_10.0
+    }
+
+    fn finish(&mut self, ctx: &mut MonsterContext<'_>) {
+        if let Some(id) = self.handle.take() {
+            ctx.cancel_world_attack(id);
+        } else if !self.independent()
+            && let Some(id) = self.serial
+        {
+            if ctx
+                .attack_channel(self.channel)
+                .is_some_and(|hit| hit.hit_serial() == id)
+            {
+                ctx.close_attack_channel(self.channel);
+            }
+            with_state(ctx, |s| {
+                s.volleys.channels[self.channel as usize].take_if(|(old, _)| *old == id);
+            });
+        }
+    }
+
+    fn begin(&mut self, ctx: &mut MonsterContext<'_>, life: crate::Instance) -> bool {
+        if self.independent() {
+            // GU 76618 clears both inline channels on a change of action.
+            // MWD1 attached follows the original live bones independently.
+            // Do not modify GU's counter or guess an ID on re-entry.
+            let before = serial_cursor();
+            self.handle = ctx.spawn_attached_attack_with_handle(self.row, f32::from(self.delay));
+            if self.handle.is_none() || !life.current() {
+                return false;
+            }
+            if let (Some((ptr, n)), Some((now, next))) = (before, serial_cursor())
+                && ptr == now
+                && next == if n >= 59999 { 0 } else { n + 1 }
+            {
+                self.serial = Some(next);
+            }
+            return true;
+        }
+        let previous = ctx.attack_channel(self.channel).map(|h| h.hit_serial());
+        if self.delay != 0 {
+            ctx.open_relative_attack_channel(self.channel, self.row, 0.);
+        } else {
+            ctx.open_attack_channel_scene_clock(self.channel, self.row, 0, 0.);
+        }
+        if !life.current() {
+            return false;
+        }
+        let Some(contact) = ctx
+            .attack_channel(self.channel)
+            .filter(|h| Some(h.hit_serial()) != previous)
+        else {
+            return false;
+        };
+        contact.set_window(0., self.stop - self.age);
+        let serial = contact.hit_serial();
+        self.serial = Some(serial);
+        with_state(ctx, |s| {
+            s.volleys.channels[self.channel as usize] = Some((serial, self.mark));
+        });
+        true
+    }
+}
+
+// 168C0C..168C3C allocates the serial at GU 16B920 via the collision
+// manager. The SDK's attached handle intentionally does not expose an
+// object address. Read the counter only across one synchronous allocation.
+fn serial_cursor() -> Option<(u32, u16)> {
+    let p = unsafe { ((forge::mem::text_addr() + 0x1857830) as *const u32).read_volatile() };
+    (p != 0).then(|| (p, unsafe { ((p + 0x202c) as *const u16).read_volatile() }))
+}
+
+fn queue(ctx: &MonsterContext<'_>, row: u16, channel: AttackChannel, mark: Mark, delay: u16) {
+    // B0890 stores the actual playback speed at status +920. The
+    // precomputed interval is never changed by a subsequent phase.
+    let source = if row == ATTACK_SDT_10.0 {
+        10
+    } else if row == ATTACK_SDT_17.0 {
+        17
+    } else if row == ATTACK_SDT_27.0 {
+        27
+    } else {
+        28
+    };
+    let p = unsafe { ((ctx.actor_address() + 5160) as *const u32).read_unaligned() };
+    if p == 0 {
+        return;
+    }
+    let speed = unsafe { ((p + 920) as *const f32).read_unaligned() };
+    let Some(span) = super::shell_time::district(source, speed) else {
+        return;
+    };
+    let entry = Body {
+        row,
+        channel,
+        mark,
+        delay,
+        age: 0.,
+        start: span.start,
+        stop: span.end,
+        serial: None,
+        handle: None,
+    };
+    with_state(ctx, |s| s.volleys.direct.strikes.push(entry));
+}
+
+pub(super) fn enter(ctx: &MonsterContext<'_>) {
+    // combat::enter closes GU's inline contacts. A retained MWD1 field
+    // may outlast this transition and must not be re-created or retagged.
+    with_state(ctx, |s| s.volleys.direct.strikes.retain(Body::independent));
+}
+
+pub(super) fn clear(ctx: &MonsterContext<'_>, clock: &mut BodyClock) {
+    for timed in clock.strikes.drain(..) {
+        if let Some(id) = timed.handle {
+            ctx.cancel_world_attack(id);
+        }
+    }
+}
+
+pub(super) fn advance(ctx: &mut MonsterContext<'_>, life: crate::Instance, dt: f32) {
+    if !dt.is_finite() || dt <= 0. {
+        return;
+    }
+    let mut work = with_state(ctx, |s| mem::take(&mut s.volleys.direct.strikes));
+    if work.is_empty() {
+        return;
+    }
+    work.retain_mut(|timed| {
+        if !life.current() {
+            return false;
+        }
+        timed.age += dt;
+        if timed.age >= timed.stop {
+            timed.finish(ctx);
+            return false;
+        }
+        timed.age < timed.start
+            || timed.handle.is_some()
+            || timed.serial.is_some()
+            || timed.begin(ctx, life)
+    });
+    if life.current() {
+        with_state(ctx, |s| {
+            work.append(&mut s.volleys.direct.strikes);
+            s.volleys.direct.strikes = work;
+        });
+    }
+}
+
 pub(super) fn open(ctx: &mut MonsterContext<'_>, channel: AttackChannel, row: u16) {
+    let Some(life) = crate::Instance::of(ctx) else {
+        return;
+    };
     let Some((mark, delay)) = describe(ctx, row) else {
         return;
     };
+    if !life.current() {
+        return;
+    }
+    if [
+        ATTACK_SDT_10.0,
+        ATTACK_SDT_17.0,
+        ATTACK_SDT_27.0,
+        ATTACK_SDT_28.0,
+    ]
+    .contains(&row)
+    {
+        queue(ctx, row, channel, mark, delay);
+        return;
+    }
     let previous = ctx.attack_channel(channel).map(|c| c.hit_serial());
     if delay != 0 {
-        // MOT 140 opens SDT 10 and 17 at samples 88 and 96. GU 7DD44
-        // would subtract the entire clip cursor from their six-frame
-        // delays. Start each clock on its own marker, with a fresh serial.
+        // Preserve relative HDE timing for other bound, nonzero delays.
         ctx.open_relative_attack_channel(channel, row, f32::from(delay));
     } else {
         ctx.open_attack_channel_scene_clock(channel, row, 0, 0.);
+    }
+    if !life.current() {
+        return;
     }
     let serial = ctx.attack_channel(channel).map(|c| c.hit_serial());
     if serial != previous {
@@ -148,7 +349,7 @@ pub(super) fn open(ctx: &mut MonsterContext<'_>, channel: AttackChannel, row: u1
 
 // GU 170758 records the accepted contact ID before the SDK callback.
 // Do not amend a newer hit or an unopened ring slot.
-unsafe fn current(hunter: u32, serial: u16) -> bool {
+pub(super) unsafe fn current(hunter: u32, serial: u16) -> bool {
     unsafe {
         let end = *((hunter + 12776) as *const u8);
         end < 20 && *((hunter + 12778 + ((u32::from(end) + 19) % 20) * 2) as *const u16) == serial
@@ -188,6 +389,11 @@ fn ice(hit: &mut HunterHit<'_>, source: Mark) {
 }
 
 pub extern "C" fn hunter_hit(ctx: &MonsterContext<'_>, hit: &mut HunterHit<'_>) {
+    // Same one-contact ceiling as No.55. GU still owns payment,
+    // invulnerability, guards and the independent corrosion clock.
+    if ctx.kind() == SPECIES && (1..=120).contains(&hit.hit_power()) {
+        hit.limit_pending_damage(149);
+    }
     let hunter = hit.hunter().actor_address();
     if !on_game_thread() || unsafe { mhgu_sdk::hunter::local() } != Some(hunter) {
         return;
@@ -227,6 +433,11 @@ pub extern "C" fn hunter_hit(ctx: &MonsterContext<'_>, hit: &mut HunterHit<'_>) 
                 return (meta.key == key).then_some(meta);
             }
         }
+        for strike in &v.direct.strikes {
+            if strike.independent() && strike.serial == Some(serial) && strike.handle.is_some() {
+                return (strike.mark.key == key).then_some(strike.mark);
+            }
+        }
         let mut candidate = None;
         for stamp in v
             .hits
@@ -242,6 +453,7 @@ pub extern "C" fn hunter_hit(ctx: &MonsterContext<'_>, hit: &mut HunterHit<'_>) 
         candidate
     });
     let Some(source) = source else { return };
+    capture::offered(ctx, hit);
     ice(hit, source);
     let flags = source.flags;
     if flags != 0 {

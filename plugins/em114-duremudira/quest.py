@@ -7,7 +7,7 @@ import struct
 from frontier_quest import EXT, LINK, MESSAGE, SUPPLY, archive, emit, quest_messages, reward_table
 
 
-TENROU_MAP = 74
+TENROU_MAP = 87
 
 # Contract fee follows the exact same EXT templates as Howling Zinogre.
 FEES = {10334: 1200, 10701: 1600, 11408: 2900}

@@ -37,6 +37,8 @@ def check_sdk_boundaries(args):
 
 
 def check(args, maps, present, content_first, *, companion=None):
+    if b"[tenrou-map] m87 ready" in (args.native / "plugins/em114_duremudira.nro").read_bytes():
+        present = present | {87}
     game = TenrouGame(args.elf.read_bytes())
     game.prepare({0x3D7E90})
     # Reverse registration allocates copied equipment records through GU's __aeabi_memclr.
@@ -48,7 +50,7 @@ def check(args, maps, present, content_first, *, companion=None):
     for tier in TIERS:
         relative = f"loc/quest/questData/questData_{tier.number}.ext"
         ext = (args.native / relative).read_bytes()
-        assert len(ext) == 369 and ext[20] == 74
+        assert len(ext) == 369 and ext[20] == 87
         game.romfs[f"app:/nativeNX/{relative}"] = ext
     plugins = [(args.sdk, 0x9000000), (args.native / "plugins/em114_duremudira.nro", 0x5000000)]
     if maps:
@@ -63,13 +65,14 @@ def check(args, maps, present, content_first, *, companion=None):
     resolve = game.get(find_service(game, b"tenrou::EncountersV1", b"TWR1"))
     for tier in TIERS:
         number = tier.number
-        assert game.run(resolve, number, number, 74) == 114
-        assert not game.run(resolve, number, number, 71)
-        assert not game.run(resolve, number, number + 1, 74)
-        assert not game.run(resolve, number, number, 174)
-    assert not game.run(resolve, 10334, 10334, 74)
+        assert game.run(resolve, number, number, 87) == 114
+        for other in (71, 74, 174):
+            assert not game.run(resolve, number, number, other)
+        assert not game.run(resolve, number, number + 1, 87)
+        assert not game.run(resolve, number, number, 187)
+    assert not game.run(resolve, 10334, 10334, 87)
     registered = game.get(find_service(game, b"mhgu::Stage", b"STG2") + 4)
-    actual = {n for n in (70, 71, 74) if game.run(registered, n)}
+    actual = {n for n in (70, 71, 74, 87) if game.run(registered, n)}
     assert actual == present, (actual, present, content_first, game.logs[-4:])
     assert 0x3D7E90 in game.trampolines, game.logs
     script, cache, answer = game.alloc(2304), game.alloc(4), game.alloc(4)
@@ -78,7 +81,7 @@ def check(args, maps, present, content_first, *, companion=None):
     for tier in TIERS:
         for allowed in (0, 1):
             game.put(cache, tier.source | allowed << 31)
-            for number, expected in ((tier.source, allowed), (tier.number, allowed and 74 in present)):
+            for number, expected in ((tier.source, allowed), (tier.number, allowed and 87 in present)):
                 game.put(answer, 255)
                 game.run(0x3D7E90, script, answer, number)
                 actual = game.cpu.mem_read(answer, 1)[0]
@@ -90,7 +93,7 @@ def check(args, maps, present, content_first, *, companion=None):
 if __name__ == "__main__":
     cli = replay_parser(__doc__, "native", "sdk", "maps")
     cli.add_argument("--former", type=Path, help="optional m70-only map plugin")
-    cli.add_argument("--standalone", action="store_true", help="the maps argument is the m74-only build")
+    cli.add_argument("--standalone", action="store_true", help="the maps argument is the m87-only build")
     cli.add_argument("--forest", type=Path, help="optional Great Forest m71 coexistence check")
     args = cli.parse_args()
     check_sdk_boundaries(args)
@@ -99,13 +102,13 @@ if __name__ == "__main__":
         if args.former:
             check(args, args.former, {70}, first)
         if args.standalone:
-            check(args, args.maps, {74}, first)
+            check(args, args.maps, {87}, first)
             if args.forest:
                 check(args, args.forest, {71}, first)
-                check(args, args.maps, {71, 74}, first, companion=args.forest)
-                check(args, args.forest, {71, 74}, first, companion=args.maps)
+                check(args, args.maps, {71, 87}, first, companion=args.forest)
+                check(args, args.forest, {71, 87}, first, companion=args.maps)
             if args.former:
-                check(args, args.maps, {70, 74}, first, companion=args.former)
-                check(args, args.former, {70, 74}, first, companion=args.maps)
+                check(args, args.maps, {70, 87}, first, companion=args.former)
+                check(args, args.former, {70, 87}, first, companion=args.maps)
         else:
-            check(args, args.maps, {70, 74}, first)
+            check(args, args.maps, {70, 87}, first)

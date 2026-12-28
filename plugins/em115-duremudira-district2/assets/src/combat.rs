@@ -8,6 +8,26 @@ use std::fmt::Write;
 #[allow(dead_code)]
 mod schedule;
 
+// No.55 G4 uses em167 SDT 57 for light contacts, 14 for ordinary
+// impacts and 34 for major beam hits. Keep the D2 shapes, channels,
+// ice, guard rules and source reactions. Adjust HDE power only once.
+fn balanced(strike: Attack, family: u16, row: u16) -> Attack {
+    const LIGHT: i16 = 20;
+    const IMPACT: i16 = 80;
+    const MAJOR: i16 = 300;
+    let bonus = match (family, row) {
+        (145, 15 | 24) => LIGHT - 30,
+        (145, 3 | 7 | 8 | 10..=12) | (132, 27) => IMPACT - 50,
+        (145, 9 | 17) => IMPACT - 70,
+        (145, 1) | (132, 4 | 9 | 39) | (62, 328) => MAJOR - 100,
+        (145, 25) => MAJOR - 250,
+        (132, 1) => MAJOR - 550,
+        (132, 2 | 20) => MAJOR - 500,
+        _ => 0,
+    };
+    strike.with_power_bonus(bonus)
+}
+
 pub fn combat(vita: &Vita<'_>, bindings: &mut String) -> Result<Combat> {
     // Vita 82583DB0, 28-byte parts. Never borrow a variant's break
     // thresholds just because its skeleton happens to match.
@@ -32,7 +52,7 @@ pub fn combat(vita: &Vita<'_>, bindings: &mut String) -> Result<Combat> {
     // placeholder, not a GU contact. Preserve the native elemental byte.
     let mut attacks = Vec::new();
     for row in (1..=12).chain(14..=18).chain(24..=28) {
-        let strike = Attack::sdt(format!("SDT_{row}"), row);
+        let strike = balanced(Attack::sdt(format!("SDT_{row}"), row), 145, row);
         attacks.push(match row {
             1 => strike.with_radius_scale(1.).directional_shell(),
             10 | 17 | 27 | 28 => strike.compact_body(),
@@ -50,7 +70,7 @@ pub fn combat(vita: &Vita<'_>, bindings: &mut String) -> Result<Combat> {
     // Keep the original directional capsule in the archive for comparison.
     // A second geometry lets the SDK update endpoints without reissuing a hit.
     attacks.push(
-        Attack::sdt("RAY_145", 1)
+        balanced(Attack::sdt("RAY_145", 1), 145, 1)
             .with_radius_scale(1.)
             .swept_shell(),
     );
@@ -74,7 +94,28 @@ pub fn combat(vita: &Vita<'_>, bindings: &mut String) -> Result<Combat> {
     );
     // Joint 126 has coincident endpoints; the SDK sweeps its radius-120
     // world sphere between the two animated endpoints without a second hit.
-    attacks.push(bank.strike("BEAM_62_328", 328).lasting(81));
+    attacks.push(balanced(bank.strike("BEAM_62_328", 328), 62, 328).lasting(81));
+
+    // 10E5861F places family 132:37 at the owner's current position.
+    // Keep both native records after the shipping 0..109 prefix. Their
+    // sphere stays at radius 100; the live initializer supplies scale 10.
+    for (bank, address) in [0x8272_12fc, 0x8272_1b20].into_iter().enumerate() {
+        let table = LegacyStrikes::read(vita, address, 0x82c7_85b8)?;
+        let source = vita.ptr(address)? + 37 * 40;
+        let sphere = vita.ptr(0x82c7_85b8 + 4)?;
+        ensure!(
+            attacks.len() == 110 + bank
+                && vita.ptr(source + 4)? == ((2 << 16) | 95)
+                && vita.ptr(source + 16)? == 1
+                && vita.ptr(source + 20)? == 0x10_0000
+                && vita.ptr(source + 24)? == 10
+                && vita.ptr(sphere)? == 127
+                && vita.ptr(sphere + 12)? == 100f32.to_bits(),
+            "unexpected family 132 thaw field {bank}"
+        );
+        // T0 creates and advances, T1 to T158 are active, T159 retires.
+        attacks.push(table.strike(format!("THAW_FIELD_{bank}"), 37).lasting(158));
+    }
     Ok(Combat {
         hitzones: [0, 0],
         area_priority: 3,
@@ -117,7 +158,7 @@ fn family132(vita: &Vita<'_>, attacks: &mut Vec<Attack>, out: &mut String) -> Re
         let first = attacks.len();
         for (phase, bank) in [normal, alternate].into_iter().enumerate() {
             let name = format!("COMMON_{row}_{ticks}_{phase}");
-            let strike = bank.strike(name, row).lasting(ticks - 1);
+            let strike = balanced(bank.strike(name, row), 132, row).lasting(ticks - 1);
             let strike = match row {
                 10..=14 | 17..=20 => strike.compact_body(),
                 9 => strike.swept_shell(),
@@ -126,7 +167,10 @@ fn family132(vita: &Vita<'_>, attacks: &mut Vec<Attack>, out: &mut String) -> Re
             // Only translate the reaction. Retain power and the native
             // guard mode for both aerial strikes and the area pulse.
             let strike = match row {
-                19 | 20 | 27 => strike.with_reaction(2),
+                // HD 1091C41B maps 120 to a throw. GU 3 can request a
+                // native 64:6/7 launch. HD 1091AEE2 rewrites 122 to 2.
+                19 => strike.with_gu_reaction(120, 3),
+                20 | 27 => strike.with_reaction(2),
                 _ => strike,
             };
             attacks.push(if (row, ticks, phase) == (10, 13, 0) {

@@ -15,19 +15,21 @@ from frontier_quest import build_arena_quests, emit, members, quest_messages
 from monster_port import actors
 from quest import CARDS, SPAWN, prepare_quests, require_host, titles
 
-NUMBER, MONSTER, MAP = 11010018, 115, 74
+NUMBER, MONSTER, MAP = 11010018, 115, 87
 NAME = "duremudira_district2.json"
 QUESTS = "table/quest/" + NAME
 ITEMS = "table/item/" + NAME
 LANGUAGES = {"chS", "chT", "eng", "fre", "ger", "ita", "spa"}
-BODY = (
+ORIGINAL_BODY = (
     (30728, 20), (30729, 30), (31465, 2), (31466, 1), (31467, 10),
     (31468, 20), (31469, 7), (31661, 5), (31662, 5),
 )
-REWARDS = (
-    (417, 5, 1), (416, 2, 35), (415, 2, 20), (419, 1, 20),
-    (444, 1, 9), (30728, 1, 6), (30729, 1, 9),
+BODY = (
+    (30728, 23), (30729, 27), (34893, 20), (31465, 3), (31466, 1), (31467, 6),
+    (31468, 8), (31469, 4), (31661, 4), (31662, 4),
 )
+REWARDS = ((417, 5, 2), (416, 2, 35), (415, 2, 25), (419, 1, 23), (444, 1, 15))
+DISTRICT = ((34893, 15, 2), (30728, 1, 46), (31466, 1, 1), (30729, 1, 51))
 ENTRY = {
     "quest_id": NUMBER, "category": "hub", "star": 14, "prowler": False,
     "group": [0, 0, 1], "unlock": {"kind": "mirror", "quest_id": 11408},
@@ -57,9 +59,9 @@ def verify_source(expanded):
     assert struct.unpack_from("<HH2xHB", data, row + 24) == (4, 450, 1, 0)
     assert struct.unpack_from("<H", data, row + 40 + 30)[0] & 0x8000
     at = u32(data, u32(data, 0x120) + 4 * 0x42B)
-    rolls = [struct.unpack_from("<HH", data, at + 4 * i) for i in range(len(BODY))]
-    assert tuple((item + 20000, weight) for weight, item in rolls) == BODY
-    assert u32(data, at + 4 * len(BODY)) == 0xffff
+    rolls = [struct.unpack_from("<HH", data, at + 4 * i) for i in range(len(ORIGINAL_BODY))]
+    assert tuple((item + 20000, weight) for weight, item in rolls) == ORIGINAL_BODY
+    assert u32(data, at + 4 * len(ORIGINAL_BODY)) == 0xffff
     print("PC em145: body index 1067, 9 drops, 4 carves, radius 450. Family icon source em132.")
 
 
@@ -90,36 +92,37 @@ def verify_quest(native, nx):
 
     ext = loose(rf"loc\quest\questData\questData_{NUMBER}", ".ext")
     assert len(ext) == 369 and u32(ext, 12) == NUMBER
-    assert (ext[16], ext[18], ext[20], ext[22], ext[23], ext[31], ext[48]) == (1, 14, 74, 50, 5, 1, 4)
+    assert (ext[16], ext[18], ext[20], ext[22], ext[23], ext[31], ext[48]) == (1, 14, 87, 50, 5, 1, 4)
     assert struct.unpack_from("<HH", ext, 32) == (MONSTER, 1)
     assert ext[40:46] == bytes(6) and ext[214:219] == bytes(5)
     assert u32(ext, 49) == 2900 and ext[53:85] == bytes(32)
     assert struct.unpack_from("<H", ext, 100)[0] == MONSTER and not any(ext[113:165])
-    assert ext[105:109] == bytes((30, 120, 127, 0))
+    assert ext[105:109] == bytes((30, 139, 126, 0))
     assert struct.unpack_from("<HB", ext, 109) == (100, 0)
     nan = read_once(nx / "loc/arc/resident.arc", r"enemy\resident\em_nando_tbl")
     assert nan[:4] == b"NAN\0" and len(nan) == 16 + 32 * u32(nan, 8)
-    for col, expected in enumerate((1., 12., .35)):
+    for col, expected in enumerate((1., 20.50, .40)):
         value, = struct.unpack_from("<f", nan, 16 + 32 * ext[105 + col] + 4 * col)
         assert math.isclose(value, expected, abs_tol=1e-6)
 
     qdl = loose(rf"loc\quest\questLink\questLink_{NUMBER}", ".qdl")
     assert len(qdl) == 308
     labels = [qdl[at:at + 16].split(b"\0")[0].decode() for at in range(12, len(qdl), 20)]
-    assert labels[:5] == ["b_m74em115_00"] + ["b_m00em000_00"] * 4
+    assert labels[:5] == ["b_m87em115_00"] + ["b_m00em000_00"] * 4
     assert labels[8:14] == ["rem_710018", "rem_810018", "rem_910018",
                             "rem_000000", "rem_000000", f"supp_{NUMBER}"]
     assert set(labels[:14]) <= {k.split("\\")[-1] for k in packed}
-    boss = packed[r"quest\boss\setEmMain\b_m74em115_00"]
+    boss = packed[r"quest\boss\setEmMain\b_m87em115_00"]
     assert struct.unpack_from("<I4x3f", boss, 12) == (1, -114., 10000., -257.)
     assert packed[rf"quest\supp\supp_{NUMBER}"] == struct.pack("<fI", 1., 1) + bytes(160)
     rem = {k.rsplit("\\", 1)[1]: data for k, data in packed.items() if k.startswith("quest\\rem\\")}
     assert set(rem) == set(labels[8:13])
-    assert all(rem[k] == struct.pack("<fI", 1., 1) + bytes(176) for k in labels[9:13])
-    lane = rem[labels[8]]
-    assert lane[8:10] == bytes((1, len(REWARDS))) and len(lane) == 184
-    assert tuple(struct.unpack_from("<HBB", lane, 24 + 4 * n) for n in range(lane[9])) == REWARDS
-    assert u32(lane, 24 + 4 * lane[9]) == 0xff000000 and sum(x[2] for x in REWARDS) == 100
+    assert all(rem[k] == struct.pack("<fI", 1., 1) + bytes(176) for k in labels[10:13])
+    for key, expected in zip(labels[8:10], (REWARDS, DISTRICT), strict=True):
+        lane = rem[key]
+        assert lane[8:10] == bytes((1, len(expected))) and len(lane) == 184
+        assert tuple(struct.unpack_from("<HBB", lane, 24 + 4 * n) for n in range(lane[9])) == expected
+        assert u32(lane, 24 + 4 * lane[9]) == 0xff000000 and sum(x[2] for x in expected) == 100
 
     assert CARDS.keys() == LANGUAGES
     for lang in sorted(LANGUAGES):
@@ -154,10 +157,10 @@ def verify_banks(native):
     for key in needed:
         psb = parts[key]
         assert len(psb) == 346 and psb[:4] == b"\x03\x01\x12\x14"
-        assert (psb[4], psb[5], psb[8], psb[14]) == (10, 0, 255, 255)
+        assert (psb[4], psb[5], psb[8], psb[14]) == (len(BODY) + 1, 0, 255, 255)
         for n, (item, chance) in enumerate(BODY):
-            assert struct.unpack_from("<BBH", psb, 26 + 4 * n) == (chance, 1, item)
-        assert psb[62:] == b"\xff\xff\0\0" * 71
+            assert struct.unpack_from("<BBH", psb, 26 + 4 * n) == (chance, 3 if item == 34893 else 1, item)
+        assert psb[26 + 4 * len(BODY):] == b"\xff\xff\0\0" * (80 - len(BODY))
 
 
 def main():
@@ -183,10 +186,10 @@ def main():
     provider = PLUGIN.parent / "em114-duremudira/materials.json"
     assert not (material_ids(provider.read_bytes()) & fossils)
     shared = {v["id"] for v in json.loads(provider.read_bytes())["items"] if not v.get("supply")}
-    assert {k for k, _ in BODY} - fossils == shared - {34893}
+    assert {k for k, _ in BODY} - fossils == shared
     gathering = json.loads((PLUGIN / "gathering.json").read_bytes())
     assert gathering == {"materials_from": ["em114-duremudira"], "body": {"count": 4, "items": [
-        {"item": item, "weight": w, "quantity": 1} for item, w in BODY
+        {"item": item, "weight": w, "quantity": 3 if item == 34893 else 1} for item, w in BODY
     ]}}
     assert sum(w for _, w in BODY) == 100
     config = json.loads((PLUGIN / "quest.json").read_bytes())
@@ -199,7 +202,7 @@ def main():
         assert json.loads(manifest)[0]["required_species"] == MONSTER
         require_host(native, nx, None)
         expected = verify_quest(native, nx)
-        print("District II: 11010018, m74, 11408 mirror, 50 minutes, five faints, spawn, 7 cards and 9 drops.")
+        print("District II: 11010018, m87, 11408 mirror, 50 minutes, five faints, spawn, 7 cards and 10 tower drops.")
     if args.native:
         assert verify_quest(args.native, nx) == expected
         assert (args.native / ITEMS).read_bytes() == local
@@ -212,10 +215,13 @@ def main():
             installed = [item["id"] for file in (args.native / "table/item").rglob("*.json")
                          for item in json.loads(file.read_bytes())["items"]]
             assert all(installed.count(item) == 1 for item, _ in BODY)
+            old = (args.native / "loc/quest/questData/questData_11010017.ext").read_bytes()
+            new = (args.native / f"loc/quest/questData/questData_{NUMBER}.ext").read_bytes()
+            assert old[105:109] == new[105:109] == bytes((30, 139, 126, 0))
             prior = json.loads((args.native / "table/quest/duremudira.json").read_bytes())
             assert [r["quest_id"] for r in prior] == [11010015, 11010016, 11010017]
         print("Packaged data match, including DTT, DTP, all five PSB banks and fossil IDs.")
-    print("Runtime defense retune 0.35 to 0.20 and live payouts require a separate game or ARM check.")
+    print("G4 NAN attack 20.50 and defense 0.40. Runtime HP debits and payouts require ARM or game checks.")
 
 
 if __name__ == "__main__":

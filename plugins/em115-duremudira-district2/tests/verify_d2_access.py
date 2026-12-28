@@ -1,4 +1,4 @@
-"""Load the two guardians and m74 in GU ARM, including incomplete installs."""
+"""Load the two guardians and m87 in GU ARM, including incomplete installs."""
 import gc
 import math
 import struct
@@ -26,9 +26,8 @@ QUESTS = [(row.number, row.source) for row in TIERS] + [(NUMBER, 11408)]
 
 
 def foreign_exposure(game, version):
-    # Four callbacks existed in the private V1 prototype. In both cases GU
-    # must keep this entry and must never interpret the adjacent sentinel
-    # as our new fifth callback. No fake gameplay events are supplied.
+    # All older service names and an incompatible occupant of the current
+    # name must remain untouched. The sentinel is not an attach callback.
     name = f"tenrou::ExposureV{version}".encode() + b"\0"
     text, dti, callbacks = game.alloc(len(name)), game.alloc(40), game.alloc(20)
     game.cpu.mem_write(text, name)
@@ -41,7 +40,15 @@ def foreign_exposure(game, version):
     return key, dti, callbacks
 
 
-def check(elf, files, native, order, *, legacy=False, foreign=0):
+def occupy(game, number):
+    stage = find_service(game, b"mhgu::Stage", b"STG2")
+    name, desc = game.alloc(32), game.alloc(64)
+    game.cpu.mem_write(name, f"Other stage {number}\0".encode())
+    game.cpu.mem_write(desc, struct.pack("<BBH9I", number, 3, 0, *([name] * 9)))
+    assert game.run(game.get(stage), desc) == 0
+
+
+def check(elf, files, native, order, *, legacy=False, foreign=0, older_actor=False, occupied=0):
     game = TenrouGame(elf)
     game.prepare({0x3D7E90})
     # The SDK may be the last module to initialize. Allow GU's queue drain
@@ -53,11 +60,11 @@ def check(elf, files, native, order, *, legacy=False, foreign=0):
         if table == "duremudira_district2":
             [row] = json.loads(manifest)
             assert row["quest_id"] == NUMBER and row["required_species"] == [115, 114]
-            assert row["required_map"] == 74 and row["unlock"] == {"kind": "mirror", "quest_id": 11408}
+            assert row["required_map"] == 87 and row["unlock"] == {"kind": "mirror", "quest_id": 11408}
         game.romfs["app:/nativeNX/" + name] = manifest
     for number, _ in QUESTS:
         ext = packaged_quest(native, number)
-        assert len(ext) == 369 and ext[20] == 74
+        assert len(ext) == 369 and ext[20] == 87
         game.romfs[f"app:/nativeNX/loc/quest/questData/questData_{number}.ext"] = ext
     if foreign:
         key, dti, callbacks = foreign_exposure(game, foreign)
@@ -65,13 +72,17 @@ def check(elf, files, native, order, *, legacy=False, foreign=0):
         game.io_mount = name == "sdk"
         boot(game, files[name], MODULES[name][1])
         game.io_mount = False
+        if occupied and name == "sdk":
+            occupy(game, occupied)
     if foreign:
         assert game.run(0x7AEF68, key) == dti and game.get(dti + 36) == callbacks
         assert game.get(dti + 32) == int.from_bytes(b"TEX1", "little")
         assert game.get(callbacks + 16) == 0xDEAD0000
-    attach = not legacy and foreign != 2
+    bundled = b"[tenrou-map] m87 ready" in files["host"].read_bytes()
+    active_host = "host" in order and not (occupied == 87 and bundled)
+    attach = not (legacy or older_actor) and foreign != 3
     for component, monster in (("host", 114), ("district", 115)):
-        eligible = component == "host" or ("host" in order and attach)
+        eligible = active_host and (component == "host" or attach)
         expected = int(component in order and "sdk" in order and eligible)
         lines = [line for _, line in game.logs if f"em{monster}_00 registered" in line]
         assert len(lines) == expected, (order, lines, game.logs[-6:])
@@ -80,26 +91,30 @@ def check(elf, files, native, order, *, legacy=False, foreign=0):
         print(order, "neither guardian registered before the GU SDK")
         return
     stage = game.get(find_service(game, b"mhgu::Stage", b"STG2") + 4)
-    assert game.run(stage, 74) == int("map" in order)
+    mapped = "map" in order or ("host" in order and bundled)
+    assert game.run(stage, 87) == int(mapped or occupied == 87)
+    assert game.run(stage, 74) == int(occupied == 74)
     assert not game.run(stage, 71)
-    if "host" in order:
+    if occupied == 87:
+        assert any("m87 conflict" in line for _, line in game.logs)
+    if active_host:
         query = game.get(find_service(game, b"tenrou::EncountersV1", b"TWR1"))
         for number, _ in QUESTS:
-            expected = (0 if legacy else 115) if number == NUMBER else 114
-            assert game.run(query, number, number, 74) == expected
-            for wrong_map in (71, 174):
+            expected = 0 if legacy else (115 if number == NUMBER else 114)
+            assert game.run(query, number, number, 87) == expected
+            for wrong_map in ((71, 187) if legacy else (71, 74, 174, 187)):
                 assert not game.run(query, number, number, wrong_map)
-            assert not game.run(query, number, 11408, 74)
-        assert not game.run(query, NUMBER, 11010017, 74)
-        assert not game.run(query, 11010017, NUMBER, 74)
-        assert not game.run(query, 11408, 11408, 74)
+            assert not game.run(query, number, 11408, 87)
+        assert not game.run(query, NUMBER, 11010017, 87)
+        assert not game.run(query, 11010017, NUMBER, 87)
+        assert not game.run(query, 11408, 11408, 87)
 
     assert 0x3D7E90 in game.trampolines
     script, cache, answer = game.alloc(2304), game.alloc(4), game.alloc(4)
     for offset, value in ((567, 1), (568, cache), (569, 1)):
         game.put(script + 4 * offset, value)
     for number, template in QUESTS:
-        present = ("host" in order and "map" in order and
+        present = (active_host and mapped and not legacy and
                    (number != NUMBER or ("district" in order and attach)))
         for allowed in (0, 1):
             game.put(cache, template | allowed << 31)
@@ -128,7 +143,7 @@ def rates(elf, files, native, romfs):
     status = game.get(actor + 5160)
     assert game.get(0x188AD90) == QUEST and game.get(QUEST + 224) == NUMBER
     desc = game.get(QUEST + 164)
-    assert desc and game.get(desc + 8) == NUMBER and game.cpu.mem_read(desc + 16, 1)[0] == 74
+    assert desc and game.get(desc + 8) == NUMBER and game.cpu.mem_read(desc + 16, 1)[0] == 87
     cpu, write = game.cpu, game.write
     game.put(0x1885B58, game.alloc(40100))
     write(actor + 5170, "B", 255)
@@ -149,22 +164,22 @@ def rates(elf, files, native, romfs):
 
     # A nearby rank, the other guardian, a stale EXT and a different NAN
     # index must all retain the corresponding native row.
-    refresh(12., .20)
+    refresh(20.5, .40)
     for address, fmt, value, expected in (
-        (actor + 46576, "H", 1, .35), (desc + 8, "I", 11010017, .35),
-        (desc + 16, "B", 71, .35), (desc + 44, "B", 3, .35),
-        (status + 926, "B", 126, .40), (status + 926, "B", 121, .50),
+        (actor + 46576, "H", 1, .40), (desc + 8, "I", 11010017, .40),
+        (desc + 16, "B", 71, .40), (desc + 44, "B", 3, .40),
+        (status + 926, "B", 127, .35), (status + 926, "B", 121, .50),
     ):
         original = bytes(cpu.mem_read(address, struct.calcsize("<" + fmt)))
         write(address, fmt, value)
-        refresh(12., expected)
+        refresh(20.5, expected)
         cpu.mem_write(address, original)
-        refresh(12., .20)
+        refresh(20.5, .40)
 
     for phase, slot, hp, attack, defense, paid in (
-        (0, 129, 30000, 12., .20, 20),
-        (1, 131, 20000, 18., .12, 12),
-        (2, 136, 10000, 20., .10, 10),
+        (0, 129, 30000, 20.5, .40, 40),
+        (1, 131, 20000, 20.5, .40, 40),
+        (2, 136, 10000, 20.5, .40, 40),
     ):
         write(status + 880, "I", hp)
         game.tick(actor, slot)
@@ -175,6 +190,12 @@ def rates(elf, files, native, romfs):
             for _ in range(4):
                 refresh(attack, defense)
         assert bytes(cpu.mem_read(data, len(nan) - 16)) == nan[16:]
+        # Native attack scaling remains multiplicative and non-compounding.
+        write(status + 912, "f", 1.25)
+        refresh(attack * 1.25, defense)
+        refresh(attack * 1.25, defense)
+        write(status + 912, "f", 1.)
+        refresh(attack, defense)
         write(status + 1092, "B", 1)
         before = game.get(status + 880)
         assert before == hp and game.half(status + 1160) == 0
@@ -194,38 +215,56 @@ def main():
     cli = replay_parser(__doc__, "native")
     cli.add_argument("--sdk", type=Path, default=SDK_NRO)
     cli.add_argument("--romfs", type=Path, help="Also replay phase rates and native HP debits")
-    cli.add_argument("--legacy-host", type=Path, help="Optional unmodified R13 plugin for mixed-host rejection")
+    cli.add_argument("--legacy-host", type=Path, help="Unmodified R13, R14 or R15 host")
+    cli.add_argument("--legacy-district", type=Path, help="Unmodified R15 district plugin")
+    cli.add_argument("--map-nro", type=Path, help="Optional independently built tower for idempotency tests")
     cli.add_argument("--suite", choices=("access", "flow", "rates", "all"), default="all")
     args = cli.parse_args()
     if args.suite == "rates" and not args.romfs:
         cli.error("--suite rates requires --romfs")
     files = {role: args.native / "plugins" / name if name else args.sdk
              for role, (name, _) in MODULES.items()}
+    if args.map_nro:
+        files["map"] = args.map_nro
+    bundled = b"[tenrou-map] m87 ready" in files["host"].read_bytes()
+    if not files["map"].exists() and bundled:
+        files.pop("map")
     for role, path in files.items():
         print(role, sha256(path.read_bytes()).hexdigest(), flush=True)
     if args.suite in ("access", "all"):
         elf = args.elf.read_bytes()
-        plugins = ("host", "district", "map")
+        plugins = tuple(k for k in MODULES if k != "sdk" and k in files)
         check(elf, files, args.native, plugins)
         check(elf, files, args.native, ("sdk",))
-        for absent in (None, "host", "district", "map"):
+        for absent in (None, *plugins):
             roster = ("sdk", *(mod for mod in plugins if mod != absent))
             for order in (roster, roster[::-1]):
                 check(elf, files, args.native, order)
                 gc.collect()
-        for version in (1, 2):
-            for order in (("sdk", "host", "district", "map"), ("map", "district", "host", "sdk")):
+        roster = ("sdk", *plugins)
+        for version in (1, 2, 3):
+            for order in (roster, roster[::-1]):
                 check(elf, files, args.native, order, foreign=version)
                 gc.collect()
-        print("The earlier four-entry service is never called as the five-entry ABI")
+        if bundled:
+            for old in (74, 87):
+                check(elf, files, args.native, ("sdk", "host", "district"), occupied=old)
+                gc.collect()
         if args.legacy_host:
-            digest = sha256(args.legacy_host.read_bytes()).hexdigest()
-            assert digest == "5b50308b92c7e07efb90c187023c950029b3bd63894f3ce7acb9d0ea62ceff8c"
+            host = args.legacy_host.read_bytes()
+            assert b"[em114-ai]" in host and b"[tenrou-map] m87" not in host
             prior = {**files, "host": args.legacy_host}
-            for order in (("host", "district", "map", "sdk"), ("sdk", "map", "district", "host")):
+            for order in (("host", "district", "sdk"), ("sdk", "district", "host")):
                 check(elf, prior, args.native, order, legacy=True)
                 gc.collect()
-            print("R13 legacy host keeps all three No.55 quests, District II stays locked", digest)
+            print("Old m74 host cannot open the new m87 quests")
+        if args.legacy_district:
+            assert b"mode=district2 build=12.0.1" in args.legacy_district.read_bytes()
+            prior = {**files, "district": args.legacy_district}
+            for order in (roster, roster[::-1]):
+                check(elf, prior, args.native, order, older_actor=True)
+                gc.collect()
+            print("R15 district remains locked, No.55 is unaffected")
     if args.suite in ("flow", "all"):
         args.plugin = files["host"]
         args.battle_ball = None

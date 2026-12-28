@@ -60,7 +60,7 @@ fn source_and_destination_word_order() {
 
 #[test]
 fn all_ai_slots_and_target_encodings_round_trip() {
-    for slot in brain::IDLE..=brain::ICE_OPTIONAL {
+    for slot in brain::IDLE..=brain::capture::MISS {
         for target in [None, Some(0), Some(1), Some(2), Some(3)] {
             let f = Frame {
                 target,
@@ -71,7 +71,12 @@ fn all_ai_slots_and_target_encodings_round_trip() {
             let (word, _) = tx.send(f, true, None).unwrap();
             assert_eq!(rx.accept(0, slot, true, word, |s| s == f), Some((f, None)));
             assert!(rx.accept(0, slot, true, word, |_| true).is_none());
-            let p = wire::paired(slot).then_some(altitude(302.5));
+            let elapsed = if brain::capture::timed(slot) {
+                8204.5
+            } else {
+                302.5
+            };
+            let p = wire::paired(slot).then_some(altitude(elapsed));
             let (word, extra) = tx.send(f, false, p).unwrap();
             let mut result = rx.accept(0, slot, false, word, |s| s == f);
             if let Some(other) = extra {
@@ -88,7 +93,7 @@ fn malformed_header_and_failed_brain_do_not_consume_the_action() {
     let mut tx = Sender::default();
     let mut rx = Receiver::default();
     assert!(tx.send(frame(127), true, None).is_none());
-    assert!(tx.send(frame(244), true, None).is_none());
+    assert!(tx.send(frame(255), true, None).is_none());
     let good = entry(&mut tx, 129);
     for delta in [
         1,
@@ -323,5 +328,26 @@ fn only_forward_visible_intervals_can_present_missing_cues() {
         for invalid in [-1., f32::NAN, f32::INFINITY] {
             assert!(!after.crosses_time(invalid, true));
         }
+    }
+}
+
+#[test]
+fn rejected_attempt_clock_does_not_consume_the_pair() {
+    let mut tx = Sender::default();
+    let mut rx = Receiver::default();
+    for slot in [244, 247, 249, 251, 254] {
+        assert!(
+            rx.accept(1, slot, true, entry(&mut tx, slot), valid)
+                .is_some()
+        );
+        assert!(tx.send(frame(slot), false, Some(altitude(1024.))).is_none());
+        let (head, pose) = sample(&mut tx, slot, 8212.25);
+        let mut wrong = pose;
+        wrong[2] = (wrong[2] & 0xffff0000) | (1024 * 4);
+        assert!(rx.accept(1, slot, false, head, valid).is_none());
+        assert!(rx.accept(1, slot, false, wrong, valid).is_none());
+        let (_, accepted) = rx.accept(1, slot, false, pose, valid).unwrap();
+        assert_eq!(accepted, Some(altitude(8212.25)));
+        assert!(rx.accept(1, slot, false, pose, valid).is_none());
     }
 }
