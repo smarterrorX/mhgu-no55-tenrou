@@ -4,15 +4,21 @@
 
 ## 核对与检出
 
-用已有的上游仓库执行以下命令，先在临时 Git 索引和对象目录重建整棵树并与 [source.json](source.json) 比较。脚本不联网，需在本地先备好指定上游提交。路径按实际位置提供。
+在本维护仓库根目录执行。把 `$upstream` 设为已有上游仓库的绝对路径，`$fresh` 设为尚不存在的新工作树绝对路径。需在本地先备好指定上游提交。第一步使用临时 Git 索引和对象目录重建整棵树，与 [source.json](source.json) 比较。Windows 检出和应用补丁时使用相同的换行符设置，避免索引校验失败。
 
 ~~~powershell
 python -B maintenance/r19/replay.py $upstream
+if ($LASTEXITCODE) { throw '源码校验失败' }
 $patch = (Resolve-Path maintenance/r19/guardian.patch).Path
 $record = Get-Content maintenance/r19/source.json -Raw | ConvertFrom-Json
-git -C $upstream worktree add --detach $fresh $record.base
+if (Test-Path -LiteralPath $fresh) { throw '请选择未占用的路径' }
+git -C $upstream -c core.autocrlf=false worktree add --detach $fresh $record.base
+if ($LASTEXITCODE) { throw '新工作树创建失败' }
 git -C $fresh -c core.autocrlf=false apply --index --whitespace=nowarn $patch
-git -C $fresh write-tree
+if ($LASTEXITCODE) { throw '补丁未应用' }
+$tree = git -C $fresh -c core.autocrlf=false write-tree
+if ($LASTEXITCODE -or $tree -ne $record.tree) { throw '源码树与发布记录不一致' }
+Write-Output $tree
 ~~~
 
 最后输出应为 `e2a8d8266f37a9d4ac271c39decad4920b48a9cc`。使用新的空目录作为 `$fresh`，按还原后仓库内的开发指引、两个插件 README 和资源说明准备本地依赖。玩家宿主构建时设置 `TENROU_BUNDLE=1` 和 `DUREMUDIRA_GEAR=1`。仅安装这次更新时保留 R18.2 原有的同版装备索引。此增量不单独提供它的重建流程。
