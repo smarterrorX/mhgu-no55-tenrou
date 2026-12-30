@@ -16,6 +16,7 @@
 !/maintenance/*.py
 !/maintenance/equipment/stage_equipment.pyw
 !/maintenance/equipment/startup_gate.c
+!/maintenance/r19/guardian.patch
 !*.rs
 !*.md
 !*.toml
