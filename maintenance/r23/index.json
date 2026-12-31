@@ -1,0 +1,12 @@
+{
+  "XR": {
+    "before": "ab9842b073fec644d7255f38a55584fc319e554a6d8e5c3cc289956d19e795a7",
+    "after": "da6cc16e59548d1465b7420c9c50ebe033763224c06def28a239dfb1be96a99a",
+    "quest_index": "f00dcbcf6ae6a3cb0c459dbfcdb46882a982330f3369760c7cce0132d13a8d01"
+  },
+  "Standard": {
+    "before": "e598100c22e620183faa60e0a6090ed6051b5cbcd342d68954f3c06b869398d5",
+    "after": "277e25842d4f5b36be1b8f68799a6b893ed09f0cb807c733c84939b2c18fff48",
+    "quest_index": "5b01b747c78fecc08a1b6329609d24f15d88656f0d4ee412cbe2f97056d4d859"
+  }
+}
