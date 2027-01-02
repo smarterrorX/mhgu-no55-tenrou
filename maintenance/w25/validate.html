@@ -1,0 +1,134 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';script-src 'unsafe-inline'; connect-src 'none';form-action 'none';base-uri 'none'">
+<title>天廊双番人 · 整包与配套核对</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f1e7;color:#1d3538;font:16px/1.68 "Microsoft YaHei",sans-serif}
+header{background:#142b33;border-top:5px solid #ba9057;color:#fff8eb}main,.head{margin:auto;width:min(94%,1000px)}.head{padding:25px 0 29px}
+h1,h2{font:clamp(25px,4vw,36px)/1.3 STZhongsong,SimSun,serif;margin:6px 0 11px}h2{font-size:22px}b{font-weight:600}p{margin:6px 0}small{color:#516b6c}.head small{color:#e5cc9a;letter-spacing:.14em}.head p{color:#cbdcdb;font-size:14px}
+section{padding:22px 0;border-bottom:1px solid #bac8bf}.row,.result{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.num{font:15px Consolas,monospace;letter-spacing:.08em;color:#966436;margin-right:12px}input{position:absolute;width:1px;height:1px;opacity:0}label,button{background:#14595c;color:white;border:1px solid #14595c;cursor:pointer;font:inherit;padding:8px 17px;border-radius:4px}
+label:hover,button:hover{background:#207376;color:white}input:focus-visible+label{outline:3px solid #bb7932;outline-offset:2px}
+input:disabled+label{opacity:.5}button{background:none;color:#14595c;font-size:14px}
+.result{padding:14px 17px;margin:14px 0 0;background:#e7e4db;border-left:4px solid #afb7a8;justify-content:flex-start;overflow-wrap:anywhere;white-space:pre-wrap}
+.good{color:#084b43;background:#e1eee1;border-color:#358769}.bad{color:#802f22;background:#f6e6d8;border-color:#ab492d}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:15px 0}article{background:#fffdf7;padding:16px 19px;border-top:3px solid #b79758}code{font:13px/1.6 Consolas,monospace;display:block;overflow-wrap:anywhere;color:#34575b}
+ul{margin:9px 0 12px;padding-left:23px}li{word-break:break-word}.head em{color:#e1c190;font-style:normal}#both:empty{display:none}footer{padding:24px 0 35px}summary{cursor:pointer;line-height:2.4}progress{width:100%;accent-color:#136258}
+@media(max-width:650px){.pair{grid-template-columns:1fr}body{font-size:14px}h2{font-size:20px}.head{padding:18px 0}section{padding:17px 0}}
+</style></head><body><header><div class="head"><small>天廊双番人　 /　 W25　 /　 21C 游戏内容</small><h1>整包与配套核对</h1><p>用浏览器在本地核对。<em>不上传、不写入、不运行模组。</em> 可只选安装包，也可以检查安装后的目录。</p></div></header>
+<main>
+<section><div class="row"><h2><span class="num">01</span>完整压缩包</h2><div><input type="file" id="zip" accept=".zip"><label for="zip">选择 Full.zip</label></div></div>
+<p>已有 XR 爆速斧或相关进度时选 XR。全队不用 XR 爆速斧才选 Standard。两个版本只装一份。</p>
+<div id="z" class="result" aria-live="polite">等待选择 W25 压缩包。</div></section>
+<section><div class="row"><h2><span class="num">02</span>实际安装目录</h2>
+<div><input type="file" id="mods" webkitdirectory multiple><label for="mods">选择 mods 目录</label></div></div>
+<p>选择游戏根目录下的 mods 可核对番人文件、剑王配套与加载表。只选 22-em114-duremudira 时仅检查番人内容。</p>
+<small>浏览器可能显示“上传文件夹”，这是本地文件选择提示。页面禁止联网，只读取比对所需文件。</small>
+<progress id="progress" hidden max="169" value="0"></progress>
+<div id="m" class="result" aria-live="polite">等待选择。无需选存档或游戏根目录。</div><div id="stack" hidden></div>
+<div id="both" class="result"></div><ul id="issues"></ul>
+</section>
+<section><div class="row"><h2><span class="num">03</span>入房前核对</h2><button id="clear">清空本页结果</button></div>
+<ul><li>同房统一版别、地图与整套控制器。只对照版本号或文件名无法排除混装。</li>
+<li>先备份存档、附档和原番人目录。退出游戏后移出旧番人目录，再解压完整包。回退时整目录换回。</li>
+<li>如果同时启用 Adam 与剑王武器，检查 1-frontier-weapons 是否在 Adam 之后。勿在 mods 里留下启用的备份。</li></ul>
+<details><summary>查看 W25 两版完整包的 SHA-256</summary><div id="hashes" class="pair"></div></details>
+</section>
+<footer><small>只读文件核对，不验证游戏内登记、账号、任务进度、伤害或联机。新版本摘要未知时，请先核对实际版本和加载日志。</small></footer>
+</main><script>
+'use strict';
+const pack=__PACK__,pins=__PINS__,MOD='22-em114-duremudira',INDEX='romfs/nativeNX/plugins/quest_index.nro',el=id=>document.getElementById(id);
+let zipEd=null,modEd=null;
+const show=(id,msg,state='')=>{let v=el(id);v.textContent=msg;v.className='result '+state;v.hidden=false};
+function issue(msg){let a=document.createElement('li');a.textContent=msg;el('issues').append(a)}
+async function sum(f){let bytes=await f.arrayBuffer();return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')}
+function lock(v){for(let n of ['zip','mods','clear'])el(n).disabled=v}
+function compare(){el('both').textContent='';if(modEd&&zipEd)show('both',modEd===zipEd?'选中的安装包与番人目录版别一致。':'两个版别不符。请确认团队所用版本，不要只替换任务索引。',modEd===zipEd?'good':'bad')}
+function guess(sha,field){return Object.keys(pack).find(k=>(field?pack[k].targets[field]:pack[k].sha256)===sha)}
+async function checkZip(f){
+ zipEd=null;show('z','正在计算完整压缩包摘要…');
+ if(!Object.values(pack).some(x=>x.bytes===f.size)){show('z','文件大小不符。请检查是否下载完整或选错版本。','bad');return}
+ const hash=await sum(f);zipEd=guess(hash);
+ show('z',zipEd?zipEd+' 完整包一致　·　'+pack[zipEd].file:'摘要不符，未识别为本套件的完整包。',zipEd?'good':'bad')
+}
+async function checkMods(files){
+ modEd=null;el('issues').replaceChildren();el('stack').hidden=true;show('m','正在核对文件…');
+ const tree=new Map();const base=files[0].webkitRelativePath.split('/')[0];const limited=base===MOD;
+ for(let f of files){
+  let rel=f.webkitRelativePath.split('/').slice(1).join('/');if(limited)rel=MOD+'/'+rel;
+  if(tree.has(rel))throw Error('存在重复文件名，请一次选择一个目录。');tree.set(rel,f)
+ }
+ const first=MOD+'/';if(!tree.has(first+INDEX)){show('m','未找到番人任务索引。检查是否选错目录、重复嵌套了 mods 或缺少文件。','bad');return}
+ const id=guess(await sum(tree.get(first+INDEX)),INDEX);
+ if(!id){show('m','现有任务索引与 W25 两版均不一致，不能据此认定版别。','bad');return}
+ const target=pack[id].targets,labels=Object.keys(target);let pass=0,extra=0,old=false;
+ const prog=el('progress');prog.hidden=false;prog.max=labels.length;prog.value=0;
+ for(let k of labels){
+  const f=tree.get(first+k);if(!f)issue('缺少 '+k);
+  else if(f.size>134217728)issue('大小异常 '+k);
+  else{let h=await sum(f);if(h===target[k])pass++;else if(k==='No55.md'&&h===pack[id].priorGuide){old=true;pass++}else issue('内容不同 '+k)}
+  prog.value++
+ }
+ for(let k of tree.keys())if(k.startsWith(first)&&!Object.hasOwn(target,k.slice(first.length))){issue('额外文件 '+k);extra++}
+ const ok=pass===labels.length&&extra===0;modEd=ok?id:null;
+ show('m',id+'　·　'+pass+' / '+labels.length+' 项符合　·　'+extra+' 项额外文件。'+(ok?(old?' 原 21C 说明，游戏内容一致，无需重装。':' W25 文件核对通过。'):' 请先核对下方列表。'),ok?'good':'bad');
+ if(limited){show('stack','只选择了番人目录，未核对其他模组和加载表。');return}
+ let suites=[true,true],problems=0,listed=null;const active=new Set();const policy=new Map();
+ const warn=s=>{problems++;issue(s)};
+ if(tree.has('load_order.txt')){
+  const f=tree.get('load_order.txt');if(f.size>1048576)throw Error('加载表大小异常。');
+  const raw=await f.arrayBuffer();let order;
+  try{order=new TextDecoder('utf-8',{fatal:true}).decode(raw)}catch(e){order=new TextDecoder('gb18030').decode(raw)}
+  listed=order.split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!x.startsWith('#'));
+  const off=new Set([...order.matchAll(/^\s*#\s*off:\s*(.+)$/gmi)].map(m=>m[1].trim()));
+  const folders=new Set([...tree.keys()].filter(x=>x.includes('/')).map(x=>x.split('/')[0]));
+  for(const layer of listed){active.add(layer);if(off.has(layer))warn('同时列出启用和停用 '+layer)}
+  for(const layer of folders){
+   if(!active.has(layer)&&!off.has(layer)&&[...tree.keys()].some(x=>x.startsWith(layer+'/romfs/'))){
+    active.add(layer);warn('未列出的模组可能在末尾加载 '+layer)
+   }
+  }
+  for(const layer of active)policy.set(layer,policy.size);
+  const deps=['0-mhgu-sdk','equipment-newtype','1-frontier-weapons','2-frontier-monsters','3-frontier-maps'];if(id==='XR')deps.push('4-xr-weapons');
+  for(const k of deps.concat(MOD)){
+   if(listed.indexOf(k)<0)warn('加载表未明确列出 '+k);
+   else if(listed.indexOf(k)!==listed.lastIndexOf(k))warn('加载表重复 '+k);
+   else if(k!==MOD&&listed.indexOf(k)>listed.indexOf(MOD))warn('番人前置顺序待核 '+k);
+   if(!Array.from(tree.keys()).some(p=>p.startsWith(k+'/')))warn('未找到前置目录 '+k)
+  }
+  for(let x of listed)if(x.startsWith('Adam-')&&listed.indexOf(x)>listed.indexOf('1-frontier-weapons'))warn('Adam 位于剑王武器之后，检查同名控制器覆盖。')
+ }else warn('未找到 load_order.txt，无法核对加载顺序。');
+ for(let [key,known] of Object.entries(pins)){
+  if(id==='Standard'&&key.startsWith('4-xr-weapons/'))continue;
+  if(key.startsWith('8-er-weapons/')&&!active.has('8-er-weapons'))continue;
+  const f=tree.get(key);
+  if(!f||f.size>134217728){suites=[false,false];warn('未能核对 '+key);continue}
+  const hash=await sum(f);suites=suites.map((ok,i)=>ok&&known[i]===hash);
+  if(!known.includes(hash))warn('非本次已记录版本 '+key)
+ }
+ // Enumerate all providers of a target path or controller basename, including late layers.
+ const protectedPaths=new Map(),protectedNames=new Map();
+ const add=(rel,layer)=>{const path=rel.toLowerCase();protectedPaths.set(path,layer);
+  if(path.endsWith('.nro'))protectedNames.set(path.split('/').pop(),layer)};
+ for(const rel of labels)if(rel.startsWith('romfs/'))add(rel,MOD);
+ for(const path of Object.keys(pins)){const layer=path.split('/')[0];if(active.has(layer))add(path.slice(layer.length+1),layer)}
+ const reports=new Map();
+ for(const path of tree.keys()){
+  let cut=path.indexOf('/');if(cut<0)continue;
+  const layer=path.slice(0,cut);if(!active.has(layer))continue;
+  const rel=path.slice(cut+1).toLowerCase(),name=rel.split('/').pop();
+  const owner=protectedPaths.get(rel)||protectedNames.get(name);
+  if(!owner||owner===layer||!policy.has(owner))continue;
+  const late=policy.get(layer)>policy.get(owner);
+  if(!late&&protectedPaths.has(rel))continue;
+  const msg=late?layer+' 排在 '+owner+' 之后，存在覆盖风险':layer+' 另有与 '+owner+' 同名的控制器';
+  if(!reports.has(msg))reports.set(msg,[]);reports.get(msg).push(name);
+ }
+ for(const [msg,files] of reports)warn(msg+'（'+files.length+' 项，含 '+files.slice(0,3).join('、')+'）');
+ const row=suites[0]?'F4C07B74':suites[1]?'3F78C2BA':null;
+ if(!row&&!problems)warn('发现不同套的剑王组件同时存在。')
+ show('stack',(row?'匹配已测配套 '+row:'未匹配完整配套')+'　·　'+problems+' 条待查。只核对清单中指定的文件及顺序。',!problems&&row?'good':'bad')
+}
+for(const k of ['zip','mods'])el(k).onchange=async e=>{let files=Array.from(e.target.files);if(!files.length)return;lock(true);try{if(!window.crypto?.subtle)throw Error('请将页面保存在本机，用新版浏览器打开。');if(k==='zip')await checkZip(files[0]);else await checkMods(files)}catch(err){show(k==='zip'?'z':'m',err.message,'bad');if(k==='zip')zipEd=null;else modEd=null}finally{el('progress').hidden=true;lock(false);compare();e.target.value=''}};
+for(const [k,rec]of Object.entries(pack)){let a=document.createElement('article');a.append(k);let c=document.createElement('code');c.textContent=rec.sha256;a.append(c);el('hashes').append(a)}
+el('clear').onclick=()=>location.reload();
+</script></body></html>

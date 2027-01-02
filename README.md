@@ -1,5 +1,7 @@
 # 天廊双番人 · 第二区与极傲皇冰龙
 
+[W25 长期维护整包核对与离线自检](maintenance/w25/README.md) · 21C 游戏内容，原有武器外观保留。
+
 [W24 设计前实机复核与本地检查工具](maintenance/w24/README.md) · 本次仅修订制作流程，现有发行外观不变。
 
 **[R23-LTS 工房与双番人 · 当前源码增量](maintenance/r23/README.md)**
