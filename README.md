@@ -1,5 +1,7 @@
 # 天廊双番人 · 第二区与极傲皇冰龙
 
+**[W26 长期维护版 · 六封委托与皇冰龙正名](maintenance/w26/README.md)** · [委托全文](maintenance/w26/六封委托.md) · [XR 与 Standard 完整包摘要](maintenance/w26/release.json)
+
 [W25 长期维护整包核对与离线自检](maintenance/w25/README.md) · 21C 游戏内容，原有武器外观保留。
 
 [W24 设计前实机复核与本地检查工具](maintenance/w24/README.md) · 本次仅修订制作流程，现有发行外观不变。

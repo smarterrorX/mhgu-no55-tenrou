@@ -18,6 +18,7 @@
 !/maintenance/equipment/startup_gate.c
 !/maintenance/r19/guardian.patch
 !/maintenance/r23/guardian.patch
+!/maintenance/w26/six-quests.patch
 !/maintenance/w25/validate.html
 !*.rs
 !*.md

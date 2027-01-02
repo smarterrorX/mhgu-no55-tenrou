@@ -1,0 +1,1064 @@
+diff --git a/plugins/em114-duremudira/PLAY.md b/plugins/em114-duremudira/PLAY.md
+index 9eaa20f3d771d447becfd5273b853134edbf5c23..45e1301b1b8d81c0515f7169c93158e52acdbfb7 100644
+--- a/plugins/em114-duremudira/PLAY.md
++++ b/plugins/em114-duremudira/PLAY.md
+@@ -19,7 +19,7 @@ R16 把天廊迁到 87 号地图，为其他模组留出 71 和 74。请全队
+ 
+ “极傲的侵灭”每层给怪物当前承伤倍率加 0.06，最多五层，合计加 0.30，可以超过 1.0。成功的直接命中结算后才加层，下一击起受益。每只怪共享 5 秒间隔，每连续 10 秒无人直接命中减一层。
+ 
+-**极傲皇冰龙 No.55 与第二区冰皇龙 No.53　｜　联机试用　｜　GU 1.4**
++**极傲皇冰龙 No.55 与第二区皇冰龙 No.53　｜　联机试用　｜　GU 1.4**
+ 
+ ## 第一次从共享目录换到独立目录
+ 
+@@ -31,15 +31,15 @@ R16 把天廊迁到 87 号地图，为其他模组留出 71 和 74。请全队
+ 
+ **从 R15 或更早版本升级不能只合并覆盖文件。** 本次退役原独立地图插件及 27 个旧地图文件。用工具安装过的请先运行配套 R16 迁移工具。手动安装且从未使用迁移器的，可以备份后把自己的旧 `22-em114-duremudira` 移出 mods，再装新版。其他模组的 71 和 74 号资源均应保留。
+ 
+-## 天廊第二区 · 冰皇龙
++## 天廊第二区 · 皇冰龙
+ 
+ | 难度 | 任务名 | 委托人 | 任务号 | 解锁参照 | 攻击倍率 | 防御率 | 契约金 |
+ | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+-| 集会所下位 ★3 | 神之左腕，生死之门番 | 天廊联合调查团 | 11010019 | 10334 | 6.10 | 0.78 | 1,200 z |
+-| 集会所上位 ★7 | 神之右腕，千年不凋之花 | 古龙观测所 | 11010020 | 10701 | 12.00 | 0.62 | 1,600 z |
+-| 猎人酒场 G ★4 | 受赐永生者，长眠于神前 | 王立书士队 | 11010018 | 11408 | 20.50 | 0.50 | 2,900 z |
++| 集会所下位 ★3 | 神之左腕，天廊之门番 | 胡子结冰的矿工 | 11010019 | 10334 | 6.10 | 0.78 | 1,200 z |
++| 集会所上位 ★7 | 神之右腕，未竟的墓志 | 世袭的守墓人 | 11010020 | 10701 | 12.00 | 0.62 | 1,600 z |
++| 猎人酒场 G ★4 | 受赐永生者，长眠于神前 | 王立书士队的译员 | 11010018 | 11408 | 20.50 | 0.50 | 2,900 z |
+ 
+-旧 G 位「紧急讨伐委托・第二区」沿用原编号。三档各自跟随对应原版委托解锁，不需要按剧情顺序通关。每档基础体力 30,000，跟随房主的体力倍率。限时 50 分钟，五次力尽，猫饭保险按 GU 处理。主目标为讨伐一头冰皇龙，第二页显示「冰皇龙（第二区）」。
++旧 G 位「紧急讨伐委托・第二区」沿用原编号。三档各自跟随对应原版委托解锁，不需要按剧情顺序通关。每档基础体力 30,000，跟随房主的体力倍率。限时 50 分钟，五次力尽，猫饭保险按 GU 处理。主目标为讨伐一头皇冰龙，第二页显示「皇冰龙（第二区）」。
+ 
+ 同一难度下，雷番和冰番共用攻击倍率与防御率。冰番仍只有默认模式，保留冰伤、绝冻、坏毒、固有动作和独立的化石剥取及结算。每人可从门前蓝箱领取五瓶特效药，未用完的会在离场时收回。
+ 
+@@ -193,9 +193,9 @@ R16 把天廊迁到 87 号地图，为其他模组留出 71 和 74。请全队
+ 
+ | 受理地点 | 任务 | 委托人 | 攻击倍率 | 最终防御率 |
+ | --- | --- | --- | ---: | ---: |
+-| 集会所下位 ★3 | 于世界尽头仰望天穹 | 边境联合调查队 | 6.10 | 0.78 |
+-| 集会所上位 ★7 | 慈悲与严厉的摇篮曲 | 龙历院古代文明研究班 | 12.00 | 0.62 |
+-| 猎人酒场 G ★4 | 轰鸣于忘却彼方的致死之雷 | 天廊守灯一族 | 20.50 | 0.50 |
++| 集会所下位 ★3 | 于世界尽头仰望天穹 | 靠星星领航的船员 | 6.10 | 0.78 |
++| 集会所上位 ★7 | 铸成刀剑的晚钟 | 铸钟师的后人 | 12.00 | 0.62 |
++| 猎人酒场 G ★4 | 轰鸣于忘却彼方的致死雷光 | 身着纯白祭服的巫女末裔 | 20.50 | 0.50 |
+ 
+ 三档基础体力均为 **30,000**，跟随房主的任务体力倍率。1.1 倍为 33,000，2 倍为 60,000。若数值不符，请先检查单独任务倍率。防御率越低，雷番承受的伤害越少。三档在 GU 原生任务表的基础上由插件调整，表中列出未发动武器效果时的倍率。连续命中和大招都可能致命。
+ 
+diff --git a/plugins/em114-duremudira/README.md b/plugins/em114-duremudira/README.md
+index 514e0df76a4a4f4494a41468ddd9d89b3597cdd1..7dfe264aa10e8140a7f73610d11b48907c9facaf 100644
+--- a/plugins/em114-duremudira/README.md
++++ b/plugins/em114-duremudira/README.md
+@@ -6,7 +6,7 @@
+ 
+ ### R23.5　天廊默示录
+ 
+-[六封委托书](docs/thirteenth-lamp.md)以守门古龙、冰封的花与旧祷文写第二区，以十二盏灯、古老童谣与送行祷词写极傲。六档可独立阅读，保留原有解锁与战斗规则。新武器按[工房说明](docs/weapons.md)定名，保留原 ID 与路线。
++[六封委托书](docs/thirteenth-lamp.md)由矿工、守墓人、译员、船员、铸钟师的后人和巫女末裔分别讲述。六档可独立阅读，保留原有解锁与战斗规则。新武器按[工房说明](docs/weapons.md)定名，保留原 ID 与路线。
+ 
+ ### R23-LTS　双番人工房
+ 
+@@ -45,7 +45,7 @@ R17.5 在番人武器的[补毒路径](docs/weapons.md#怪奇与狮子奋迅)补
+ 
+ 11.9 调整控怪端离开时的见证时钟、交接后直击识别及同房楼梯检查。请全队更新至相同版本。坏毒烟雾在退场时释放，无目标回位不开放爪击和落地攻击。11.8 增加激光的逐人防御强化检查，调整加强模式的远程选人，修复盾斧猎人辿异吼震的受击动作。高空入场、双属性与楼梯校验继续由本插件处理。玩家版附带试玩说明。见[回放和联机验收](docs/validation.md)与[天廊工房](docs/weapons.md)。
+ 
+-本插件移植 MHF-Z 的「極み傲るドゥレムディラ」。到集会所下位 ★3 接「于世界尽头仰望天穹」、上位 ★7 接「慈悲与严厉的摇篮曲」，或到猎人酒场 G ★4 接「轰鸣于忘却彼方的致死之雷」，从任务板左侧的出发点进入天廊。沿初始朝向直走，直接穿过大门。限时 50 分钟讨伐，击杀后经对面大门到楼梯，全员到齐加速结算。三档分别随原版 `10334`、`10701`、`11408` 解锁。三档契约金依次为 1,200、1,600、2,900 z。全队累计五次力尽失败，猫饭保险沿用 GU。每人一次成功结算至多得到 4 种番人料和 5 种 GU 通用料，包含鬼冻铁与对应龙骨保底。本体基础剥取四次。
++本插件移植 MHF-Z 的「極み傲るドゥレムディラ」。到集会所下位 ★3 接「于世界尽头仰望天穹」、上位 ★7 接「铸成刀剑的晚钟」，或到猎人酒场 G ★4 接「轰鸣于忘却彼方的致死雷光」，从任务板左侧的出发点进入天廊。沿初始朝向直走，直接穿过大门。限时 50 分钟讨伐，击杀后经对面大门到楼梯，全员到齐加速结算。三档分别随原版 `10334`、`10701`、`11408` 解锁。三档契约金依次为 1,200、1,600、2,900 z。全队累计五次力尽失败，猫饭保险沿用 GU。每人一次成功结算至多得到 4 种番人料和 5 种 GU 通用料，包含鬼冻铁与对应龙骨保底。本体基础剥取四次。
+ 
+ | 内容 | 原作 | GU |
+ | --- | --- | --- |
+diff --git a/plugins/em114-duremudira/docs/quest.md b/plugins/em114-duremudira/docs/quest.md
+index 67c9dfc25ad94ab90da441de29d8aee82d6077db..461f8323869c63732f4e4d776c126fb3891ee38c 100644
+--- a/plugins/em114-duremudira/docs/quest.md
++++ b/plugins/em114-duremudira/docs/quest.md
+@@ -14,13 +14,13 @@
+ 
+ | 星级 | 简体中文任务名 | 委托人 | 契约金 |
+ | --- | --- | --- | ---: |
+-| 下位 ★3 | 于世界尽头仰望天穹 | 边境联合调查队 | 1,200 z |
+-| 上位 ★7 | 慈悲与严厉的摇篮曲 | 龙历院古代文明研究班 | 1,600 z |
+-| G ★4 | 轰鸣于忘却彼方的致死之雷 | 天廊守灯一族 | 2,900 z |
++| 下位 ★3 | 于世界尽头仰望天穹 | 靠星星领航的船员 | 1,200 z |
++| 上位 ★7 | 铸成刀剑的晚钟 | 铸钟师的后人 | 1,600 z |
++| G ★4 | 轰鸣于忘却彼方的致死雷光 | 身着纯白祭服的巫女末裔 | 2,900 z |
+ 
+ 三档均沿用[极吼任务](../../em057_11-howling-zinogre/quest.json)对应的解锁镜像、接取条件与契约金。PC 任务 23649 的标题为「忘却の彼方に轟く致死の稲妻」，委托人和说明均指向「未使用」。出处为 `mhfinf.bin` 展开后 `0xBD2E0` 的八个字符串引用。原作时限十分钟，本作三档五十分钟。
+ 
+-七语[任务脚本](../quest.py)中，下位由边境联合调查队报告信号灯熄灭，上位用童谣对照雷光中的废都，G 位沿用致死之雷的题名。守灯一族的祷词与最后的送行话分行显示。讨伐目标另有专栏。三档均只需完成原来的讨伐目标。
++七语[任务脚本](../quest.py)中，下位由船员追问熄灭的星，上位由铸钟师的后人追忆晚钟，G 位由巫女末裔为猎人点亮十盏灯。三封委托都在天廊讨伐极傲皇冰龙。晚钟与点灯只出现在文字里，不增加任务步骤或解锁条件。
+ 
+ GU 任务 GMD 的序号从零开始。前四项依次为任务名、委托人、描述、主要怪物。原生任务 101 的第 3 号字段列出首鸣龙与跳狗龙，10334 模板该项为「无」。三档委托书第二页都显示「极傲皇冰龙」。这里只更新文字，保留 EXT 和 QDL 中原有的讨伐目标和出生配置。
+ 
+diff --git a/plugins/em114-duremudira/docs/thirteenth-lamp.md b/plugins/em114-duremudira/docs/thirteenth-lamp.md
+index 89b5cc214ced8c8be5ac2cfa4b5127398f3ba694..ed7b93a689d979889a7693f91f064281e6688902 100644
+--- a/plugins/em114-duremudira/docs/thirteenth-lamp.md
++++ b/plugins/em114-duremudira/docs/thirteenth-lamp.md
+@@ -1,66 +1,65 @@
+ # 天廊默示录　六封讨伐委托
+ 
+-## 第二区 · 冰皇龙
++## 天廊第二区 · 皇冰龙
+ 
+-### 下位 ★3　神之左腕，生死之门番
++### 下位 ★3　神之左腕，天廊之门番
+ 
+-委托人　天廊联合调查团
++委托人　胡子结冰的矿工
+ 
+-「神降左腕，赐万民长眠。」<br>
+-天廊第二区，冰皇龙再现于门前。<br>
+-讨伐令已下。唯有一事不明……<br>
+-若为阻凡人登天，<br>
+-它为何始终背对人间？
++我在天廊第二区敲坏了三把十字镐，<br>
++才在冰墙上凿出一条缝。<br>
++……那条缝眨了一下。<br>
++拜托你去讨伐皇冰龙吧！<br>
++我？我得去赔镐钱……
+ 
+-### 上位 ★7　神之右腕，千年不凋之花
++### 上位 ★7　神之右腕，未竟的墓志
+ 
+-委托人　古龙观测所
++委托人　世袭的守墓人
+ 
+-「神垂右腕，赐一人以长生。」<br>
+-天廊第二区，冰皇龙吐息所及，<br>
+-千年前的花至今未谢。<br>
+-前往讨伐的猎人，千万当心。<br>
+-……花下的血，也还没干。
++「神以右腕，赐汝长生。」<br>
++天廊第二区的墓碑上，刻着这句话。<br>
++请讨伐守在碑前的皇冰龙吧。<br>
++我家世代等着补刻一个日子。<br>
++今年，整整五千年了。
+ 
+ ### G 位 ★4　受赐永生者，长眠于神前
+ 
+-委托人　王立书士队
++委托人　王立书士队的译员
+ 
+-讨伐冰皇龙的猎人，<br>
+-从天廊第二区带回了两张拓片。<br>
+-「愿赐我长生。」<br>
+-「愿赐我长眠。」<br>
+-……相隔千年的两篇祷文，<br>
+-竟是同一人的笔迹。
++天廊第二区的皇冰龙张开双翼时，<br>
++我终于读到了碑文的最后一行。<br>
++「后世若有人怜我，愿借一刃。」<br>
++猎人公会据此，准予讨伐。
+ 
+-## 第三区 · 极傲皇冰龙
++## 天廊 · 极傲皇冰龙
+ 
+ ### 下位 ★3　于世界尽头仰望天穹
+ 
+-委托人　边境联合调查队
++委托人　靠星星领航的船员
+ 
+-「自王国而上，得见唯一之冠。」<br>
+-先遣队刚译完天廊铭文，<br>
+-十二盏信号灯便一齐熄灭了。<br>
+-极傲皇冰龙的紫雷正沿塔而下。<br>
+-猎人，山脚下还有村子啊！
++我家世代靠天廊上空那颗星领航。<br>
++昨夜，极傲皇冰龙一收双翼，<br>
++那颗星也熄了。<br>
++猎人，讨伐它之前，能否告诉我，<br>
++这些年，我们究竟跟着什么在走？
+ 
+-### 上位 ★7　慈悲与严厉的摇篮曲
++### 上位 ★7　铸成刀剑的晚钟
+ 
+-委托人　龙历院古代文明研究班
++委托人　铸钟师的后人
+ 
+-「右手赐仙草，巫女长生。<br>
+-左手降古龙，万民长眠。」<br>
+-讨伐极傲皇冰龙的猎人说，<br>
+-紫雷过处，废都灯火如昼。<br>
+-……童谣里可没说，他们还会醒来。
++你要去讨伐极傲皇冰龙？<br>
++王都那口大钟，百年前就熔了，<br>
++铸成了村里猎人手中的刀剑。<br>
++昨夜紫雷划过天廊，<br>
++我又听见了那口钟。
+ 
+-### G 位 ★4　轰鸣于忘却彼方的致死之雷
++### G 位 ★4　轰鸣于忘却彼方的致死雷光
+ 
+-委托人　天廊守灯一族
++委托人　身着纯白祭服的巫女末裔
+ 
+-「巫女与龙，各戴半冠。<br>
++「故人长眠，唯君独往。<br>
++巫女与龙，各戴半冠。<br>
+ 君之登天路，亦是紫雷降世途。<br>
+ 踏入此门者，当舍弃一切希望！」<br>
+-……先祖的祷词，到此为止。<br>
+-猎人，我会点亮十二盏灯，等你回来。
++……猎人，我会点亮那十盏灯，<br>
++等你回来。
+diff --git a/plugins/em114-duremudira/quest.py b/plugins/em114-duremudira/quest.py
+index 398baaad2382c9b220a8afc93125d3b86fdce9e3..d9a111f372f5aaf0e161a7f5d1e8bb1b40633e2c 100644
+--- a/plugins/em114-duremudira/quest.py
++++ b/plugins/em114-duremudira/quest.py
+@@ -16,163 +16,176 @@ FEES = {10334: 1200, 10701: 1600, 11408: 2900}
+ # a separate requester. Line breaks are part of GU's fixed quest detail page.
+ STORIES = {
+     "chS": (
+-        ("于世界尽头仰望天穹", "边境联合调查队",
+-         "「自王国而上，得见唯一之冠。」\r\n"
+-         "先遣队刚译完天廊铭文，\r\n"
+-         "十二盏信号灯便一齐熄灭了。\r\n"
+-         "极傲皇冰龙的紫雷正沿塔而下。\r\n"
+-         "猎人，山脚下还有村子啊！"),
+-        ("慈悲与严厉的摇篮曲", "龙历院古代文明研究班",
+-         "「右手赐仙草，巫女长生。\r\n"
+-         "左手降古龙，万民长眠。」\r\n"
+-         "讨伐极傲皇冰龙的猎人说，\r\n"
+-         "紫雷过处，废都灯火如昼。\r\n"
+-         "……童谣里可没说，他们还会醒来。"),
+-        ("轰鸣于忘却彼方的致死之雷", "天廊守灯一族",
+-         "「巫女与龙，各戴半冠。\r\n"
++        ("于世界尽头仰望天穹", "靠星星领航的船员",
++         "我家世代靠天廊上空那颗星领航。\r\n"
++         "昨夜，极傲皇冰龙一收双翼，\r\n"
++         "那颗星也熄了。\r\n"
++         "猎人，讨伐它之前，能否告诉我，\r\n"
++         "这些年，我们究竟跟着什么在走？"),
++        ("铸成刀剑的晚钟", "铸钟师的后人",
++         "你要去讨伐极傲皇冰龙？\r\n"
++         "王都那口大钟，百年前就熔了，\r\n"
++         "铸成了村里猎人手中的刀剑。\r\n"
++         "昨夜紫雷划过天廊，\r\n"
++         "我又听见了那口钟。"),
++        ("轰鸣于忘却彼方的致死雷光", "身着纯白祭服的巫女末裔",
++         "「故人长眠，唯君独往。\r\n"
++         "巫女与龙，各戴半冠。\r\n"
+          "君之登天路，亦是紫雷降世途。\r\n"
+          "踏入此门者，当舍弃一切希望！」\r\n"
+-         "……先祖的祷词，到此为止。\r\n"
+-         "猎人，我会点亮十二盏灯，等你回来。"),
++         "……猎人，我会点亮那十盏灯，\r\n"
++         "等你回来。"),
+     ),
+     "chT": (
+-        ("於世界盡頭仰望天穹", "邊境聯合調查隊",
+-         "「自王國而上，得見唯一之冠。」\r\n"
+-         "先遣隊剛譯完天廊銘文，\r\n"
+-         "十二盞信號燈便一齊熄滅了。\r\n"
+-         "極傲皇冰龍的紫雷正沿塔而下。\r\n"
+-         "獵人，山腳下還有村子啊！"),
+-        ("慈悲與嚴厲的搖籃曲", "龍歷院古代文明研究班",
+-         "「右手賜仙草，巫女長生。\r\n"
+-         "左手降古龍，萬民長眠。」\r\n"
+-         "討伐極傲皇冰龍的獵人說，\r\n"
+-         "紫雷過處，廢都燈火如晝。\r\n"
+-         "……童謠裡可沒說，他們還會醒來。"),
+-        ("轟鳴於忘卻彼方的致死之雷", "天廊守燈一族",
+-         "「巫女與龍，各戴半冠。\r\n"
++        ("於世界盡頭仰望天穹", "靠星星領航的船員",
++         "我家世代靠天廊上空那顆星領航。\r\n"
++         "昨夜，極傲皇冰龍一收雙翼，\r\n"
++         "那顆星也熄了。\r\n"
++         "獵人，討伐牠之前，能否告訴我，\r\n"
++         "這些年，我們究竟跟著什麼在走？"),
++        ("鑄成刀劍的晚鐘", "鑄鐘師的後人",
++         "你要去討伐極傲皇冰龍？\r\n"
++         "王都那口大鐘，百年前就熔了，\r\n"
++         "鑄成了村裡獵人手中的刀劍。\r\n"
++         "昨夜紫雷劃過天廊，\r\n"
++         "我又聽見了那口鐘。"),
++        ("轟鳴於忘卻彼方的致死雷光", "身著純白祭服的巫女末裔",
++         "「故人長眠，唯君獨往。\r\n"
++         "巫女與龍，各戴半冠。\r\n"
+          "君之登天路，亦是紫雷降世途。\r\n"
+          "踏入此門者，當捨棄一切希望！」\r\n"
+-         "……先祖的禱詞，到此為止。\r\n"
+-         "獵人，我會點亮十二盞燈，等你回來。"),
++         "……獵人，我會點亮那十盞燈，\r\n"
++         "等你回來。"),
+     ),
+     "eng": (
+-        ("Sky at the World's End", "Frontier Expedition",
+-         "\"Rise from the kingdom to behold\r\n"
+-         "the one true crown.\" As the scouts\r\n"
+-         "deciphered those words, all twelve\r\n"
+-         "beacons went out. Violet bolts from\r\n"
+-         "Arrogant Duremudira race down the\r\n"
+-         "tower. Hunter, the village lies below!"),
+-        ("Lullaby of Mercy and Might", "Wycademy Historians",
+-         "\"Herb in the right, the maiden lives.\r\n"
+-         "Dragon in the left, the people sleep.\"\r\n"
+-         "Hunters after Arrogant Duremudira\r\n"
+-         "saw the dead city ablaze with lights\r\n"
+-         "in the violet flash. The lullaby\r\n"
+-         "never said they'd wake again."),
+-        ("Thunder Beyond Oblivion", "Keepers of the Lamps",
+-         "\"Maiden and dragon, half a crown\r\n"
+-         "each. Where you ascend, lightning\r\n"
+-         "descends. Abandon all hope, you\r\n"
+-         "who enter here!\"\r\n"
+-         "...So ends the ancient prayer.\r\n"
+-         "Hunter, I'll light the twelve lamps\r\n"
++        ("Sky at the World's End", "Star-Guided Sailor",
++         "For generations, my family has sailed\r\n"
++         "by the star above the Sky Corridor.\r\n"
++         "Last night, Arrogant Duremudira\r\n"
++         "folded its wings. The star went out.\r\n"
++         "Hunter, before you slay it, tell me...\r\n"
++         "What have we been following\r\n"
++         "all these years?"),
++        ("Vesper Bell, Hunter's Blade", "Bellfounder's Heir",
++         "Off to slay Arrogant Duremudira?\r\n"
++         "A century ago, they melted down\r\n"
++         "the great bell of the capital to forge\r\n"
++         "the blades our village hunters carry.\r\n"
++         "Last night, a violet bolt lit up\r\n"
++         "the Sky Corridor...\r\n"
++         "And I heard that bell again."),
++        ("Death's Bolt Beyond Oblivion", "Last Priestess in White",
++         "\"Thy friends sleep. Thou goest alone.\r\n"
++         "Maid and dragon, half a crown apiece.\r\n"
++         "By the path thou takest to heaven,\r\n"
++         "the violet bolt descends to earth.\r\n"
++         "Abandon all hope, ye who enter!\"\r\n"
++         "...Hunter, I'll light those ten lamps\r\n"
+          "and wait for you to come home."),
+     ),
+     "fre": (
+-        ("Le ciel au bout du monde", "Mission des confins",
+-         "\"Du royaume, monte contempler\r\n"
+-         "l'unique couronne.\" À ces mots,\r\n"
+-         "les douze feux des éclaireurs ont\r\n"
+-         "disparu. La foudre violette du\r\n"
+-         "Duremudira arrogant dévale la tour.\r\n"
+-         "Chasseur, le village est en bas !"),
+-        ("Berceuse des deux mains", "Mission archéologique",
+-         "\"À droite, l'herbe et la vie pour la\r\n"
+-         "prêtresse. À gauche, le dragon et le\r\n"
+-         "sommeil pour tous.\" Sous les éclairs\r\n"
+-         "du Duremudira arrogant, la ville\r\n"
+-         "morte s'illumine. La chanson ne\r\n"
+-         "parlait pas de réveil..."),
+-        ("L'éclair mortel de l'oubli", "Gardiens des lampes",
+-         "\"Prêtresse et dragon se partagent\r\n"
+-         "la couronne. Par où tu montes, la\r\n"
+-         "foudre descend. Toi qui entres,\r\n"
+-         "perds tout espoir !\" Ici finit la\r\n"
+-         "prière des anciens. Chasseur,\r\n"
+-         "j'allumerai les douze lampes et\r\n"
+-         "j'attendrai ton retour."),
++        ("Le ciel au bout du monde", "Marin guidé par l'étoile",
++         "De père en fils, on met le cap sur\r\n"
++         "l'étoile au-dessus de la tour.\r\n"
++         "Hier soir, le Duremudira arrogant\r\n"
++         "a replié ses ailes. Elle s'est éteinte.\r\n"
++         "Chasseur, avant de l'abattre,\r\n"
++         "dites-moi... Que suivait-on donc\r\n"
++         "depuis toutes ces années ?"),
++        ("Le glas du soir forgé en lames", "Héritier du fondeur",
++         "Vous allez abattre le Duremudira\r\n"
++         "arrogant ? Il y a cent ans, on a fondu\r\n"
++         "la grande cloche de la capitale pour\r\n"
++         "forger les lames des chasseurs du\r\n"
++         "village. Hier soir, un éclair violet\r\n"
++         "a zébré le ciel de la tour.\r\n"
++         "J'ai encore entendu cette cloche."),
++        ("Foudre fatale par-delà l'oubli", "Ultime vestale en blanc",
++         "\"Tes amis dorment. Toi seul avances.\r\n"
++         "Vestale et dragon portent chacun\r\n"
++         "la moitié d'une couronne. Là où tu\r\n"
++         "montes au ciel, la foudre violette\r\n"
++         "descend. Toi qui entres, laisse tout\r\n"
++         "espoir !\" ...Chasseur, j'allumerai les\r\n"
++         "dix lampes et j'attendrai ton retour."),
+     ),
+     "ger": (
+-        ("Der Himmel am Weltenrand", "Grenzexpedition",
+-         "\"Vom Reich erhebe dich zur einzig\r\n"
+-         "wahren Krone.\" Kaum war der Spruch\r\n"
+-         "entziffert, erloschen alle zwölf\r\n"
+-         "Lichter. Die Blitze des stolzen\r\n"
+-         "Duremudira jagen den Turm hinab.\r\n"
+-         "Jäger, unten liegt das Dorf!"),
+-        ("Wiegenlied der zwei Hände", "Altertumsforschung",
+-         "\"Rechts das Kraut, die Jungfrau lebt.\r\n"
+-         "Links der Drache, das Volk schläft.\"\r\n"
+-         "Jäger sahen die tote Stadt im Blitz\r\n"
+-         "des stolzen Duremudira hell\r\n"
+-         "erleuchtet. Vom Erwachen war in\r\n"
+-         "dem Lied nie die Rede..."),
+-        ("Todesblitz im Vergessen", "Hüter der Lampen",
+-         "\"Jungfrau und Drache teilen die\r\n"
+-         "Krone. Wo du aufsteigst, fährt der\r\n"
+-         "Blitz herab. Wer eintritt, lasse alle\r\n"
+-         "Hoffnung fahren!\" So endet das\r\n"
+-         "Gebet der Ahnen. Jäger, ich zünde\r\n"
+-         "zwölf Lampen an und warte, bis du\r\n"
+-         "wieder da bist."),
++        ("Der Himmel am Weltenrand", "Sternenkundiger Lotse",
++         "Seit Generationen folgt meine Familie\r\n"
++         "zur See dem Stern über dem Turm.\r\n"
++         "Letzte Nacht legte der stolze\r\n"
++         "Duremudira die Flügel an.\r\n"
++         "Da erlosch der Stern. Jäger, ehe Ihr\r\n"
++         "ihn erlegt, sagt mir... Wem sind wir\r\n"
++         "all die Jahre gefolgt?"),
++        ("Die Abendglocke im Schwert", "Erbe der Glockengießer",
++         "Ihr wollt den stolzen Duremudira\r\n"
++         "erlegen? Vor hundert Jahren schmolz\r\n"
++         "man die große Glocke der Königsstadt\r\n"
++         "ein und schmiedete daraus Klingen\r\n"
++         "für die Jäger im Dorf. Letzte Nacht\r\n"
++         "zuckte ein violetter Blitz überm Turm.\r\n"
++         "Da hörte ich die Glocke wieder."),
++        ("Todesblitz aus dem Vergessen", "Letzte Priesterin in Weiß",
++         "\"Alte Freunde ruhen. Du gehst allein.\r\n"
++         "Priesterin und Drache tragen je\r\n"
++         "die halbe Krone. Wo du gen Himmel\r\n"
++         "steigst, fährt der violette Blitz herab.\r\n"
++         "Wer eintritt, gebe alle Hoffnung auf!\"\r\n"
++         "...Jäger, ich entzünde alle zehn\r\n"
++         "Lampen und warte auf Eure Heimkehr."),
+     ),
+     "ita": (
+-        ("Il cielo ai confini del mondo", "Missione di frontiera",
+-         "\"Dal regno sali a contemplare\r\n"
+-         "l'unica corona.\" Appena decifrata\r\n"
+-         "la scritta, si sono spenti tutti e\r\n"
+-         "dodici i lumi. I fulmini viola del\r\n"
+-         "Duremudira arrogante scendono\r\n"
+-         "dalla torre. E sotto c'è il villaggio!"),
+-        ("Ninna nanna a due mani", "Studi sulle antichità",
+-         "\"A destra l'erba, la fanciulla vive.\r\n"
+-         "A sinistra il drago, il popolo dorme.\"\r\n"
+-         "Chi caccia il Duremudira arrogante\r\n"
+-         "vede la città morta illuminarsi a ogni\r\n"
+-         "lampo viola. La canzone non parlava\r\n"
+-         "di un risveglio..."),
+-        ("La folgore dell'oblio", "Custodi dei lumi",
+-         "\"Fanciulla e drago, mezza corona\r\n"
+-         "per uno. Dove tu sali, la folgore\r\n"
+-         "scende. Lasciate ogni speranza,\r\n"
+-         "voi ch'entrate!\" Qui finisce la\r\n"
+-         "preghiera degli avi. Accenderò\r\n"
+-         "dodici lumi, cacciatore, e aspetterò\r\n"
+-         "il tuo ritorno."),
++        ("Il cielo ai confini del mondo", "Marinaio delle stelle",
++         "Da generazioni la mia famiglia fa\r\n"
++         "rotta sulla stella sopra la torre.\r\n"
++         "Ieri sera il Duremudira superbo ha\r\n"
++         "richiuso le ali. La stella si è spenta.\r\n"
++         "Cacciatore, prima di abbatterlo,\r\n"
++         "sai dirmi cosa abbiamo seguito\r\n"
++         "per tutti questi anni?"),
++        ("Lame dai rintocchi del vespro", "Erede del fonditore",
++         "Vai ad abbattere il Duremudira\r\n"
++         "superbo? Cent'anni fa fusero la\r\n"
++         "grande campana della capitale per\r\n"
++         "forgiare le lame dei cacciatori del\r\n"
++         "villaggio. Ieri sera un fulmine viola\r\n"
++         "ha solcato il cielo sopra la torre.\r\n"
++         "Ho sentito di nuovo la campana."),
++        ("Folgore fatale oltre l'oblio", "Ultima vestale in bianco",
++         "\"Gli amici dormono. Tu solo avanzi.\r\n"
++         "Vestale e drago cingono ciascuno\r\n"
++         "mezza corona. Per la via\r\n"
++         "che ti porta in cielo scende la folgore\r\n"
++         "viola. Lasciate ogni speranza, voi\r\n"
++         "ch'entrate!\" ...Cacciatore, accenderò\r\n"
++         "i dieci lumi e aspetterò il tuo ritorno."),
+     ),
+     "spa": (
+-        ("El cielo en el confín", "Expedición fronteriza",
+-         "\"Asciende del reino y contempla\r\n"
+-         "la única corona\". Al descifrar la\r\n"
+-         "inscripción se apagaron las doce\r\n"
+-         "luces. Los rayos del Duremudira\r\n"
+-         "arrogante bajan por la torre.\r\n"
+-         "¡Cazador, la aldea está al pie!"),
+-        ("Nana de las dos manos", "Grupo de Arqueología",
+-         "\"A la derecha la hierba, la doncella\r\n"
+-         "vive. A la izquierda el dragón, el\r\n"
+-         "pueblo duerme\". Los cazadores ven\r\n"
+-         "la ciudad muerta iluminada por los\r\n"
+-         "rayos del Duremudira arrogante.\r\n"
+-         "La nana no decía que despertarían..."),
+-        ("El rayo letal del olvido", "Guardianes de la luz",
+-         "\"La doncella y el dragón comparten\r\n"
+-         "corona. Por donde subes baja el\r\n"
+-         "rayo. ¡Quien entre abandone toda\r\n"
+-         "esperanza!\" Aquí acaba la oración.\r\n"
+-         "Cazador, encenderé las doce luces\r\n"
+-         "y esperaré tu regreso."),
++        ("El cielo en el confín", "Marino de las estrellas",
++         "Generaciones de mi familia han\r\n"
++         "navegado siguiendo la estrella que\r\n"
++         "brilla sobre la torre. Anoche, cuando\r\n"
++         "el Duremudira arrogante plegó las\r\n"
++         "alas, la estrella se apagó. Cazador,\r\n"
++         "antes de abatirlo, dime... ¿Qué\r\n"
++         "hemos seguido todos estos años?"),
++        ("Vísperas forjadas en espadas", "Heredero del fundidor",
++         "¿Vas a abatir al Duremudira\r\n"
++         "arrogante? Hace un siglo fundieron\r\n"
++         "la gran campana de la capital para\r\n"
++         "forjar las espadas de los cazadores\r\n"
++         "de la aldea. Anoche, un rayo violeta\r\n"
++         "cruzó el cielo sobre la torre.\r\n"
++         "Volví a oír aquella campana."),
++        ("Rayo letal más allá del olvido", "Última vestal de blanco",
++         "\"Tus amigos duermen. Tú vas solo.\r\n"
++         "Vestal y dragón ciñen media\r\n"
++         "corona cada uno. Por la senda que\r\n"
++         "te eleva al cielo baja el rayo violeta.\r\n"
++         "¡Dejad toda esperanza los que\r\n"
++         "entráis aquí!\" ...Cazador, encenderé\r\n"
++         "los diez faroles y te esperaré."),
+     ),
+ }
+ 
+diff --git a/plugins/em114-duremudira/tests/verify_text.py b/plugins/em114-duremudira/tests/verify_text.py
+index fd1c211c365a7d25afb43bfe26bc0e12449b0b32..240cb96555b2fdb82ceb3d0ece0a089f27fbc0b6 100644
+--- a/plugins/em114-duremudira/tests/verify_text.py
++++ b/plugins/em114-duremudira/tests/verify_text.py
+@@ -41,30 +41,37 @@ def quest_page(number, lang, data, widths):
+     assert all(w <= limit for w, limit in zip(actual, (320, 240, 376), strict=True)), (number, lang, actual)
+     if lang in ("chS", "chT"):
+         assert len("".join(lines)) <= 70
+-        # The G-rank prayer is followed by the lamp keepers' farewell.
+-        # Objective, target and requester are separate fields on the GU card.
+         traditional = lang == "chT"
+         assert goal == ("討伐一頭極傲皇冰龍" if traditional else "讨伐一头极傲皇冰龙")
+         assert monster == ("極傲皇冰龍" if traditional else "极傲皇冰龙")
+         expected = {
+-            11010015: (("边境联合调查队", "于世界尽头仰望天穹", "十二盏信号灯"),
+-                       ("邊境聯合調查隊", "於世界盡頭仰望天穹", "十二盞信號燈")),
+-            11010016: (("龙历院古代文明研究班", "慈悲与严厉的摇篮曲", "万民长眠"),
+-                       ("龍歷院古代文明研究班", "慈悲與嚴厲的搖籃曲", "萬民長眠")),
+-            11010017: (("天廊守灯一族", "轰鸣于忘却彼方的致死之雷", "各戴半冠"),
+-                       ("天廊守燈一族", "轟鳴於忘卻彼方的致死之雷", "各戴半冠")),
++            11010015: (("靠星星领航的船员", "于世界尽头仰望天穹", "那颗星也熄了。"),
++                       ("靠星星領航的船員", "於世界盡頭仰望天穹", "那顆星也熄了。")),
++            11010016: (("铸钟师的后人", "铸成刀剑的晚钟", "我又听见了那口钟。"),
++                       ("鑄鐘師的後人", "鑄成刀劍的晚鐘", "我又聽見了那口鐘。")),
++            11010017: (("身着纯白祭服的巫女末裔", "轰鸣于忘却彼方的致死雷光", "十盏灯"),
++                       ("身著純白祭服的巫女末裔", "轟鳴於忘卻彼方的致死雷光", "十盞燈")),
+         }
+         issuer, heading, phrase = expected[number][int(traditional)]
+         assert (client, title) == (issuer, heading) and phrase in story
+         if number == 11010017:
+-            end = {
+-                "chS": ("……先祖的祷词，到此为止。", "猎人，我会点亮十二盏灯，等你回来。"),
+-                "chT": ("……先祖的禱詞，到此為止。", "獵人，我會點亮十二盞燈，等你回來。"),
+-            }
+-            assert len(lines) == 5 and lines[2].endswith("希望！」")
+-            assert tuple(lines[-2:]) == end[lang]
++            # The commission quotes the inscription. The objective stays in the goal field.
++            assert lines == ([
++                "「故人長眠，唯君獨往。", "巫女與龍，各戴半冠。",
++                "君之登天路，亦是紫雷降世途。", "踏入此門者，當捨棄一切希望！」",
++                "……獵人，我會點亮那十盞燈，", "等你回來。",
++            ] if traditional else [
++                "「故人长眠，唯君独往。", "巫女与龙，各戴半冠。",
++                "君之登天路，亦是紫雷降世途。", "踏入此门者，当舍弃一切希望！」",
++                "……猎人，我会点亮那十盏灯，", "等你回来。",
++            ])
+         else:
+-            assert monster in story
++            assert monster in story and ("討伐" if traditional else "讨伐") in story
++            assert len(lines) == 5
++            if number == 11010015:
++                assert lines[-1] == ("這些年，我們究竟跟著什麼在走？" if traditional else "这些年，我们究竟跟着什么在走？")
++            else:
++                assert lines[-1] == phrase and "紫雷" in lines[3]
+     return (*actual, len(lines))
+ 
+ 
+diff --git a/plugins/em115-duremudira-district2/README.md b/plugins/em115-duremudira-district2/README.md
+index fdc244740adb51caaa156d2b3bc1d45ee171017b..ff617553523e34bf879439bab815ae6a5edb8b98 100644
+--- a/plugins/em115-duremudira-district2/README.md
++++ b/plugins/em115-duremudira-district2/README.md
+@@ -1,4 +1,4 @@
+-# 冰皇龙　天廊第二区番人
++# 皇冰龙　天廊第二区番人
+ 
+ ### R23.5 · 第二区专项修订 02
+ 
+@@ -14,7 +14,7 @@
+ 
+ ### R23.5　天廊默示录
+ 
+-[第二区的三封委托](../em114-duremudira/docs/thirteenth-lamp.md)分别由天廊联合调查团、古龙观测所和王立书士队署名。原委托号、目标及开战条件保留。
++[第二区的三封委托](../em114-duremudira/docs/thirteenth-lamp.md)分别由胡子结冰的矿工、世袭的守墓人和王立书士队的译员署名。从矿工凿开的冰墙，到守墓人等了五千年的日子，最后由译员读出碑文末行。原委托号、目标及开战条件保留。
+ 
+ ### R20　双番人独立坏毒
+ 
+@@ -27,15 +27,15 @@
+ 
+ 本插件对应 PC 高清版 `em145`（第二区，No.53）。同族的一区为 `em132`，极傲为 `em167`。第二区使用 GU `em115_00`、图标 10145，与雷番共用天廊门前通道和塔顶战场。源任务 21746 和 21750 要求抵达楼层出口。GU 改为单场讨伐，击杀后全员到对侧楼梯可加快结算。
+ 
+-## 天廊第二区 · 冰皇龙
++## 天廊第二区 · 皇冰龙
+ 
+ | 难度 | 任务名 | 委托人 | 任务号 | 解锁参照 | 攻击倍率 | 防御率 | 契约金 |
+ | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+-| 集会所下位 ★3 | 神之左腕，生死之门番 | 天廊联合调查团 | 11010019 | 10334 | 6.10 | 0.78 | 1,200 z |
+-| 集会所上位 ★7 | 神之右腕，千年不凋之花 | 古龙观测所 | 11010020 | 10701 | 12.00 | 0.62 | 1,600 z |
+-| 猎人酒场 G ★4 | 受赐永生者，长眠于神前 | 王立书士队 | 11010018 | 11408 | 20.50 | 0.50 | 2,900 z |
++| 集会所下位 ★3 | 神之左腕，天廊之门番 | 胡子结冰的矿工 | 11010019 | 10334 | 6.10 | 0.78 | 1,200 z |
++| 集会所上位 ★7 | 神之右腕，未竟的墓志 | 世袭的守墓人 | 11010020 | 10701 | 12.00 | 0.62 | 1,600 z |
++| 猎人酒场 G ★4 | 受赐永生者，长眠于神前 | 王立书士队的译员 | 11010018 | 11408 | 20.50 | 0.50 | 2,900 z |
+ 
+-旧 G 位「紧急讨伐委托・第二区」沿用原编号。三档各自跟随对应原版委托解锁，不需要按剧情顺序通关。每档基础体力 30,000，跟随房主的体力倍率。限时 50 分钟，五次力尽，猫饭保险按 GU 处理。主目标为讨伐一头冰皇龙，第二页显示「冰皇龙（第二区）」。
++旧 G 位「紧急讨伐委托・第二区」沿用原编号。三档各自跟随对应原版委托解锁，不需要按剧情顺序通关。每档基础体力 30,000，跟随房主的体力倍率。限时 50 分钟，五次力尽，猫饭保险按 GU 处理。主目标为讨伐一头皇冰龙，第二页显示「皇冰龙（第二区）」。
+ 
+ 同一难度下，雷番和冰番共用攻击倍率与防御率。冰番仍只有默认模式，保留冰伤、绝冻、坏毒、固有动作和独立的白皇冰专属剥取及双栏结算。终相天坠落地仅由控怪者把存活个体的体力恢复至最大值的三分之二，标准倍率是 20,000，已高于目标时不扣血。每人可从门前蓝箱领取五瓶特效药，未用完的会在离场时收回。
+ 
+diff --git a/plugins/em115-duremudira-district2/docs/brain.md b/plugins/em115-duremudira-district2/docs/brain.md
+index fbe67a3e85a7ba4a2655be20a0b0a4f85f092eb9..d1b4198e76eeb2a955ac9871ad9e420a0f61bcbc 100644
+--- a/plugins/em115-duremudira-district2/docs/brain.md
++++ b/plugins/em115-duremudira-district2/docs/brain.md
+@@ -1,4 +1,4 @@
+-# 冰皇龙第二区的选招、状态和动作
++# 皇冰龙第二区的选招、状态和动作
+ 
+ [行为转换](../assets/src/behavior.rs)在构建时从本地原版 EMD 提取选招表和倍率。[选招器](../src/brain.rs)决定下一次请求，[动作映射](../src/brain/motion.rs)把已接受的请求转成 MOT 序列与时间条件。只由当前控制端发起新请求。旧控制端、普通副本和处于地图外的猎人不得替代它额外抽签。
+ 
+diff --git a/plugins/em115-duremudira-district2/docs/quest.md b/plugins/em115-duremudira-district2/docs/quest.md
+index 9271b0b8fc3d7fb6da0fabe0f5a6e5e24e8d1613..d51b1300292faf10415d38c5fabc3223690d6501 100644
+--- a/plugins/em115-duremudira-district2/docs/quest.md
++++ b/plugins/em115-duremudira-district2/docs/quest.md
+@@ -1,14 +1,14 @@
+ # 天廊第二区讨伐委托
+ 
+-## 天廊第二区 · 冰皇龙
++## 天廊第二区 · 皇冰龙
+ 
+ | 难度 | 任务名 | 委托人 | 任务号 | 解锁参照 | 攻击倍率 | 防御率 | 契约金 |
+ | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+-| 集会所下位 ★3 | 神之左腕，生死之门番 | 天廊联合调查团 | 11010019 | 10334 | 6.10 | 0.78 | 1,200 z |
+-| 集会所上位 ★7 | 神之右腕，千年不凋之花 | 古龙观测所 | 11010020 | 10701 | 12.00 | 0.62 | 1,600 z |
+-| 猎人酒场 G ★4 | 受赐永生者，长眠于神前 | 王立书士队 | 11010018 | 11408 | 20.50 | 0.50 | 2,900 z |
++| 集会所下位 ★3 | 神之左腕，天廊之门番 | 胡子结冰的矿工 | 11010019 | 10334 | 6.10 | 0.78 | 1,200 z |
++| 集会所上位 ★7 | 神之右腕，未竟的墓志 | 世袭的守墓人 | 11010020 | 10701 | 12.00 | 0.62 | 1,600 z |
++| 猎人酒场 G ★4 | 受赐永生者，长眠于神前 | 王立书士队的译员 | 11010018 | 11408 | 20.50 | 0.50 | 2,900 z |
+ 
+-旧 G 位「紧急讨伐委托・第二区」沿用原编号。三档各自跟随对应原版委托解锁，不需要按剧情顺序通关。每档基础体力 30,000，跟随房主的体力倍率。限时 50 分钟，五次力尽，猫饭保险按 GU 处理。主目标为讨伐一头冰皇龙，第二页显示「冰皇龙（第二区）」。
++旧 G 位「紧急讨伐委托・第二区」沿用原编号。三档各自跟随对应原版委托解锁，不需要按剧情顺序通关。每档基础体力 30,000，跟随房主的体力倍率。限时 50 分钟，五次力尽，猫饭保险按 GU 处理。主目标为讨伐一头皇冰龙，第二页显示「皇冰龙（第二区）」。
+ 
+ 同一难度下，雷番和冰番共用攻击倍率与防御率。冰番只有一套规则，保留冰伤、绝冻和固有动作。坏毒、辿异吼和辿异震使用加强版机制。每人可从门前蓝箱领取五瓶特效药，未用完的会在离场时收回。
+ 
+@@ -21,7 +21,7 @@ PC `mhfdat` 头部 +0x51C 指向图标半字表。145 和 167 两项都是无专
+ | 原作项目 | 证据 | GU 适配 |
+ | --- | --- | --- |
+ | 身份 | `21746` 和 `21750` 的昼夜各三个副本，地点分别为 74 和 73，主怪 `em145` | 独立单场讨伐，不把地点编号当作 GU 映射规则 |
+-| 目标 | 原始字段为抵达楼层出口，原任务未给 GU 式委托人或描述 | 三档分别取材于神之左腕、神之右腕与千年祷文，提供七种语言，改用 GU 讨伐目标。击杀后全员到达楼梯可提前结算，否则沿用原生倒计时 |
++| 目标 | 原始字段为抵达楼层出口，原任务未给 GU 式委托人或描述 | 三档分别写矿工误凿冰墙、守墓人等待补刻日期和译员读出碑文末行，提供七种语言，改用 GU 讨伐目标。击杀后全员到达楼梯可提前结算，否则沿用原生倒计时 |
+ | 路线 | 原任务出发区 391，主怪出生区 398。`21746` 与 `23649` 的入口、出口房间连接记录相同 | 沿用[天廊地图](../../frontier-maps/docs/tenrou.md)的 0 区门前通道与 1 区塔顶，不生成前置随机楼层 |
+ | 出生点 | 源记录 `(10958,10000,15993)` 的平面投影落在 GU 原点。地图待机点平移后为 `(-114,0,-257)` | BossSet 选用现有天廊的高空待机列 `(-114,10000,-257)`。楼梯原柱中心平移到 X=6952、Z=−508，半径 708，高度 −60 到 1550 |
+ | 时限 | 原版 90,000 逻辑刻，以 30 Hz 折算为 50 分钟 | 保留 50 分钟。五次力尽为整合包设置，猫饭保险交给 GU 处理 |
+diff --git a/plugins/em115-duremudira-district2/docs/shards.md b/plugins/em115-duremudira-district2/docs/shards.md
+index a8af98f54755415aefa5f8e1bf74a2516acaa25d..163df07acd466fd19235c1f125fab88508e74880 100644
+--- a/plugins/em115-duremudira-district2/docs/shards.md
++++ b/plugins/em115-duremudira-district2/docs/shards.md
+@@ -1,6 +1,6 @@
+ # MOT 98 · 空中碎冰弹的落地与回收
+ 
+-本页只讨论第二区冰皇龙空中射出的 **132 族第 15 行**。本体物种是原作 em145，GU 目标 em115_00。145 族第 15 行属于 MOT136 的绝冻，132 族第 8、28 行也各有独立的落地规则。
++本页只讨论第二区皇冰龙空中射出的 **132 族第 15 行**。本体物种是原作 em145，GU 目标 em115_00。145 族第 15 行属于 MOT136 的绝冻，132 族第 8、28 行也各有独立的落地规则。
+ 
+ ## 已确认的原作行为
+ 
+diff --git a/plugins/em115-duremudira-district2/quest.py b/plugins/em115-duremudira-district2/quest.py
+index 28c82f65bb6872b3adbaf1b519af77cb0ab8aa6d..efc889e4b4782b377e25020f15a4fd51e446f52e 100644
+--- a/plugins/em115-duremudira-district2/quest.py
++++ b/plugins/em115-duremudira-district2/quest.py
+@@ -33,8 +33,8 @@ RANKS = {
+ 
+ # Monster, target, failure. Titles and clients follow the rank, not the monster.
+ LOCALES = {
+-    "chS": ("冰皇龙（第二区）", "讨伐一头冰皇龙", "力尽五次\r\n时间耗尽"),
+-    "chT": ("冰皇龍（第二區）", "討伐一頭冰皇龍", "力盡五次\r\n時間耗盡"),
++    "chS": ("皇冰龙（第二区）", "讨伐一头皇冰龙", "力尽五次\r\n时间耗尽"),
++    "chT": ("皇冰龍（第二區）", "討伐一頭皇冰龍", "力盡五次\r\n時間耗盡"),
+     "eng": ("Duremudira", "Slay a Duremudira", "Faint 5 times\r\nTime expires"),
+     "fre": ("Duremudira", "Terrasser un Duremudira", "S'évanouir 5 fois\r\nTemps écoulé"),
+     "ger": ("Duremudira", "Erlege einen Duremudira", "5-mal ohnmächtig werden\r\nZeit abgelaufen"),
+@@ -44,160 +44,167 @@ LOCALES = {
+ 
+ STORIES = {
+     "chS": (
+-        ("神之左腕，生死之门番", "天廊联合调查团",
+-         "「神降左腕，赐万民长眠。」\r\n"
+-         "天廊第二区，冰皇龙再现于门前。\r\n"
+-         "讨伐令已下。唯有一事不明……\r\n"
+-         "若为阻凡人登天，\r\n"
+-         "它为何始终背对人间？"),
+-        ("神之右腕，千年不凋之花", "古龙观测所",
+-         "「神垂右腕，赐一人以长生。」\r\n"
+-         "天廊第二区，冰皇龙吐息所及，\r\n"
+-         "千年前的花至今未谢。\r\n"
+-         "前往讨伐的猎人，千万当心。\r\n"
+-         "……花下的血，也还没干。"),
+-        ("受赐永生者，长眠于神前", "王立书士队",
+-         "讨伐冰皇龙的猎人，\r\n"
+-         "从天廊第二区带回了两张拓片。\r\n"
+-         "「愿赐我长生。」\r\n"
+-         "「愿赐我长眠。」\r\n"
+-         "……相隔千年的两篇祷文，\r\n"
+-         "竟是同一人的笔迹。"),
++        ("神之左腕，天廊之门番", "胡子结冰的矿工",
++         "我在天廊第二区敲坏了三把十字镐，\r\n"
++         "才在冰墙上凿出一条缝。\r\n"
++         "……那条缝眨了一下。\r\n"
++         "拜托你去讨伐皇冰龙吧！\r\n"
++         "我？我得去赔镐钱……"),
++        ("神之右腕，未竟的墓志", "世袭的守墓人",
++         "「神以右腕，赐汝长生。」\r\n"
++         "天廊第二区的墓碑上，刻着这句话。\r\n"
++         "请讨伐守在碑前的皇冰龙吧。\r\n"
++         "我家世代等着补刻一个日子。\r\n"
++         "今年，整整五千年了。"),
++        ("受赐永生者，长眠于神前", "王立书士队的译员",
++         "天廊第二区的皇冰龙张开双翼时，\r\n"
++         "我终于读到了碑文的最后一行。\r\n"
++         "「后世若有人怜我，愿借一刃。」\r\n"
++         "猎人公会据此，准予讨伐。"),
+     ),
+     "chT": (
+-        ("神之左腕，生死之門番", "天廊聯合調查團",
+-         "「神降左腕，賜萬民長眠。」\r\n"
+-         "天廊第二區，冰皇龍再現於門前。\r\n"
+-         "討伐令已下。唯有一事不明……\r\n"
+-         "若為阻凡人登天，\r\n"
+-         "牠為何始終背對人間？"),
+-        ("神之右腕，千年不凋之花", "古龍觀測所",
+-         "「神垂右腕，賜一人以長生。」\r\n"
+-         "天廊第二區，冰皇龍吐息所及，\r\n"
+-         "千年前的花至今未謝。\r\n"
+-         "前往討伐的獵人，千萬當心。\r\n"
+-         "……花下的血，也還沒乾。"),
+-        ("受賜永生者，長眠於神前", "王立書士隊",
+-         "討伐冰皇龍的獵人，\r\n"
+-         "從天廊第二區帶回了兩張拓片。\r\n"
+-         "「願賜我長生。」\r\n"
+-         "「願賜我長眠。」\r\n"
+-         "……相隔千年的兩篇禱文，\r\n"
+-         "竟是同一人的筆跡。"),
++        ("神之左腕，天廊之門番", "鬍子結冰的礦工",
++         "我在天廊第二區敲壞了三把十字鎬，\r\n"
++         "才在冰牆上鑿出一條縫。\r\n"
++         "……那條縫眨了一下。\r\n"
++         "拜託你去討伐皇冰龍吧！\r\n"
++         "我？我得去賠鎬錢……"),
++        ("神之右腕，未竟的墓誌", "世襲的守墓人",
++         "「神以右腕，賜汝長生。」\r\n"
++         "天廊第二區的墓碑上，刻著這句話。\r\n"
++         "請討伐守在碑前的皇冰龍吧。\r\n"
++         "我家世代等著補刻一個日子。\r\n"
++         "今年，整整五千年了。"),
++        ("受賜永生者，長眠於神前", "王立書士隊的譯員",
++         "天廊第二區的皇冰龍張開雙翼時，\r\n"
++         "我終於讀到了碑文的最後一行。\r\n"
++         "「後世若有人憐我，願借一刃。」\r\n"
++         "獵人公會據此，准予討伐。"),
+     ),
+     "eng": (
+-        ("The Left Hand of Heaven", "Tower Expedition",
+-         "\"His left hand gave the realm its\r\n"
+-         "final rest.\" Duremudira guards the\r\n"
+-         "gate to District II again. The hunt\r\n"
+-         "is on. One thing puzzles us...\r\n"
+-         "If it bars the way to heaven, why\r\n"
+-         "does it turn its back on mankind?"),
+-        ("The Right Hand's Blossom", "Elder Dragon Watch",
+-         "\"His right hand gave one soul\r\n"
+-         "eternal life.\" In District II, where\r\n"
+-         "Duremudira breathed, a flower still\r\n"
+-         "blooms after a thousand years.\r\n"
+-         "Take care on the hunt. The blood\r\n"
+-         "beneath it hasn't dried either."),
+-        ("Eternal Life, Eternal Rest", "Royal Scriveners",
+-         "Hunters sent after Duremudira in\r\n"
+-         "District II brought us two rubbings.\r\n"
+-         "\"Grant me life everlasting.\"\r\n"
+-         "\"Grant me rest everlasting.\"\r\n"
+-         "Two prayers a thousand years apart.\r\n"
+-         "Both in the same hand."),
++        ("His Left Hand, Tower Warden", "Frostbitten Miner",
++         "Broke three pickaxes in District II\r\n"
++         "before I got so much as a crack\r\n"
++         "in that wall of ice.\r\n"
++         "...Then the crack blinked.\r\n"
++         "Go slay Duremudira for me, will you?\r\n"
++         "Me? I owe someone three pickaxes."),
++        ("By His Right Hand, Here Lies...", "Gravekeeper by Birth",
++         "\"By His right hand, God grants thee\r\n"
++         "life everlasting.\" So reads the stone\r\n"
++         "in District II. Please slay Duremudira,\r\n"
++         "the dragon guarding that grave.\r\n"
++         "For generations, my family has waited\r\n"
++         "to carve a single date on that stone.\r\n"
++         "Five thousand years, this very year."),
++        ("Eternal Life, Eternal Rest", "Royal Scribe-Translator",
++         "When Duremudira spread its wings\r\n"
++         "in District II, I could finally read\r\n"
++         "the last line on the tombstone.\r\n"
++         "\"If you who follow should pity me,\r\n"
++         "lend me your blade.\"\r\n"
++         "That plea was all the Hunters Guild\r\n"
++         "needed to issue the order to slay it."),
+     ),
+     "fre": (
+-        ("La main gauche du ciel", "Mission de la tour",
+-         "\"Sa gauche donna le repos à tous.\"\r\n"
+-         "Le Duremudira garde de nouveau\r\n"
+-         "la porte du secteur II. La chasse\r\n"
+-         "est ouverte. Un doute subsiste...\r\n"
+-         "S'il nous interdit le ciel, pourquoi\r\n"
+-         "tourne-t-il le dos aux hommes ?"),
+-        ("La fleur de la main droite", "Observatoire",
+-         "\"Sa droite offrit à une seule âme\r\n"
+-         "la vie éternelle.\" Au secteur II, une\r\n"
+-         "fleur prise dans le souffle du\r\n"
+-         "Duremudira tient depuis mille ans.\r\n"
+-         "Prudence, chasseur. Le sang sous\r\n"
+-         "ses pétales n'a pas séché non plus."),
+-        ("Vie et repos éternels", "Scribes royaux",
+-         "Des chasseurs du Duremudira nous\r\n"
+-         "ont rapporté deux estampages du\r\n"
+-         "secteur II. \"Accorde-moi la vie\r\n"
+-         "éternelle.\" \"Accorde-moi le repos\r\n"
+-         "éternel.\" Mille ans séparent ces\r\n"
+-         "prières. Et c'est la même écriture."),
++        ("La senestre, garde de la tour", "Mineur à la barbe gelée",
++         "Au secteur II, j'ai cassé trois\r\n"
++         "pioches pour faire une petite fente\r\n"
++         "dans le mur de glace.\r\n"
++         "Puis la fente m'a fait un clin d'oeil.\r\n"
++         "Abattez le Duremudira, vous voulez ?\r\n"
++         "Moi, j'ai trois pioches à rembourser."),
++        ("La dextre, l'épitaphe inachevée", "Gardien de père en fils",
++         "\"De sa dextre, Dieu t'offre la vie\r\n"
++         "éternelle.\" Voilà ce que dit la stèle\r\n"
++         "du secteur II de la tour. Abattez le\r\n"
++         "Duremudira qui la garde, je vous prie.\r\n"
++         "Depuis des générations, les miens\r\n"
++         "attendent d'y graver une date.\r\n"
++         "Cinq mille ans, cette année."),
++        ("Vie et repos éternels", "Traducteur des Scribes",
++         "Au secteur II de la tour, quand le\r\n"
++         "Duremudira a déployé ses ailes,\r\n"
++         "j'ai enfin lu la dernière ligne gravée.\r\n"
++         "\"Si un jour quelqu'un me prend en\r\n"
++         "pitié, qu'il me prête sa lame.\"\r\n"
++         "Au vu de ces mots, la Guilde des\r\n"
++         "chasseurs autorise sa mise à mort."),
+     ),
+     "ger": (
+-        ("Die linke Hand des Himmels", "Turmexpedition",
+-         "\"Seine Linke gab allen ewige Ruhe.\"\r\n"
+-         "Duremudira bewacht wieder das Tor\r\n"
+-         "zu Bezirk II. Der Jagdbefehl gilt.\r\n"
+-         "Doch wenn er den Weg zum Himmel\r\n"
+-         "sperren soll, warum kehrt er den\r\n"
+-         "Menschen den Rücken zu?"),
+-        ("Die Blume der Rechten", "Drachenwarte",
+-         "\"Seine Rechte gab einer Seele\r\n"
+-         "ewiges Leben.\" In Bezirk II blüht\r\n"
+-         "seit tausend Jahren eine Blume,\r\n"
+-         "die Duremudiras Atem traf.\r\n"
+-         "Vorsicht auf der Jagd! Auch das Blut\r\n"
+-         "darunter ist noch nicht trocken."),
+-        ("Ewiges Leben, ewige Ruhe", "Königliche Schreiber",
+-         "Von der Jagd auf Duremudira in\r\n"
+-         "Bezirk II kamen zwei Abriebe zu uns.\r\n"
+-         "\"Gewähre mir ewiges Leben.\"\r\n"
+-         "\"Gewähre mir ewige Ruhe.\"\r\n"
+-         "Zwischen den Gebeten liegen tausend\r\n"
+-         "Jahre. Es ist dieselbe Handschrift."),
++        ("Gottes Linke, Turmwächter", "Bergmann mit Eisbart",
++         "In Bezirk II gingen drei Spitzhacken\r\n"
++         "drauf, bis ich endlich einen Spalt\r\n"
++         "in die Eiswand schlug.\r\n"
++         "...Dann blinzelte der Spalt.\r\n"
++         "Erlegt ihr den Duremudira für mich?\r\n"
++         "Ich muss drei Spitzhacken bezahlen."),
++        ("Gottes Rechte, ein Datum fehlt", "Erbe der Grabwächter",
++         "\"Mit seiner Rechten schenkt dir Gott\r\n"
++         "ewiges Leben.\" So steht es auf einem\r\n"
++         "Grabstein in Bezirk II. Bitte erlegt\r\n"
++         "den Duremudira, der ihn bewacht.\r\n"
++         "Seit Generationen wartet mein Haus\r\n"
++         "darauf, ein Datum einzumeißeln.\r\n"
++         "Nun sind es genau fünftausend Jahre."),
++        ("Ewiges Leben, ewige Ruhe", "Königlicher Übersetzer",
++         "Als der Duremudira in Bezirk II die\r\n"
++         "Flügel ausbreitete, konnte ich endlich\r\n"
++         "die letzte Zeile der Inschrift lesen.\r\n"
++         "\"Wer nach mir kommt und sich meiner\r\n"
++         "erbarmt, leihe mir seine Klinge.\"\r\n"
++         "Daraufhin erteilte die Jägergilde\r\n"
++         "den Auftrag, ihn zu erlegen."),
+     ),
+     "ita": (
+-        ("La sinistra del cielo", "Missione della torre",
+-         "\"Con la sinistra diede a tutti il\r\n"
+-         "riposo eterno.\" Il Duremudira veglia\r\n"
+-         "di nuovo alla porta del settore II.\r\n"
+-         "La caccia è aperta. Ma se vieta agli\r\n"
+-         "uomini di salire al cielo, perché\r\n"
+-         "volge loro le spalle?"),
+-        ("Il fiore della destra", "Osservatorio",
+-         "\"Con la destra diede a una sola\r\n"
+-         "anima la vita eterna.\" Nel settore II\r\n"
+-         "un fiore colpito dal soffio del\r\n"
+-         "Duremudira sboccia da mille anni.\r\n"
+-         "Prudenza, cacciatore. Anche il sangue\r\n"
+-         "lì sotto è ancora fresco."),
+-        ("Vita e riposo eterni", "Scribi reali",
+-         "Dalla caccia al Duremudira nel\r\n"
+-         "settore II sono giunti due calchi.\r\n"
+-         "\"Concedimi la vita eterna.\"\r\n"
+-         "\"Concedimi il riposo eterno.\"\r\n"
+-         "Mille anni separano le preghiere.\r\n"
+-         "La mano che le scrisse è la stessa."),
++        ("La sinistra, custode della torre", "Minatore barbuto",
++         "Nel settore II ho rotto tre picconi\r\n"
++         "prima di aprire una fessura nella\r\n"
++         "parete di ghiaccio.\r\n"
++         "...E la fessura ha sbattuto le palpebre!\r\n"
++         "Pensateci voi al Duremudira!\r\n"
++         "Io devo ripagare tre picconi."),
++        ("La destra, l'epitaffio incompiuto", "Custode di tombe avite",
++         "\"Con la sua destra Dio ti dona la vita\r\n"
++         "eterna.\" Così recita la lapide nel\r\n"
++         "settore II della torre. Vi prego,\r\n"
++         "abbattete il Duremudira che la\r\n"
++         "custodisce. Da generazioni i miei\r\n"
++         "aspettano di incidervi una data.\r\n"
++         "Sono cinquemila anni esatti."),
++        ("Vita e riposo eterni", "Interprete degli Scribi",
++         "Nel settore II della torre, quando\r\n"
++         "il Duremudira ha spiegato le ali, ho\r\n"
++         "letto infine l'ultima riga della stele.\r\n"
++         "\"Se un giorno qualcuno avrà pietà\r\n"
++         "di me, mi presti la sua lama.\"\r\n"
++         "In virtù di queste parole, la Gilda dei\r\n"
++         "cacciatori ne autorizza l'uccisione."),
+     ),
+     "spa": (
+-        ("La mano izquierda del cielo", "Expedición de la torre",
+-         "\"Su izquierda dio reposo a todos\".\r\n"
+-         "El Duremudira vuelve a guardar la\r\n"
+-         "puerta de la zona II. Se ordena su\r\n"
+-         "caza. Pero si impide que subamos\r\n"
+-         "al cielo, ¿por qué nos da la espalda?"),
+-        ("La flor de la mano derecha", "Observatorio",
+-         "\"Su diestra dio vida eterna a una\r\n"
+-         "sola alma\". En la zona II, una flor\r\n"
+-         "tocada por el aliento del Duremudira\r\n"
+-         "no se marchita desde hace mil años.\r\n"
+-         "Cuidado, cazador. La sangre que hay\r\n"
+-         "debajo tampoco se ha secado."),
+-        ("Vida y descanso eternos", "Escribas reales",
+-         "Quienes cazan al Duremudira en la\r\n"
+-         "zona II nos trajeron dos calcos.\r\n"
+-         "\"Concédeme la vida eterna\".\r\n"
+-         "\"Concédeme el descanso eterno\".\r\n"
+-         "Mil años separan ambas plegarias.\r\n"
+-         "Y la letra es idéntica."),
++        ("La zurda, guardiana de la torre", "Minero de barba helada",
++         "En el sector II rompí tres picos para\r\n"
++         "abrir una rendija en la pared de hielo.\r\n"
++         "Y entonces la rendija... ¡parpadeó!\r\n"
++         "¿Podéis abatir al Duremudira por mí?\r\n"
++         "¿Que qué voy a hacer yo?\r\n"
++         "Pagar esos tres picos..."),
++        ("La diestra, el epitafio inconcluso", "Sepulturero de casta",
++         "\"Con su diestra, Dios te otorga la\r\n"
++         "vida eterna.\" Así reza la lápida del\r\n"
++         "sector II de la torre. Os ruego que\r\n"
++         "abatáis al Duremudira que la guarda.\r\n"
++         "Mi familia lleva generaciones\r\n"
++         "esperando grabar en ella una fecha.\r\n"
++         "Este año se cumplen cinco mil años."),
++        ("Vida y descanso eternos", "Escriba real y traductor",
++         "En el sector II de la torre, cuando el\r\n"
++         "Duremudira desplegó las alas, por fin\r\n"
++         "pude leer la última línea de la estela.\r\n"
++         "\"Si algún día alguien se apiada de mí,\r\n"
++         "que me preste su espada.\"\r\n"
++         "En vista de ello, el Gremio de\r\n"
++         "Cazadores autoriza darle muerte."),
+     ),
+ }
+ 
+diff --git a/plugins/em115-duremudira-district2/src/lib.rs b/plugins/em115-duremudira-district2/src/lib.rs
+index 9682ab4efef23abfdde667db6ff665ece20ef5db..388e9c6ea2c5e861ce50fec1f7c958ea598de165 100644
+--- a/plugins/em115-duremudira-district2/src/lib.rs
++++ b/plugins/em115-duremudira-district2/src/lib.rs
+@@ -48,8 +48,8 @@ static SPECIES: SpeciesDefinition = SpeciesDefinition {
+             Some(c"Duremudira"),
+             Some(c"Duremudira"),
+             Some(c"Duremudira"),
+-            Some(c"冰皇龍（第二區）"),
+-            Some(c"冰皇龙（第二区）"),
++            Some(c"皇冰龍（第二區）"),
++            Some(c"皇冰龙（第二区）"),
+         ]),
+         SpeciesIcon::Texture {
+             code: 10145,
+diff --git a/plugins/em115-duremudira-district2/tests/verify_d2_quest.py b/plugins/em115-duremudira-district2/tests/verify_d2_quest.py
+index e02a683eaea381b0af5eb6f5ead4aa9ce60a0b24..d334a7aad4520888eacb8e9045a6ca49973402fb 100644
+--- a/plugins/em115-duremudira-district2/tests/verify_d2_quest.py
++++ b/plugins/em115-duremudira-district2/tests/verify_d2_quest.py
+@@ -198,22 +198,34 @@ def verify_tier(native, nx, tier, nan):
+         assert fields[:6] == [title, client, story, monster, goal, fail]
+         if lang in ("chS", "chT"):
+             assert len(story.replace("\r\n", "")) <= 70
+-            assert ("冰皇龙" if lang == "chS" else "冰皇龍") in story
++            assert ("皇冰龙" if lang == "chS" else "皇冰龍") in story
+             assert ("讨伐" if lang == "chS" else "討伐") in story
+             assert ("天廊第二区" if lang == "chS" else "天廊第二區") in story
+             expected = {
+-                11010019: (("天廊联合调查团", "神之左腕，生死之门番"),
+-                           ("天廊聯合調查團", "神之左腕，生死之門番")),
+-                11010020: (("古龙观测所", "神之右腕，千年不凋之花"),
+-                           ("古龍觀測所", "神之右腕，千年不凋之花")),
+-                11010018: (("王立书士队", "受赐永生者，长眠于神前"),
+-                           ("王立書士隊", "受賜永生者，長眠於神前")),
++                11010019: (("胡子结冰的矿工", "神之左腕，天廊之门番"),
++                           ("鬍子結冰的礦工", "神之左腕，天廊之門番")),
++                11010020: (("世袭的守墓人", "神之右腕，未竟的墓志"),
++                           ("世襲的守墓人", "神之右腕，未竟的墓誌")),
++                11010018: (("王立书士队的译员", "受赐永生者，长眠于神前"),
++                           ("王立書士隊的譯員", "受賜永生者，長眠於神前")),
+             }
+             assert (client, title) == expected[number][int(lang == "chT")]
++            endings = {
++                11010019: ("我？我得去赔镐钱……", "我？我得去賠鎬錢……"),
++                11010020: ("今年，整整五千年了。", "今年，整整五千年了。"),
++                11010018: ("猎人公会据此，准予讨伐。", "獵人公會據此，准予討伐。"),
++            }
++            lines = story.split("\r\n")
++            assert goal == ("讨伐一头皇冰龙" if lang == "chS" else "討伐一頭皇冰龍")
++            assert len(lines) == (4 if number == 11010018 else 5)
++            assert lines[-1] == endings[number][int(lang == "chT")]
+             if number == 11010018:
+-                prayers = ("「願賜我長生。」", "「願賜我長眠。」") if lang == "chT" else ("「愿赐我长生。」", "「愿赐我长眠。」")
+-                assert tuple(story.split("\r\n")[2:4]) == prayers
+-        assert monster == {"chS": "冰皇龙（第二区）", "chT": "冰皇龍（第二區）"}.get(lang, "Duremudira")
++                assert lines[2] == ("「后世若有人怜我，愿借一刃。」" if lang == "chS" else "「後世若有人憐我，願借一刃。」")
++            elif number == 11010020:
++                assert "墓碑" in lines[1]
++            else:
++                assert "眨了一下" in lines[2]
++        assert monster == {"chS": "皇冰龙（第二区）", "chT": "皇冰龍（第二區）"}.get(lang, "Duremudira")
+         assert ("五" if lang.startswith("ch") else "5") in fail
+         check_glyphs(nx, lang, fields)
+     return packed

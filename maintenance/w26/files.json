@@ -1,0 +1,35 @@
+{
+  "base": "5efc74da7689e6c73b94acbd93f741c797f81ecd",
+  "base_tree": "270c3049e6584d0f0ef559c36bcbfd7d75b76c40",
+  "patch_sha256": "2791c46745fbcee674e26ba280bec1338e6fdc34ee13c5db9f820984321ce9af",
+  "before": {
+    "plugins/em114-duremudira/PLAY.md": "17cd17cb32d3d9ed1b76521926863b5dde0cca133ff00d99f50f6aaf12833f58",
+    "plugins/em114-duremudira/README.md": "417f55fb94e5c094b43f99875d8bd7910b87977456e94fc4133ac5e9e0600e1d",
+    "plugins/em114-duremudira/docs/quest.md": "1dc08b1d513e073b5d0444ab82cdc994951f8391fe7a3c01e1059f17e0508d5c",
+    "plugins/em114-duremudira/docs/thirteenth-lamp.md": "28e48c554ac75632efcbcb7a297bb85ec60cd9e501fd7860debfa7fe73696a98",
+    "plugins/em114-duremudira/quest.py": "62fcbac57b45510e00ba3c05d04019dcbbe1718c8d147edd8306b1c59e15f437",
+    "plugins/em114-duremudira/tests/verify_text.py": "2aad64ed71d1a1d4801e59b73fcd85a52843c428c2eca32630e4c0ab23b3a9e2",
+    "plugins/em115-duremudira-district2/README.md": "9dbb2a6d1fc80ce73d96a79741462a6b125abd7afa8e2d519f973b9c0287bc7a",
+    "plugins/em115-duremudira-district2/docs/brain.md": "16d34bcfd836d7e6ea1d13cb572b6e854ad86284cab919864bc50cbd895d7cd3",
+    "plugins/em115-duremudira-district2/docs/quest.md": "96e1aee3044d6b1fdf3f20d5635fe7ae0cd3296bf88bb6e2491204405961c52c",
+    "plugins/em115-duremudira-district2/docs/shards.md": "b197b6904857d9b8fe3e3b75c90207214381438a5157f7ed2b19f672722aa3c2",
+    "plugins/em115-duremudira-district2/quest.py": "aae3beb49fd02b060b7d5b0efd765a789f86eed86f6b9048bb21c1c2e10a7b94",
+    "plugins/em115-duremudira-district2/src/lib.rs": "f25452c0174be5b18c54a6df07f43b8ffd96261585e64db5607360ce43a72f33",
+    "plugins/em115-duremudira-district2/tests/verify_d2_quest.py": "778199a8fd0cc55f254f89d547a63e76f31866591754801e91d3e506f2310588"
+  },
+  "after": {
+    "plugins/em114-duremudira/docs/quest.md": "1e2d424c7829279dbbba91d8d5b4069b420e8b03bff8b4dd73b2feed8eb9482b",
+    "plugins/em114-duremudira/docs/thirteenth-lamp.md": "c5da15deeb09e65c972b771150168704084bb24fd4f95f8790f59b679d461d91",
+    "plugins/em114-duremudira/PLAY.md": "018555ef471720d954ef0a5596a3a6ce1eb7ee38bc310c1c67db1d88cd0b76fd",
+    "plugins/em114-duremudira/quest.py": "a5da357769d65aa4118e2e850ba2979207741e7cdbe5fa976794d06a2ae3ff4e",
+    "plugins/em114-duremudira/README.md": "df0a2e98c461202f4570657f577421ef1a316967fe1eba7f2daa35c435f3a8c8",
+    "plugins/em114-duremudira/tests/verify_text.py": "28c94ec4e1ae2bcfc1e39c0b83e7b1ccd0edc47c00f4d28c0d1f790b2b55037f",
+    "plugins/em115-duremudira-district2/docs/brain.md": "1c614a47a2b6b160131e91aebe88e2d0b79633f2cfa05718f823c1ccd499d5a9",
+    "plugins/em115-duremudira-district2/docs/quest.md": "f51079c651f61059f0c277c8d8362ff99c271f01f25c901a846e15c4407a523f",
+    "plugins/em115-duremudira-district2/docs/shards.md": "6b9ec1fd745f4481ca0e1daacc658b0400b2c25df2972874631736ae874c6980",
+    "plugins/em115-duremudira-district2/quest.py": "3f68f70ddc591f48ebc5cb3bcb472fec0023f4e63614fa61f5b1c32da87d097d",
+    "plugins/em115-duremudira-district2/README.md": "330a21f7efe076299ed06831e14dce9a78f559382e47a4be04bfe8c2f362cde8",
+    "plugins/em115-duremudira-district2/src/lib.rs": "26b6da20a7d51d32d62c279915305458d3346b474f5c6205fd2b8f8ab5d77976",
+    "plugins/em115-duremudira-district2/tests/verify_d2_quest.py": "e572a5054c1ffcc0f86ec9bb1686d50a94c3d2d46ccbfd1d743e48b04f23b196"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "release": "R23.5-21C-W26",
+  "ice": "66709df3171a82ff85fd3c22de9f9ecbfab7290985dd6e0e6593d2b34b09bc97",
+  "packages": {
+    "XR": {
+      "file": "Tenrou-XR-R23.5-21C-W26-Full.zip",
+      "sha256": "034320028b4de1d6bf7deffbec5eb17e3590717e9f7433f88b84133d82c4831a",
+      "bytes": 271775902,
+      "files": 169,
+      "index": "db71ff10d26a01a85cd5b20a8052fb604e0f54d59ffdfe932e8cb4288212896f"
+    },
+    "Standard": {
+      "file": "Tenrou-Standard-R23.5-21C-W26-Full.zip",
+      "sha256": "0f4abdba4a207cea959ac8da50a7143dd434f92998d8490d3b2bbfc01ab92c39",
+      "bytes": 271775666,
+      "files": 169,
+      "index": "e5a6afc11e743f14e13d2e0e6ba369e9dac465b4f921913c85e473ee0e87025a"
+    }
+  }
+}
